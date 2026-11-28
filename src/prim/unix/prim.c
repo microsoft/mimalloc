@@ -761,50 +761,41 @@ static int unix_madvise_release(void* start, size_t size) {
   int err = unix_madvise(start, size, MADV_FREE_REUSABLE);
   if (err) { err = unix_madvise(start, size, MADV_FREE); }  // on macOS, MADV_DONTNEED does not release memory
   return err;
+  #elif (defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__sun)) && defined(MADV_FREE)
+  // on BSD's and Solaris, MADV_DONTNEED only deactivates the pages (or even pages them out on Solaris), while MADV_FREE
+  // releases the pages immediately (on OpenBSD, NetBSD, and Solaris) or lazily without paging out (on FreeBSD and DragonFly)
+  return unix_madvise(start, size, MADV_FREE);
   #else
-  // use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
+  // on Linux like systems, use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
   return unix_madvise(start, size, MADV_DONTNEED);
   #endif
 }
 
 int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
-  int err = 0;
-  #if 1
-    err = unix_madvise_release(start, size);
-    #if MI_DEBUG || MI_SECURE>=4
-      *needs_recommit = true;
-      mprotect(start, size, PROT_NONE);
-    #elif defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
-      *needs_recommit = true;  // so the commit calls `MADV_FREE_REUSE`
-    #else
-      *needs_recommit = false;
-    #endif
-  #else
-    // decommit: use mmap with MAP_FIXED and PROT_NONE to discard the existing memory (and reduce rss)
+  int err = unix_madvise_release(start, size);
+  #if MI_DEBUG || MI_SECURE>=4
     *needs_recommit = true;
-    const int fd = unix_mmap_fd();
-    void* p = mmap(start, size, PROT_NONE, (MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE), fd, 0);
-    if (p != start) { err = errno; }
+    if (mprotect(start, size, PROT_NONE) != 0 && err == 0) { err = errno; }
+  #elif defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+    *needs_recommit = true;  // so the commit calls `MADV_FREE_REUSE`
+  #else
+    *needs_recommit = false;
   #endif
   return err;
 }
 
 int _mi_prim_reset(void* start, size_t size, bool eager) {
-  MI_UNUSED(eager);
-  int err = 0;
-
-  // on macOS, use MADV_FREE_REUSABLE only if eager as it is slower in general. The range is not marked with
-  // MADV_FREE_REUSE on reuse but that is safe (the kernel treats written reusable pages as reused).
-  #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+  // if eager, release the memory immediately where possible. On macOS this uses MADV_FREE_REUSABLE (which is slower in
+  // general); the range is not marked with MADV_FREE_REUSE on reuse but that is safe (the kernel treats written reusable pages as reused).
   if (eager) { return unix_madvise_release(start, size); }
-  #endif
 
+  int err = 0;
   #if defined(MADV_FREE)
   // Otherwise, we try to use `MADV_FREE` as that is the fastest. A drawback though is that it
   // will not reduce the `rss` stats in tools like `top` even though the memory is available
   // to other processes. With the default `MIMALLOC_PURGE_DECOMMITS=1` we ensure that by
-  // default `MADV_DONTNEED` is used though. If `eager`, we use `MADV_DONTNEED` directly.
-  const bool lazy = (!eager && mi_atomic_load_relaxed(&_mi_process.os.lazy_reset_unavailable) == 0);
+  // default the memory is released though (see `unix_madvise_release`).
+  const bool lazy = (mi_atomic_load_relaxed(&_mi_process.os.lazy_reset_unavailable) == 0);
   while ((err = unix_madvise(start, size, (lazy ? MADV_FREE : MADV_DONTNEED))) != 0 && err == EAGAIN) { /* try again */ };
   if (err == EINVAL && lazy) {
     // if MADV_FREE is not supported, fall back to MADV_DONTNEED from now on
