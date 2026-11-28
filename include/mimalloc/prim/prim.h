@@ -63,7 +63,8 @@ int _mi_prim_commit(void* addr, size_t size, bool* is_zero);
 
 // Decommit memory. Returns error code or 0 on success. The `needs_recommit` result is true
 // if the memory would need to be re-committed. For example, on Windows this is always true,
-// but on Linux we could use MADV_DONTNEED to decommit which does not need a recommit.
+// but on Linux we could use MADV_DONTNEED to decommit which does not need a recommit
+// (while on macOS we use MADV_FREE_REUSABLE which needs MADV_FREE_REUSE on recommit).
 // pre: needs_recommit != NULL
 int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit);
 
@@ -71,11 +72,6 @@ int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit);
 // If `eager`, the memory should be released immediately (e.g. `MADV_DONTNEED` instead of `MADV_FREE`).
 // Returns error code or 0 on success.
 int _mi_prim_reset(void* addr, size_t size, bool eager);
-
-// Reuse memory. This is called for memory that is already committed but
-// may have been reset (`_mi_prim_reset`) or decommitted (`_mi_prim_decommit`) where `needs_recommit` was false.
-// Returns error code or 0 on success. On most platforms this is a no-op.
-int _mi_prim_reuse(void* addr, size_t size);
 
 // Set a guard on a range making it inaccessible (`set_guard`), or remove it. Returns error code or 0 on success.
 // The guard should not change the accounted commit state `is_committed` of the range:

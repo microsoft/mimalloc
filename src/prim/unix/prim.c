@@ -726,6 +726,16 @@ static void unix_mprotect_hint(int err) {
 
 
 
+// Reuse memory released with `MADV_FREE_REUSABLE` (for correct footprint accounting on macOS)
+static int unix_madvise_reuse(void* start, size_t size) {
+  #if defined(__APPLE__) && defined(MADV_FREE_REUSE)
+  return unix_madvise(start, size, MADV_FREE_REUSE);
+  #else
+  MI_UNUSED(start); MI_UNUSED(size);
+  return 0;
+  #endif
+}
+
 int _mi_prim_commit(void* start, size_t size, bool* is_zero) {
   // commit: ensure we can access the area
   // note: we may think that *is_zero can be true since the memory
@@ -738,15 +748,10 @@ int _mi_prim_commit(void* start, size_t size, bool* is_zero) {
     err = errno;
     unix_mprotect_hint(err);
   }
+  else {
+    unix_madvise_reuse(start, size);  // best effort
+  }
   return err;
-}
-
-int _mi_prim_reuse(void* start, size_t size) {
-  MI_UNUSED(start); MI_UNUSED(size);
-  #if defined(__APPLE__) && defined(MADV_FREE_REUSE)
-  return unix_madvise(start, size, MADV_FREE_REUSE);
-  #endif
-  return 0;
 }
 
 // Release the physical memory of a range (while keeping it mapped)
@@ -754,7 +759,7 @@ static int unix_madvise_release(void* start, size_t size) {
   #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
   // use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
   int err = unix_madvise(start, size, MADV_FREE_REUSABLE);
-  if (err) { err = unix_madvise(start, size, MADV_DONTNEED); }
+  if (err) { err = unix_madvise(start, size, MADV_FREE); }  // on macOS, MADV_DONTNEED does not release memory
   return err;
   #else
   // use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
@@ -769,6 +774,8 @@ int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
     #if MI_DEBUG || MI_SECURE>=4
       *needs_recommit = true;
       mprotect(start, size, PROT_NONE);
+    #elif defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+      *needs_recommit = true;  // so the commit calls `MADV_FREE_REUSE`
     #else
       *needs_recommit = false;
     #endif
@@ -786,11 +793,10 @@ int _mi_prim_reset(void* start, size_t size, bool eager) {
   MI_UNUSED(eager);
   int err = 0;
 
-  // on macOS can use MADV_FREE_REUSABLE (but we disable this for now as it seems slower)
-  #if 0 && defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
-  err = unix_madvise(start, size, MADV_FREE_REUSABLE);
-  if (err==0) return 0;
-  // fall through
+  // on macOS, use MADV_FREE_REUSABLE only if eager as it is slower in general. The range is not marked with
+  // MADV_FREE_REUSE on reuse but that is safe (the kernel treats written reusable pages as reused).
+  #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+  if (eager) { return unix_madvise_release(start, size); }
   #endif
 
   #if defined(MADV_FREE)
@@ -843,7 +849,7 @@ int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) 
   }
   else if (is_committed) {
     const int err = _mi_prim_protect(start, size, MI_PROTECT_READWRITE);
-    return (err != 0 ? err : _mi_prim_reuse(start, size));
+    return (err != 0 ? err : unix_madvise_reuse(start, size));
   }
   else {
     return 0;  // stays inaccessible until committed
