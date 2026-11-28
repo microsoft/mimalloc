@@ -1066,8 +1066,34 @@ void _mi_prim_process_info(mi_process_info_t* pinfo)
       }
     }
     pinfo->page_faults = 0;
+  #elif defined(__linux__)
+    // current rss from `/proc/self/statm`: size resident shared text lib data dt (in pages)
+    const int fd = mi_prim_open("/proc/self/statm", O_RDONLY);
+    if (fd >= 0) {
+      char buf[128];
+      const ssize_t nread = mi_prim_read(fd, buf, sizeof(buf));
+      mi_prim_close(fd);
+      const char* end = buf;
+      long resident = 0;
+      if (nread > 0 && _mi_strntol(buf, (size_t)nread, &end, NULL) &&
+          _mi_strntol(end, (size_t)(buf + nread - end), NULL, &resident) && resident >= 0) {
+        pinfo->current_rss = (size_t)resident * _mi_os_page_size();
+      }
+    }
   #elif defined(__APPLE__)
-    #ifdef MACH_TASK_BASIC_INFO
+    #if defined(TASK_VM_INFO_REV3_COUNT)
+    // use the physical footprint as the commit (as used by the Activity Monitor and the OOM killer (jetsam))
+    task_vm_info_data_t info;
+    mach_msg_type_number_t infoCount = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &infoCount) == KERN_SUCCESS) {
+      pinfo->current_rss = (size_t)info.resident_size;
+      pinfo->peak_rss = (size_t)info.resident_size_peak;
+      if (infoCount >= TASK_VM_INFO_REV3_COUNT) {
+        pinfo->current_commit = (size_t)info.phys_footprint;
+        pinfo->peak_commit = (size_t)info.ledger_phys_footprint_peak;
+      }
+    }
+    #elif defined(MACH_TASK_BASIC_INFO)
     struct mach_task_basic_info info;
     mach_msg_type_number_t infoCount = MACH_TASK_BASIC_INFO_COUNT;
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &infoCount) == KERN_SUCCESS) {

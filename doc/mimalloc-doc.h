@@ -1447,14 +1447,17 @@ void mi_process_info_print_out(mi_output_fun* out, void* arg);
 /// @param elapsed_msecs   Optional. Elapsed wall-clock time of the process in milli-seconds.
 /// @param user_msecs      Optional. User time in milli-seconds (as the sum over all threads).
 /// @param system_msecs    Optional. System time in milli-seconds.
-/// @param current_rss     Optional. Current working set size (touched pages).
-/// @param peak_rss        Optional. Peak working set size (touched pages).
-/// @param current_commit  Optional. Current committed memory (backed by the page file).
-/// @param peak_commit     Optional. Peak committed memory (backed by the page file).
+/// @param current_rss     Optional. Current resident set size (working set).
+/// @param peak_rss        Optional. Peak resident set size (working set).
+/// @param current_commit  Optional. Current memory charged to the process (footprint).
+/// @param peak_commit     Optional. Peak memory charged to the process (footprint).
 /// @param page_faults     Optional. Count of hard page faults.
 ///
-/// The \a current_rss is precise on Windows and MacOSX; other systems estimate
-/// this using \a current_commit. The \a commit is precise on Windows but estimated
+/// The resident set size (rss) is the memory that is currently in physical memory, including shared pages
+/// and pages that are freed but not yet reclaimed by the OS. The \a commit is the memory charged to the process
+/// (its footprint), including private memory that is swapped out or compressed.
+/// The \a current_rss is precise on Windows, macOS, and Linux; other systems estimate this using \a current_commit.
+/// The \a commit is precise on Windows (the commit charge) and macOS (the physical footprint), but estimated
 /// on other systems as the amount of read/write accessible memory reserved by mimalloc.
 void mi_process_info(size_t* elapsed_msecs, size_t* user_msecs, size_t* system_msecs, size_t* current_rss, size_t* peak_rss, size_t* current_commit, size_t* peak_commit, size_t* page_faults);
 
