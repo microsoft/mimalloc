@@ -119,11 +119,43 @@ typedef void* mi_nothrow_t;
     MI_INTERPOSE_FUN(vfree,mi_cfree),
     #endif
   };
+  // annotate with availability as these are weak imports (and ignored by dyld if not present) when targeting older versions
   #if defined(MAC_OS_X_VERSION_10_7) && (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_7)
+  __attribute__((availability(macos,introduced=10.7)))
   MI_INTERPOSE_DECLS(_mi_interposes_10_7)  = { MI_INTERPOSE_MI(strndup) };
   #endif
   #if defined(MAC_OS_X_VERSION_10_15) && (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_15)
+  __attribute__((availability(macos,introduced=10.15)))
   MI_INTERPOSE_DECLS(_mi_interposes_10_15) = { MI_INTERPOSE_MI(aligned_alloc) };
+  #endif
+  #if defined(__LP64__) && defined(MAC_OS_VERSION_14_0) && (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_VERSION_14_0)
+  // typed allocation (used with `-ftyped-memory-operations`); we ignore the type id
+  typedef uint64_t mi_malloc_type_id_t;
+  static void* mi_malloc_type_malloc(size_t size, mi_malloc_type_id_t type_id)                    { MI_UNUSED(type_id); return mi_malloc(size); }
+  static void* mi_malloc_type_calloc(size_t count, size_t size, mi_malloc_type_id_t type_id)      { MI_UNUSED(type_id); return mi_calloc(count, size); }
+  static void* mi_malloc_type_realloc(void* p, size_t size, mi_malloc_type_id_t type_id)          { MI_UNUSED(type_id); return mi_realloc(p, size); }
+  static void* mi_malloc_type_valloc(size_t size, mi_malloc_type_id_t type_id)                    { MI_UNUSED(type_id); return mi_valloc(size); }
+  static void* mi_malloc_type_aligned_alloc(size_t alignment, size_t size, mi_malloc_type_id_t type_id) { MI_UNUSED(type_id); return mi_aligned_alloc(alignment, size); }
+  static int   mi_malloc_type_posix_memalign(void** p, size_t alignment, size_t size, mi_malloc_type_id_t type_id) { MI_UNUSED(type_id); return mi_posix_memalign(p, alignment, size); }
+  static void  mi_malloc_type_free(void* p, mi_malloc_type_id_t type_id) {
+    MI_UNUSED(type_id);
+    #ifdef MI_OSX_ZONE
+    mi_free(p);
+    #else
+    mi_cfree(p);
+    #endif
+  }
+  __attribute__((availability(macos,introduced=14.0)))
+  MI_INTERPOSE_DECLS(_mi_interposes_14) =
+  {
+    MI_INTERPOSE_MI(malloc_type_malloc),
+    MI_INTERPOSE_MI(malloc_type_calloc),
+    MI_INTERPOSE_MI(malloc_type_realloc),
+    MI_INTERPOSE_MI(malloc_type_valloc),
+    MI_INTERPOSE_MI(malloc_type_aligned_alloc),
+    MI_INTERPOSE_MI(malloc_type_posix_memalign),
+    MI_INTERPOSE_MI(malloc_type_free),
+  };
   #endif
 
   #ifdef __cplusplus
