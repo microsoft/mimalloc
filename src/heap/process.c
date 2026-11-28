@@ -493,9 +493,9 @@ static mi_tld_t* mi_tld_create(mi_subproc_t* subproc) {
 
 mi_decl_noinline static void mi_tld_free(mi_tld_t* tld) {
   if (tld==NULL) return;
-  mi_atomic_decrement_relaxed(&tld->subproc->thread_count);
   tld->thread_id = (mi_thread_id_t)(~0);          // it is best to set an invalid tid for tld_main as sometimes the same thread-id
                                                  // is reused by the OS after a thread has terminated. (see issue #1287)
+  mi_atomic_decrement_acq_rel(&tld->subproc->thread_count);  // release: pairs with the acquire loads at process done
   mi_lock_done(&tld->theaps_lock);
   _mi_meta_free(tld->subproc, tld, tld->memid);  // note: safe for static tld
 }
@@ -949,7 +949,7 @@ static void mi_process_done_once(void) {
   const size_t thread_count = mi_atomic_load_acquire(&_mi_subproc_main()->thread_count);
   if (thread_count == 1 || !_mi_prim_process_is_killed()) {  // can we safely take locks?
     mi_process_unwind_once();
-    _mi_verbose_message("process done: 0x%zx\n", mi_process_metadata_field(mi_tld_t, tld_main)->thread_id);
+    _mi_verbose_message("process done\n");
   }
 
   _mi_subproc_main_done();
