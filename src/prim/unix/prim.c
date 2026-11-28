@@ -761,9 +761,10 @@ static int unix_madvise_release(void* start, size_t size) {
   int err = unix_madvise(start, size, MADV_FREE_REUSABLE);
   if (err) { err = unix_madvise(start, size, MADV_FREE); }  // on macOS, MADV_DONTNEED does not release memory
   return err;
-  #elif (defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__sun)) && defined(MADV_FREE)
+  #elif (defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__sun) || defined(__HAIKU__)) && defined(MADV_FREE)
   // on BSD's and Solaris, MADV_DONTNEED only deactivates the pages (or even pages them out on Solaris), while MADV_FREE
-  // releases the pages immediately (on OpenBSD, NetBSD, and Solaris) or lazily without paging out (on FreeBSD and DragonFly)
+  // releases the pages immediately (on OpenBSD, NetBSD, and Solaris) or lazily without paging out (on FreeBSD and DragonFly).
+  // On Haiku, MADV_DONTNEED is a no-op while MADV_FREE releases the pages immediately.
   return unix_madvise(start, size, MADV_FREE);
   #else
   // on Linux like systems, use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
@@ -1055,8 +1056,7 @@ void _mi_prim_process_info(mi_process_info_t* pinfo)
   }
 
   #if defined(__HAIKU__)
-    // Haiku does not have (yet?) a way to
-    // get these stats per process
+    // Haiku does not have (yet?) a way to get these stats per process
     thread_info tid;
     if (get_thread_info(find_thread(0), &tid) == B_OK) {
       area_info mem;
