@@ -87,6 +87,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", include.display());
     println!("cargo:rerun-if-changed={}", dir.join("src").display());
     println!("cargo:include={}", include.display());
+    println!("cargo:INCLUDE_DIR={}", include.display()); // compatibility
 
     let var = |name: &str| env::var(name).unwrap_or_default();
     let target_os = var("CARGO_CFG_TARGET_OS");
@@ -244,8 +245,20 @@ fn main() {
             println!("cargo:rustc-link-lib={lib}");
         }
     } else if target_os == "linux" && (target_arch == "arm" || target_arch.starts_with("riscv32")) {
-        println!("cargo:rustc-link-lib=atomic");
+        let lib = atomic_lib();
+        if !lib.is_empty() {
+            println!("cargo:rustc-link-lib={lib}");
+        }
     }
+}
+
+// The atomics library from `MIMALLOC_ATOMIC_LIB` (or `DEP_ATOMIC`), e.g. `atomic_ops` or `clang_rt.builtins-arm`
+fn atomic_lib() -> String {
+    println!("cargo:rerun-if-env-changed=MIMALLOC_ATOMIC_LIB");
+    println!("cargo:rerun-if-env-changed=DEP_ATOMIC");
+    env::var("MIMALLOC_ATOMIC_LIB")
+        .or_else(|_| env::var("DEP_ATOMIC"))
+        .unwrap_or_else(|_| "atomic".to_string())
 }
 
 fn is_apple_clang(compiler: &cc::Tool) -> bool {

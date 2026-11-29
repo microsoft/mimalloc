@@ -85,6 +85,9 @@ Other build options can be passed as C defines in the `MIMALLOC_DEFINES` environ
 variable (separated by spaces or commas); these take precedence over the defines set by features.
 For example: `MIMALLOC_DEFINES="MI_DEBUG=3 MI_SKIP_COLLECT_ON_EXIT=1" cargo build`.
 
+On 32-bit arm and riscv Linux, `libatomic` is linked; set `MIMALLOC_ATOMIC_LIB` to link
+another library instead (e.g. `atomic_ops` or `clang_rt.builtins-arm`), or to an empty value to link none.
+
 
 ### Runtime options
 
