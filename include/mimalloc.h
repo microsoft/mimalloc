@@ -36,14 +36,24 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_decl_nodiscard
 #endif
 
-#if defined(_MSC_VER) || defined(__MINGW32__)
-  #if !defined(MI_SHARED_LIB) || !MI_SHARED_LIB
-    #define mi_decl_export
-  #elif defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
-    #define mi_decl_export              __declspec(dllexport)
+// mi_decl_export can be predefined, e.g. to export the API from a static library built with -fvisibility=hidden
+#if !defined(mi_decl_export)
+  #if defined(_MSC_VER) || defined(__MINGW32__)
+    #if !defined(MI_SHARED_LIB) || !MI_SHARED_LIB
+      #define mi_decl_export
+    #elif defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
+      #define mi_decl_export            __declspec(dllexport)
+    #else
+      #define mi_decl_export            __declspec(dllimport)
+    #endif
+  #elif defined(__GNUC__) && defined(MI_SHARED_LIB) && MI_SHARED_LIB && defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
+    #define mi_decl_export              __attribute__((visibility("default")))
   #else
-    #define mi_decl_export              __declspec(dllimport)
+    #define mi_decl_export
   #endif
+#endif
+
+#if defined(_MSC_VER) || defined(__MINGW32__)
   #if defined(__MINGW32__)
     #define mi_decl_restrict
     #define mi_attr_malloc              __attribute__((malloc))
@@ -61,11 +71,6 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_attr_alloc_size2(s1,s2)
   #define mi_attr_alloc_align(p)
 #elif defined(__GNUC__)                 // includes clang and icc
-  #if defined(MI_SHARED_LIB) && MI_SHARED_LIB && defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
-    #define mi_decl_export              __attribute__((visibility("default")))
-  #else
-    #define mi_decl_export
-  #endif
   #define mi_cdecl                      // leads to warnings... __attribute__((cdecl))
   #define mi_decl_restrict
   #define mi_attr_malloc                __attribute__((malloc))
@@ -85,7 +90,6 @@ terms of the MIT license. A copy of the license can be found in the file
   #endif
 #else
   #define mi_cdecl
-  #define mi_decl_export
   #define mi_decl_restrict
   #define mi_attr_malloc
   #define mi_attr_pure

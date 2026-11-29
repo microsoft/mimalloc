@@ -85,18 +85,10 @@ terms of the MIT license. A copy of the license can be found in the file
   #endif
 #endif
 
-// -fvisibility=hidden also hides the mi_* API, which mimalloc.h exports only in a shared-library build, and swiftbuild
-// prelinking then makes it local. Include mimalloc.h once as a shared build, then restore the defines for src/static.c.
-#if !defined(_WIN32)
-  #pragma push_macro("MI_SHARED_LIB")
-  #pragma push_macro("MI_SHARED_LIB_EXPORT")
-  #undef MI_SHARED_LIB
-  #undef MI_SHARED_LIB_EXPORT
-  #define MI_SHARED_LIB 1
-  #define MI_SHARED_LIB_EXPORT 1
-  #include "../../include/mimalloc.h"
-  #pragma pop_macro("MI_SHARED_LIB")
-  #pragma pop_macro("MI_SHARED_LIB_EXPORT")
+// -fvisibility=hidden also hides the mi_* API, as mimalloc.h only exports it from a shared library. On Apple platforms
+// the prelink step of `--build-system swiftbuild` (`ld -r`) then turns the hidden symbols into local ones.
+#if !defined(_WIN32) && !defined(mi_decl_export)
+  #define mi_decl_export __attribute__((visibility("default")))
 #endif
 
 #include "../../src/static.c"
