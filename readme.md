@@ -299,6 +299,28 @@ You can also directly build the single `src/static.c` file as part of your proje
 needing `cmake` at all. Make sure to also add the mimalloc `include` directory to the include path.
 
 
+## Vcpkg
+
+With the [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started) package manager
+you can add mimalloc to a project with a `vcpkg.json` manifest as:
+
+```
+> vcpkg add port mimalloc
+```
+
+or install it globally with `vcpkg install mimalloc`. Use `mimalloc[override]` to override
+the standard malloc, or `mimalloc[secure]` for [secure mode](#secure-mode). Use it from `cmake` as:
+
+```
+find_package(mimalloc CONFIG REQUIRED)
+target_link_libraries(main PRIVATE $<IF:$<TARGET_EXISTS:mimalloc-static>,mimalloc-static,mimalloc>)
+```
+
+When linking statically, enable C++ in your project (e.g. `project(main C CXX)`) since the port may compile mimalloc as C++.
+The port is maintained in the vcpkg repository; please open an issue or pull request there if it is out of date.
+See [`contrib/vcpkg`](contrib/vcpkg) to build a custom variant of the port.
+
+
 # Using the Library
 
 The preferred usage is including `<mimalloc.h>`, linking with
