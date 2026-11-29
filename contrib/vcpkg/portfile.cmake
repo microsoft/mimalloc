@@ -21,6 +21,8 @@ vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
         nooptarch   MI_NO_OPT_ARCH
         optsimd     MI_OPT_SIMD
         xmalloc     MI_XMALLOC
+        mte         MI_MTE
+        no-thp      MI_NO_THP
         asm         MI_SEE_ASM
 )
 # use the highest enabled security level (as features are additive)
@@ -31,13 +33,19 @@ elseif("secure-checked" IN_LIST FEATURES)
 elseif("secure-basic" IN_LIST FEATURES)
     set(MI_SECURE BASIC)
 else()
-    set(MI_SECURE OFF)
+    set(MI_SECURE DEFAULT)   # CHECKED with MTE or PAC
 endif()
 # only pass MI_USE_CXX if enabled (so msvc still compiles as C++ by default)
 if("cxx" IN_LIST FEATURES)
     set(MI_USE_CXX ON)
 else()
     set(MI_USE_CXX DEFAULT)
+endif()
+# only pass MI_PAC if enabled (so it is still enabled by default with MTE)
+if("pac" IN_LIST FEATURES)
+    set(MI_PAC ON)
+else()
+    set(MI_PAC DEFAULT)
 endif()
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" MI_BUILD_STATIC)
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "dynamic" MI_BUILD_SHARED)
@@ -52,6 +60,7 @@ vcpkg_cmake_configure(
         -DMI_BUILD_SHARED=${MI_BUILD_SHARED}
         -DMI_INSTALL_TOPLEVEL=ON
         -DMI_SECURE=${MI_SECURE}
+        -DMI_PAC=${MI_PAC}
         ${FEATURE_OPTIONS}
     OPTIONS_DEBUG
         -DMI_DEBUG=INTERNAL

@@ -51,6 +51,17 @@
     "optsimd": {
       "description": "Allow use of SIMD instructions (avx2 or neon) (requires 'optarch' to be enabled)"
     },
+    "mte": {
+      "description": "Use memory tagging (MTE) and require it at runtime; this also enables pointer authentication (PAC)",
+      "supports": "arm64 & (linux | android | osx)"
+    },
+    "pac": {
+      "description": "Sign internal pointers with pointer authentication (PAC) and require it at runtime",
+      "supports": "arm64 & (linux | android | osx)"
+    },
+    "no-thp": {
+      "description": "Disable transparent huge pages for the mimalloc process on Linux and Android"
+    },
     "asm": {
       "description": "Generate assembly files"
     }
