@@ -510,6 +510,9 @@ object file. For example:
 > gcc -o myprogram mimalloc.o  myfile1.c ...
 ```
 
+(This also overrides the C++ `new` and `delete` operators; if your program defines its own,
+build mimalloc with `-DMI_OVERRIDE_CXX=OFF` to avoid duplicate definitions.)
+
 Another way to override statically that works on all platforms, is to
 link statically to mimalloc (as shown in the introduction) and include a
 header file in each source file that re-defines `malloc` etc. to `mi_malloc`.

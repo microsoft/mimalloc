@@ -158,6 +158,7 @@ typedef void* mi_nothrow_t;
   };
   #endif
 
+  #if !defined(MI_NO_OVERRIDE_CXX)
   #ifdef __cplusplus
   extern "C" {
   #endif
@@ -183,6 +184,7 @@ typedef void* mi_nothrow_t;
     MI_INTERPOSE_FUN(_ZnwmRKSt9nothrow_t,mi_new_nothrow),
     MI_INTERPOSE_FUN(_ZnamRKSt9nothrow_t,mi_new_nothrow),
   };
+  #endif
 
 #elif defined(_MSC_VER)
   #if defined(_DEBUG)
@@ -307,7 +309,9 @@ typedef void* mi_nothrow_t;
 // This is not really necessary as they usually call
 // malloc/free anyway, but it improves performance.
 // ------------------------------------------------------
-#ifdef __cplusplus
+#if defined(MI_NO_OVERRIDE_CXX)
+  // the program defines its own new/delete operators
+#elif defined(__cplusplus)
   // ------------------------------------------------------
   // With a C++ compiler we override the new/delete operators.
   // see <https://en.cppreference.com/w/cpp/memory/new/operator_new>
