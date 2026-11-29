@@ -689,14 +689,23 @@ if(MI_DEBUG_UBSAN)
 endif()
 
 if(MI_DEBUG_FUZZ)
-  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-    message(STATUS "Build with fuzzing instrumentation (MI_DEBUG_FUZZ=ON)")
-    if(NOT DEFINED ENV{LIB_FUZZING_ENGINE})  # OSS-Fuzz passes its own flags
-      list(APPEND mi_cflags -fsanitize=fuzzer-no-link)
-    endif()
+  if(DEFINED ENV{LIB_FUZZING_ENGINE})  # OSS-Fuzz passes its own flags
+    message(STATUS "Build with fuzzing instrumentation (MI_DEBUG_FUZZ=ON, LIB_FUZZING_ENGINE=$ENV{LIB_FUZZING_ENGINE})")
   else()
-    message(WARNING "Can only use fuzzing with clang (MI_DEBUG_FUZZ=ON but ignored)")
-    set(MI_DEBUG_FUZZ OFF)
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_FLAGS -fsanitize=fuzzer)
+    check_c_source_compiles("
+      #include <stdint.h>
+      #include <stddef.h>
+      int LLVMFuzzerTestOneInput(const uint8_t* data, size_t len) { (void)data; (void)len; return 0; }" MI_HAS_LIBFUZZER)
+    cmake_pop_check_state()
+    if(MI_HAS_LIBFUZZER)
+      message(STATUS "Build with fuzzing instrumentation (MI_DEBUG_FUZZ=ON)")
+      list(APPEND mi_cflags -fsanitize=fuzzer-no-link)
+    else()
+      message(WARNING "Cannot find libFuzzer support (-fsanitize=fuzzer) in the compiler (MI_DEBUG_FUZZ=ON but ignored)")
+      set(MI_DEBUG_FUZZ OFF)
+    endif()
   endif()
 endif()
 
@@ -1467,7 +1476,7 @@ if (MI_BUILD_TESTS)
     else()
       target_link_libraries(mimalloc-test-fuzz PRIVATE mimalloc ${mi_libraries} ${mi_fuzz_engine})
     endif()
-    add_test(NAME test-fuzz COMMAND ${mi_test_runner} $<TARGET_FILE:mimalloc-test-fuzz> -runs=20000 -seed=1)
+    add_test(NAME test-fuzz COMMAND ${mi_test_runner} $<TARGET_FILE:mimalloc-test-fuzz> -runs=20000 -seed=1 -print_funcs=0)
   endif()
 
   # Check that memory tagging catches invalid accesses
