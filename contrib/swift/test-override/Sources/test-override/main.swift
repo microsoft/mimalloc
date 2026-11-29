@@ -1,5 +1,4 @@
-// The Swift counterpart of test/main-override.c. Covers what `swift test` cannot: a real executable (macOS loads tests
-// as a bundle) and the static Linux SDK (no Testing).
+// The Swift counterpart of test/main-override.c.
 
 import Cmimalloc
 

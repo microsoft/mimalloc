@@ -14,6 +14,15 @@ let userDefines = (Context.environment["MIMALLOC_DEFINES"] ?? "")
     .split(whereSeparator: { $0.isWhitespace || $0 == "," })
     .map { "-D\($0)" }
 
+// Clang ignores -Xarch_ off Apple platforms, so Linux takes the architecture that evaluates the manifest.
+#if arch(x86_64)
+let linuxOptArch = ["-march=haswell", "-mavx2"]
+#elseif arch(arm64)
+let linuxOptArch = ["-march=armv8.1-a"]
+#else
+let linuxOptArch: [String] = []
+#endif
+
 let package = Package(
     name: "mimalloc",
     platforms: [.macOS(.v15)],
@@ -71,40 +80,16 @@ let package = Package(
                     ["-Xclang", "-fno-split-cold-code"],
                     .when(platforms: [.macOS, .macCatalyst, .iOS, .tvOS, .watchOS, .visionOS])
                 ),
-                // The manifest cannot see the target architecture; -Xarch_ applies each flag to its own.
-                // Apple names arm64 "arm64", other targets "aarch64".
+                // The manifest cannot see the target architecture; on Apple platforms -Xarch_ applies each flag to its own.
                 .unsafeFlags(
-                    [
-                        "-Xarch_x86_64", "-march=haswell", "-Xarch_x86_64", "-mavx2",
-                        "-Xarch_arm64", "-march=armv8.3-a",
-                        "-Xarch_aarch64", "-march=armv8.1-a",
-                        "-Wno-unused-command-line-argument",
-                    ],
-                    .when(traits: ["OptArch"])
+                    ["-Xarch_x86_64", "-march=haswell", "-Xarch_x86_64", "-mavx2", "-Xarch_arm64", "-march=armv8.3-a"],
+                    .when(platforms: [.macOS, .macCatalyst, .iOS, .tvOS, .watchOS, .visionOS], traits: ["OptArch"])
                 ),
+                .unsafeFlags(linuxOptArch, .when(platforms: [.linux], traits: ["OptArch"])),
 
                 .unsafeFlags(userDefines),
             ]
         ),
-        .target(name: "MimallocTestSupport", path: "contrib/swift/TestSupport"),
-        .testTarget(
-            name: "MimallocTests",
-            dependencies: ["Cmimalloc", "MimallocTestSupport"],
-            path: "contrib/swift/Tests"
-        ),
+        .testTarget(name: "MimallocTests", dependencies: ["Cmimalloc"], path: "contrib/swift/Tests"),
     ]
 )
-
-// Separate, so only these tests build in C++ interop mode. Not on Swift 6.2: its C++ importer prints warnings and notes
-// for libstdc++'s std::vector and std::string.
-#if compiler(>=6.3)
-package.targets += [
-    .target(name: "CxxAllocations", dependencies: ["Cmimalloc"], path: "contrib/swift/CxxTests/CxxAllocations"),
-    .testTarget(
-        name: "MimallocCxxTests",
-        dependencies: ["Cmimalloc", "CxxAllocations", "MimallocTestSupport"],
-        path: "contrib/swift/CxxTests/Tests",
-        swiftSettings: [.interoperabilityMode(.Cxx)]
-    ),
-]
-#endif

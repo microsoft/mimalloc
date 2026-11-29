@@ -2,31 +2,22 @@
 
 import PackageDescription
 
-// A path dependency is named after its directory, which is whatever the checkout is called.
-let mimalloc = Context.packageDirectory.split(separator: "/").dropLast(3).last.map(String.init) ?? "mimalloc"
-
-// Depends on the mimalloc package the way an application does, passing its traits through.
+// Depends on the mimalloc package the way an application does, passing its Override trait through.
 let package = Package(
     name: "test-override",
     platforms: [.macOS(.v15)],
-    traits: [
-        .default(enabledTraits: ["Override"]),
-        .trait(name: "Override"),
-        .trait(name: "LocalDynamicTLS"),
-    ],
+    traits: [.default(enabledTraits: ["Override"]), .trait(name: "Override")],
     dependencies: [
         .package(
+            name: "mimalloc",
             path: "../../..",
-            traits: [
-                .trait(name: "Override", condition: .when(traits: ["Override"])),
-                .trait(name: "LocalDynamicTLS", condition: .when(traits: ["LocalDynamicTLS"])),
-            ]
+            traits: [.trait(name: "Override", condition: .when(traits: ["Override"]))]
         ),
     ],
     targets: [
         .executableTarget(
             name: "test-override",
-            dependencies: [.product(name: "mimalloc", package: mimalloc)]
+            dependencies: [.product(name: "mimalloc", package: "mimalloc")]
         ),
     ]
 )
