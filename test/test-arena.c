@@ -3,6 +3,7 @@
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/heap/theap.h"
 #include "mimalloc/prim/prim.h"
+#include "mimalloc/prim/prim-tls.h"  // _mi_theap_default
 #include "mimalloc/prim/os.h"
 #include "testhelper.h"
 
@@ -895,6 +896,8 @@ static bool test_theap_abandon_foreign(void) {
   return result;
 }
 
+static bool cleanup_set_default;  // the owner restores the main theap instead of deleting its theap
+
 static bool delete_owner(void) {
   mi_theap_t* const main = mi_theap_get_default();
   mi_theap_t* const theap = mi_heap_theap(cleanup_heap);
@@ -904,17 +907,20 @@ static bool delete_owner(void) {
   (void)mi_heap_theap(mi_heap_main()); // the default is deliberately not protected by the cache
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
-  mi_theap_delete(theap);
+  if (cleanup_set_default) { mi_theap_set_default(NULL); }  // can run while another thread deletes or destroys the heap of `theap`
+                      else { mi_theap_delete(theap); }
+  const bool restored = (!cleanup_set_default || _mi_theap_default() == main);  // check before `mi_malloc` can restore the main theap
   mi_atomic_store_release(&cleanup_state, 3);
   void* p = mi_malloc(32);
-  const bool result = (allocated && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
+  const bool result = (allocated && restored && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
   mi_free(p);
   return result;
 }
 
 static bool test_theap_delete_heap_race(void) {
   bool result = true;
-  for (size_t i = 0; result && i < 48; i++) {
+  for (size_t i = 0; result && i < 96; i++) {
+    cleanup_set_default = (i >= 48);
     cleanup_heap = mi_heap_new();
     if (cleanup_heap == NULL) return false;
     mi_atomic_store_release(&cleanup_state, 0);

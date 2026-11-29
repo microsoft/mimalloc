@@ -93,7 +93,10 @@ static mi_decl_noinline mi_theap_t* mi_heap_init_theap(const mi_heap_t* const_he
   // create a fresh theap?
   if (theap==NULL) {
     // allocate a fresh theap (fails on out-of-memory or if the heap is deleted)
-    theap = _mi_theap_create(heap, mi_theap_get_default()->tld); // sets the theap thread local
+    mi_theap_get_default();  // restore the main theap if another thread deleted the heap of the default theap
+    mi_tld_t* const tld = _mi_thread_tld();  // a concurrent heap delete can detach the default theap from its tld
+    if (tld==NULL) return NULL;
+    theap = _mi_theap_create(heap, tld); // sets the theap thread local
     if (theap==NULL) return NULL;
     _mi_heap_theap_set(heap, theap);
     mi_assert_internal(theap == (mi_theap_t*)_mi_thread_local_get(heap->theap));

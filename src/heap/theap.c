@@ -229,8 +229,9 @@ mi_decl_cold bool _mi_theap_invalid(const mi_theap_t* theap) {
 mi_theap_t* mi_theap_set_default(mi_theap_t* theap) {
   mi_theap_t* const previous = mi_theap_get_default();
   if (theap==NULL) { theap = _mi_theap_main(); }  // restore the main theap
-  if (mi_theap_is_initialized(previous) && mi_theap_is_initialized(theap) && mi_theap_handle_is_valid(theap)) {
-    _mi_theap_default_set(theap, previous->tld);
+  mi_tld_t* const tld = _mi_thread_tld();  // not `previous->tld`: a concurrent heap delete can detach `previous` from its tld
+  if (tld!=NULL && mi_theap_is_initialized(theap) && mi_theap_handle_is_valid(theap)) {
+    _mi_theap_default_set(theap, tld);
   }
   return previous;
 }
