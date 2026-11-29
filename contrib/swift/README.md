@@ -37,3 +37,32 @@ The C API is available with `import Cmimalloc`; see the [API documentation](http
 ```
 
 Other defines go through `MIMALLOC_DEFINES`, e.g. `MIMALLOC_DEFINES="MI_GUARDED=1" swift build`.
+
+## Windows
+
+The package does not support Windows (as a static library cannot override `malloc` there within Swift).
+Instead, use the [dynamic override](../../bin/readme.md) with `mimalloc.dll`:
+
+1. Build the DLL from the root of this repository: `cmake -B out` and `cmake --build out --config Release`
+   (see also [CMake with Visual Studio](../../readme.md#cmake-with-visual-studio)). This puts `mimalloc.dll`,
+   its import library `mimalloc.dll.lib`, and `mimalloc-redirect.dll` (`mimalloc-redirect-arm64.dll` on arm64)
+   in `out/Release`.
+2. Link the executable with `mimalloc.dll.lib`, and include `mi_version` so the linker keeps the import:
+
+   ```swift
+   .executableTarget(
+       name: "MyServer",
+       linkerSettings: [
+           .linkedLibrary("mimalloc.dll", .when(platforms: [.windows])),
+           .unsafeFlags(["-LC:/path/to/mimalloc/out/Release", "-Xlinker", "/include:mi_version"],
+                        .when(platforms: [.windows])),
+       ]
+   ),
+   ```
+
+3. Copy `mimalloc.dll` and the redirect DLL next to `MyServer.exe`. Run with `MIMALLOC_VERBOSE=1` to check that
+   mimalloc is redirected.
+
+Optionally, use `minject --inplace MyServer.exe` (in [bin](../../bin)) to move `mimalloc.dll` to the front of the
+import table so it also intercepts allocations made while other DLLs load; `minject` can also inject `mimalloc.dll`
+into an executable that is not linked with it.
