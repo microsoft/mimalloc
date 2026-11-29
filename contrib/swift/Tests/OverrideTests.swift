@@ -11,8 +11,8 @@ import Testing
 
 final class Box {}
 
-// Sanitizers replace malloc themselves, so contrib/swift/mimalloc.c leaves the override off under them.
-#if Override && !os(Windows)
+// musl always overrides; sanitizers never do (contrib/swift/mimalloc.c).
+#if (Override || canImport(Musl)) && !os(Windows)
     let overrides = dlsym(dlopen(nil, RTLD_NOW), "__asan_init") == nil && dlsym(dlopen(nil, RTLD_NOW), "__tsan_init") == nil
 #else
     let overrides = false

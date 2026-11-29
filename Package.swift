@@ -25,7 +25,6 @@ let linuxOptArch: [String] = []
 
 let package = Package(
     name: "mimalloc",
-    platforms: [.macOS(.v15)],
     products: [
         .library(name: "mimalloc", type: .static, targets: ["Cmimalloc"]),
     ],

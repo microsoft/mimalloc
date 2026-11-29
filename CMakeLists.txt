@@ -1516,7 +1516,16 @@ if (MI_BUILD_TESTS)
                --package-path "${CMAKE_CURRENT_SOURCE_DIR}"
                --scratch-path "${CMAKE_CURRENT_BINARY_DIR}/swift"
                "--configuration=$<IF:$<CONFIG:Debug>,debug,release>" "--traits=${mi_swift_traits}")
-      set_tests_properties(test-swift PROPERTIES ENVIRONMENT "MIMALLOC_DEFINES=${mi_lang_defines}")
+      # and as a dependency of an application, passing the Override trait through
+      set(mi_swift_override_traits "")
+      if(NOT MI_OVERRIDE)
+        set(mi_swift_override_traits --disable-default-traits)
+      endif()
+      add_test(NAME test-swift-override COMMAND ${MI_SWIFT} run ${mi_swift_sanitize} ${mi_swift_override_traits}
+               --package-path "${CMAKE_CURRENT_SOURCE_DIR}/contrib/swift/test-override"
+               --scratch-path "${CMAKE_CURRENT_BINARY_DIR}/swift-override"
+               "--configuration=$<IF:$<CONFIG:Debug>,debug,release>")
+      set_tests_properties(test-swift test-swift-override PROPERTIES ENVIRONMENT "MIMALLOC_DEFINES=${mi_lang_defines}")
     endif()
   endif()
 endif()

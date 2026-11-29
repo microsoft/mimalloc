@@ -459,10 +459,10 @@ mi_decl_nodiscard mi_decl_export size_t mi_thread_id_of(const void* p) mi_attr_n
 // Deprecated
 // ------------------------------------------------------
 
-mi_decl_export bool mi_check_owned(const void* p);
+mi_decl_nodiscard mi_decl_export bool mi_check_owned(const void* p);                        // use mi_any_heap_contains instead
+mi_decl_nodiscard mi_decl_export bool mi_is_in_heap_region(const void* p) mi_attr_noexcept; // use mi_any_heap_contains instead
 
 mi_decl_export void mi_thread_stats_print_out(mi_output_fun* out, void* arg) mi_attr_noexcept;
-mi_decl_nodiscard mi_decl_export bool mi_is_in_heap_region(const void* p) mi_attr_noexcept;
 mi_decl_export bool mi_theap_visit_blocks(const mi_theap_t* theap, bool visit_blocks, mi_block_visit_fun* visitor, void* arg);
 
 mi_decl_export int  mi_reserve_huge_os_pages(size_t pages, double max_secs, size_t* pages_reserved) mi_attr_noexcept;
