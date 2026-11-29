@@ -1270,6 +1270,10 @@ endif()
 
 
 # pkg-config file support
+set(mi_pc_libname "${mi_libname}")
+if(MI_BUILD_SHARED AND WIN32 AND NOT MINGW)
+  set(mi_pc_libname "${mi_libname}.dll")  # link with the `.dll.lib` import library
+endif()
 set(mi_pc_libraries "")
 foreach(item IN LISTS mi_libraries)
   if(item MATCHES " *[-].*")
