@@ -244,6 +244,14 @@ static size_t unix_detect_large_page_size(void) {
       }
     }
   }
+  #elif defined(__FreeBSD__)
+  // the smallest superpage size of at least 1MiB (skipping the 64KiB contiguous pages on arm64)
+  size_t sizes[4];
+  int count = getpagesizes(sizes, 4);
+  if (count > 4) { count = 4; }
+  for (int i = 1; i < count; i++) {
+    if (sizes[i] >= MI_MiB) { large_page_size = sizes[i]; break; }
+  }
   #endif
   return large_page_size;
 }

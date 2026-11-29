@@ -47,6 +47,7 @@ Instead, use the [dynamic override](../../bin/readme.md) with `mimalloc.dll`:
    (see also [CMake with Visual Studio](../../readme.md#cmake-with-visual-studio)). This puts `mimalloc.dll`,
    its import library `mimalloc.dll.lib`, and `mimalloc-redirect.dll` (`mimalloc-redirect-arm64.dll` on arm64)
    in `out/Release`.
+
 2. Link the executable with `mimalloc.dll.lib`, and include `mi_version` so the linker keeps the import:
 
    ```swift
