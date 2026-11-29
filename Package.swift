@@ -45,12 +45,12 @@ let package = Package(
     targets: [
         .target(
             name: "Cmimalloc",
-            path: ".",
-            sources: ["contrib/swift/mimalloc.c"],
+            path: "contrib/swift",
+            sources: ["mimalloc.c"],
             // Not include/: it would export mimalloc-override.h and its malloc/free macros to C clients.
-            publicHeadersPath: "contrib/swift/include",
+            publicHeadersPath: "include",
             cSettings: [
-                .headerSearchPath("include"),
+                .headerSearchPath("../../include"),
 
                 // contrib/swift/mimalloc.c maps these to mimalloc defines.
                 .define("MI_SWIFT_OVERRIDE", .when(traits: ["Override"])),
