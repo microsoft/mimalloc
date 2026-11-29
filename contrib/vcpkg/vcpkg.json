@@ -20,11 +20,15 @@
     "c": {
       "description": "Use C11 compilation (this can still override new/delete)"
     },
+    "cxx": {
+      "description": "Use C++ compilation (so out-of-memory in 'new' throws 'std::bad_alloc' instead of calling abort())"
+    },
     "override": {
-      "description": "Override the standard malloc/free interface"
+      "description": "Override the standard malloc interface (i.e. define entry points for 'malloc', 'free', etc)",
+      "supports": "!windows | !static"
     },
     "secure": {
-      "description": "Use full security mitigations (like guard pages and randomization)"
+      "description": "Use full security mitigations (like guard pages, allocation randomization, double-free mitigation, and free-list corruption detection)"
     },
     "secure-basic": {
       "description": "Use cheap security mitigations: guard pages, randomization, encoded free lists, and double free detection"

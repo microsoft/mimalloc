@@ -32,9 +32,12 @@ See [`test/CMakeLists.txt](../../test/CMakeLists.txt) for more examples.
 
 # Acknowledgements
 
-The original port for vckpg was contributed by many people, including: @vicroms, @myd7349, @PhoubeHui, @LilyWangL,
-@JonLiu1993, @RT2Code, Remy Tassoux, @wangao, @BillyONeal, @jiayuehua, @dg0yt, @gerar-ryan-immersaview, @nickdademo,
-and @jimwang118 -- Thank you so much!
+The port is currently kept up to date by miyan (@miyanyan), @SunBlack, and Kai Pastor (@dg0yt) -- Thank you so much!
+
+The original port for vcpkg was contributed by many people, including: Victor Romero (@vicroms), @myd7349, @PhoubeHui,
+Lily (@LilyWangL), @JonLiu1993, Rémy Tassoux (@RT2Code), @wangao, Billy O'Neal (@BillyONeal), Jia Yue Hua (@jiayuehua),
+Kai Pastor (@dg0yt), @gerar-ryan-immersaview, Nick D'Ademo (@nickdademo), Jim Wang (@jimwang118), Tom Conder (@tomconder),
+@toge, and @xiaozhuai.
 
 
 [vcpkg port]: https://github.com/microsoft/vcpkg/tree/master/ports/mimalloc
