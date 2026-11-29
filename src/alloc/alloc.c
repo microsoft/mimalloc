@@ -45,6 +45,7 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
     for (size_t i = 0; i < maxpad; i++) { fill[i] = MI_DEBUG_PADDING; }
   }
   #endif
+  mi_track_mem_noaccess((uint8_t*)padding - delta, (size_t)delta + sizeof(mi_padding_t));  // so overflows are caught on access
 }
 #endif
 
