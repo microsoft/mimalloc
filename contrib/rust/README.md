@@ -65,6 +65,7 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2", feat
 | `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only (where macOS also needs the MTE entitlement); as `-DMI_MTE=ON`, which also enables PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
 | `pac`               | Sign internal pointers with pointer authentication; requires PAC support at runtime (aarch64 Linux, Android, and Apple only; as `-DMI_PAC=ON`) |
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
+| `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
 All features except `nightly` are build options of the C library in `mimalloc-sys`
 (and are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).

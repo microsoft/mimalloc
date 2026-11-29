@@ -163,6 +163,9 @@ fn main() {
     if feature("no_thp") && (target_os == "linux" || target_os == "android") {
         define("MI_DEFAULT_ALLOW_THP", "0");
     }
+    if feature("win_direct_tls") && is_windows {
+        define("MI_WIN_DIRECT_TLS", "1");
+    }
     if is_musl {
         define("MI_LIBC_MUSL", "1");
     }
