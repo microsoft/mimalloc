@@ -94,6 +94,22 @@ pub(crate) unsafe fn realloc_aligned(ptr: *mut u8, align: usize, new_size: usize
     .cast()
 }
 
+#[inline(always)]
+pub(crate) unsafe fn rezalloc_aligned(
+    ptr: *mut u8,
+    align: usize,
+    old_size: usize,
+    new_size: usize,
+) -> *mut u8 {
+    unsafe {
+        match malloc_aligned_size(new_size, align) {
+            Some(size) => sys::mi_rezalloc(ptr.cast(), old_size, size),
+            None => sys::mi_rezalloc_aligned(ptr.cast(), old_size, new_size, align),
+        }
+    }
+    .cast()
+}
+
 unsafe impl GlobalAlloc for MiMalloc {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {

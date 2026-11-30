@@ -314,59 +314,94 @@ extern "C" {
         offset: usize,
     ) -> *mut c_void;
 
-    // zero initialized re-allocation (only valid on memory that was zero initialized)
-    pub fn mi_rezalloc(p: *mut c_void, newsize: usize) -> *mut c_void;
-    pub fn mi_recalloc(p: *mut c_void, newcount: usize, size: usize) -> *mut c_void;
-    pub fn mi_rezalloc_aligned(p: *mut c_void, newsize: usize, alignment: usize) -> *mut c_void;
+    // zero initialized re-allocation: copies `min(oldsize,newsize)` bytes and zeroes the rest
+    #[link_name = "mi_rezalloc_sized"]
+    pub fn mi_rezalloc(p: *mut c_void, oldsize: usize, newsize: usize) -> *mut c_void;
+    #[link_name = "mi_recalloc_sized"]
+    pub fn mi_recalloc(
+        p: *mut c_void,
+        oldcount: usize,
+        newcount: usize,
+        size: usize,
+    ) -> *mut c_void;
+    #[link_name = "mi_rezalloc_aligned_sized"]
+    pub fn mi_rezalloc_aligned(
+        p: *mut c_void,
+        oldsize: usize,
+        newsize: usize,
+        alignment: usize,
+    ) -> *mut c_void;
+    #[link_name = "mi_rezalloc_aligned_at_sized"]
     pub fn mi_rezalloc_aligned_at(
         p: *mut c_void,
+        oldsize: usize,
         newsize: usize,
         alignment: usize,
         offset: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_recalloc_aligned_sized"]
     pub fn mi_recalloc_aligned(
         p: *mut c_void,
+        oldcount: usize,
         newcount: usize,
         size: usize,
         alignment: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_recalloc_aligned_at_sized"]
     pub fn mi_recalloc_aligned_at(
         p: *mut c_void,
+        oldcount: usize,
         newcount: usize,
         size: usize,
         alignment: usize,
         offset: usize,
     ) -> *mut c_void;
-    pub fn mi_heap_rezalloc(heap: *mut mi_heap_t, p: *mut c_void, newsize: usize) -> *mut c_void;
+    #[link_name = "mi_heap_rezalloc_sized"]
+    pub fn mi_heap_rezalloc(
+        heap: *mut mi_heap_t,
+        p: *mut c_void,
+        oldsize: usize,
+        newsize: usize,
+    ) -> *mut c_void;
+    #[link_name = "mi_heap_recalloc_sized"]
     pub fn mi_heap_recalloc(
         heap: *mut mi_heap_t,
         p: *mut c_void,
+        oldcount: usize,
         newcount: usize,
         size: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_heap_rezalloc_aligned_sized"]
     pub fn mi_heap_rezalloc_aligned(
         heap: *mut mi_heap_t,
         p: *mut c_void,
+        oldsize: usize,
         newsize: usize,
         alignment: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_heap_rezalloc_aligned_at_sized"]
     pub fn mi_heap_rezalloc_aligned_at(
         heap: *mut mi_heap_t,
         p: *mut c_void,
+        oldsize: usize,
         newsize: usize,
         alignment: usize,
         offset: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_heap_recalloc_aligned_sized"]
     pub fn mi_heap_recalloc_aligned(
         heap: *mut mi_heap_t,
         p: *mut c_void,
+        oldcount: usize,
         newcount: usize,
         size: usize,
         alignment: usize,
     ) -> *mut c_void;
+    #[link_name = "mi_heap_recalloc_aligned_at_sized"]
     pub fn mi_heap_recalloc_aligned_at(
         heap: *mut mi_heap_t,
         p: *mut c_void,
+        oldcount: usize,
         newcount: usize,
         size: usize,
         alignment: usize,
@@ -475,8 +510,13 @@ extern "C" {
         alignment: usize,
     ) -> *mut c_void;
     pub fn mi_theap_realloc(theap: *mut mi_theap_t, p: *mut c_void, newsize: usize) -> *mut c_void;
-    pub fn mi_theap_rezalloc(theap: *mut mi_theap_t, p: *mut c_void, newsize: usize)
-        -> *mut c_void;
+    #[link_name = "mi_theap_rezalloc_sized"]
+    pub fn mi_theap_rezalloc(
+        theap: *mut mi_theap_t,
+        p: *mut c_void,
+        oldsize: usize,
+        newsize: usize,
+    ) -> *mut c_void;
     pub fn mi_theap_wmalloc_small(theap: *mut mi_theap_t, wsize: usize) -> *mut c_void;
     pub fn mi_theap_wzalloc_small(theap: *mut mi_theap_t, wsize: usize) -> *mut c_void;
     pub fn mi_theap_delete(theap: *mut mi_theap_t);

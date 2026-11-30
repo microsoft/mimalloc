@@ -4,8 +4,10 @@ This is free software; you can redistribute it and/or modify it under the
 terms of the MIT license. A copy of the license can be found in the file
 "LICENSE" at the root of this distribution.
 -----------------------------------------------------------------------------*/
-use crate::heap::realloc_in;
-use crate::{free_sized, malloc_aligned_size, realloc_aligned, sys, Heap, MiMalloc};
+use crate::heap::{realloc_in, rezalloc_in};
+use crate::{
+    free_sized, malloc_aligned_size, realloc_aligned, rezalloc_aligned, sys, Heap, MiMalloc,
+};
 use core::alloc::{AllocError, Allocator, GlobalAlloc, Layout};
 use core::ptr::{self, NonNull};
 
@@ -62,8 +64,10 @@ unsafe impl Allocator for MiMalloc {
         old: Layout,
         new: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
-        let p = unsafe { realloc_aligned(ptr.as_ptr(), new.align(), new.size()) };
-        block(unsafe { zero_tail(p, old.size(), new.size()) }, new.size())
+        block(
+            unsafe { rezalloc_aligned(ptr.as_ptr(), new.align(), old.size(), new.size()) },
+            new.size(),
+        )
     }
 
     #[inline]
@@ -116,8 +120,18 @@ unsafe impl Allocator for &Heap {
         old: Layout,
         new: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
-        let p = unsafe { realloc_in(self.as_ptr(), ptr.as_ptr(), new.align(), new.size()) };
-        block(unsafe { zero_tail(p, old.size(), new.size()) }, new.size())
+        block(
+            unsafe {
+                rezalloc_in(
+                    self.as_ptr(),
+                    ptr.as_ptr(),
+                    new.align(),
+                    old.size(),
+                    new.size(),
+                )
+            },
+            new.size(),
+        )
     }
 
     #[inline]

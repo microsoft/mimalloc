@@ -11,6 +11,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../types.h"
 #include "../util/libc.h"
 #include "../util/options.h"
+#include "page.h"     // mi_page_is_small
 
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
 bool                   _mi_page_can_reset_tail(const mi_page_t* page);
@@ -49,6 +50,7 @@ static inline bool mi_count_size_overflow(size_t count, size_t size, size_t* tot
 #endif
 static inline bool mi_realloc_is_in_place(const mi_page_t* page, size_t size, size_t newsize) {
   if mi_likely(newsize > size) return false;                                  // grow
+  if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page)) return false;  // keep `mi_free_sized(p,newsize)` valid
   if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true; // not too much waste
   return (newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2 && _mi_page_can_reset_tail(page));  // huge singleton pages
 }
