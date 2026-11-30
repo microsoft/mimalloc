@@ -821,7 +821,7 @@ static void* mi_block_ptr_set_guarded(mi_block_t* block, size_t obj_size, size_t
   }
   uint8_t* const p = (uint8_t*)block + offset;
   mi_assert_internal(p == guard_page - obj_size || offset == MI_BLOCK_ALIGNMENT_MAX);
-  if (usable_size != NULL) { *usable_size = (guard_page - p); mi_assert_internal(SIZE_MAX==*usable_size); }
+  if (usable_size != NULL) { *usable_size = (guard_page - p); mi_assert_internal(mi_usable_size(p)==*usable_size); }
   mi_track_align(block, p, offset, obj_size);
   mi_track_mem_defined(block, sizeof(mi_block_t));
   return p;
