@@ -302,17 +302,19 @@ mi_decl_nodiscard mi_decl_restrict void* mi_calloc_aligned(size_t count, size_t 
 // Aligned re-allocation
 // ------------------------------------------------------
 
-static void* mi_heap_realloc_zero_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset, bool zero) mi_attr_noexcept {
+static void* mi_heap_realloc_zero_aligned_at(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset, bool zero) mi_attr_noexcept {
   mi_assert(mi_alignment_is_valid(alignment));
   if mi_unlikely(!mi_alignment_is_valid(alignment)) { // require power-of-two (see <https://en.cppreference.com/w/c/memory/aligned_alloc>)
     return mi_error_bad_alignment(newsize,alignment,offset);
   }
   if (alignment <= sizeof(uintptr_t) && offset==0 && ((uintptr_t)p & (alignment-1))==0) {  // `p` may be misaligned if allocated with an offset
-    return _mi_heap_realloc_zero(heap,p,newsize,zero,NULL,NULL);
+    return _mi_heap_realloc_zero(heap,p,oldsize,newsize,zero,NULL,NULL);
   }
   if (p == NULL) return mi_heap_malloc_zero_aligned_at(heap,newsize,alignment,offset,zero,NULL);
   const size_t size = mi_usable_size(p);
+  if (oldsize > size) { oldsize = size; }
   if (newsize <= size && newsize >= (size - (size / 2)) && (((uintptr_t)p + offset) & (alignment-1)) == 0) {
+    if (zero && newsize > oldsize) { _mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
     return p;  // reallocation still fits, is aligned and not more than 50% waste
   }
   else {
@@ -320,13 +322,11 @@ static void* mi_heap_realloc_zero_aligned_at(mi_heap_t* heap, void* p, size_t ne
     mi_page_t* newpage;
     void* const newp = mi_heap_malloc_zero_aligned_at(heap,newsize,alignment,offset,false /* no zero*/, &newpage);
     if (newp != NULL) {      
-      const size_t copy_size  = (newsize > size ? size : newsize);
-      const size_t zero_start = (copy_size >= sizeof(intptr_t) ? copy_size - sizeof(intptr_t) : 0); // also set last word in the previous allocation to zero to ensure any padding is zero-initialized    
-      const size_t usable     = _mi_page_usable_size(newpage,newp);
+      const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
+      const size_t usable    = _mi_page_usable_size(newpage,newp);
       mi_assert_internal(usable >= newsize); // use usable for zero'ing, issue #763
-      if (zero && usable > zero_start) {
-        // also set last word in the previous allocation to zero to ensure any padding is zero-initialized
-        _mi_memzero((uint8_t*)newp + zero_start, usable - zero_start);
+      if (zero && usable > copy_size) {
+        _mi_memzero((uint8_t*)newp + copy_size, usable - copy_size);
       }
       _mi_memcpy(newp, p, copy_size); // cannot be aligned due to abitrary offset... (todo: require offset to be a multiple of sizeof(void*)?)
       mi_free(p); // only free if successful
@@ -335,37 +335,37 @@ static void* mi_heap_realloc_zero_aligned_at(mi_heap_t* heap, void* p, size_t ne
   }
 }
 
-static void* mi_heap_realloc_zero_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, bool zero) mi_attr_noexcept {
+static void* mi_heap_realloc_zero_aligned(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, bool zero) mi_attr_noexcept {
   mi_assert(alignment > 0);
-  return mi_heap_realloc_zero_aligned_at(heap,p,newsize,alignment,0,zero);
+  return mi_heap_realloc_zero_aligned_at(heap,p,oldsize,newsize,alignment,0,zero);
 }
 
 mi_decl_nodiscard void* mi_heap_realloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
-  return mi_heap_realloc_zero_aligned_at(heap,p,newsize,alignment,offset,false);
+  return mi_heap_realloc_zero_aligned_at(heap,p,SIZE_MAX,newsize,alignment,offset,false);
 }
 
 mi_decl_nodiscard void* mi_heap_realloc_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept {
-  return mi_heap_realloc_zero_aligned(heap,p,newsize,alignment,false);
+  return mi_heap_realloc_zero_aligned(heap,p,SIZE_MAX,newsize,alignment,false);
 }
 
-mi_decl_nodiscard void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
-  return mi_heap_realloc_zero_aligned_at(heap, p, newsize, alignment, offset, true);
+mi_decl_nodiscard void* mi_heap_rezalloc_aligned_at_sized(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
+  return mi_heap_realloc_zero_aligned_at(heap, p, oldsize, newsize, alignment, offset, true);
 }
 
-mi_decl_nodiscard void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept {
-  return mi_heap_realloc_zero_aligned(heap, p, newsize, alignment, true);
+mi_decl_nodiscard void* mi_heap_rezalloc_aligned_sized(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment) mi_attr_noexcept {
+  return mi_heap_realloc_zero_aligned(heap, p, oldsize, newsize, alignment, true);
 }
 
-mi_decl_nodiscard void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
+mi_decl_nodiscard void* mi_heap_recalloc_aligned_at_sized(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
   size_t total;
   if (mi_count_size_overflow(newcount, size, &total)) return NULL;
-  return mi_heap_rezalloc_aligned_at(heap, p, total, alignment, offset);
+  return mi_heap_rezalloc_aligned_at_sized(heap, p, mi_count_size_saturate(oldcount, size), total, alignment, offset);
 }
 
-mi_decl_nodiscard void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept {
+mi_decl_nodiscard void* mi_heap_recalloc_aligned_sized(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept {
   size_t total;
   if (mi_count_size_overflow(newcount, size, &total)) return NULL;
-  return mi_heap_rezalloc_aligned(heap, p, total, alignment);
+  return mi_heap_rezalloc_aligned_sized(heap, p, mi_count_size_saturate(oldcount, size), total, alignment);
 }
 
 mi_decl_nodiscard void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
@@ -376,20 +376,20 @@ mi_decl_nodiscard void* mi_realloc_aligned(void* p, size_t newsize, size_t align
   return mi_heap_realloc_aligned(mi_prim_get_default_heap(), p, newsize, alignment);
 }
 
-mi_decl_nodiscard void* mi_rezalloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
-  return mi_heap_rezalloc_aligned_at(mi_prim_get_default_heap(), p, newsize, alignment, offset);
+mi_decl_nodiscard void* mi_rezalloc_aligned_at_sized(void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
+  return mi_heap_rezalloc_aligned_at_sized(mi_prim_get_default_heap(), p, oldsize, newsize, alignment, offset);
 }
 
-mi_decl_nodiscard void* mi_rezalloc_aligned(void* p, size_t newsize, size_t alignment) mi_attr_noexcept {
-  return mi_heap_rezalloc_aligned(mi_prim_get_default_heap(), p, newsize, alignment);
+mi_decl_nodiscard void* mi_rezalloc_aligned_sized(void* p, size_t oldsize, size_t newsize, size_t alignment) mi_attr_noexcept {
+  return mi_heap_rezalloc_aligned_sized(mi_prim_get_default_heap(), p, oldsize, newsize, alignment);
 }
 
-mi_decl_nodiscard void* mi_recalloc_aligned_at(void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
-  return mi_heap_recalloc_aligned_at(mi_prim_get_default_heap(), p, newcount, size, alignment, offset);
+mi_decl_nodiscard void* mi_recalloc_aligned_at_sized(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
+  return mi_heap_recalloc_aligned_at_sized(mi_prim_get_default_heap(), p, oldcount, newcount, size, alignment, offset);
 }
 
-mi_decl_nodiscard void* mi_recalloc_aligned(void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept {
-  return mi_heap_recalloc_aligned(mi_prim_get_default_heap(), p, newcount, size, alignment);
+mi_decl_nodiscard void* mi_recalloc_aligned_sized(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept {
+  return mi_heap_recalloc_aligned_sized(mi_prim_get_default_heap(), p, oldcount, newcount, size, alignment);
 }
 
 

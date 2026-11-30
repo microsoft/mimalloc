@@ -396,20 +396,20 @@ mi_decl_nodiscard size_t mi_usable_size(const void* p) mi_attr_noexcept {
 // Free variants
 // ------------------------------------------------------
 
-void mi_free_size(void* p, size_t size) mi_attr_noexcept {
+void mi_free_sized(void* p, size_t size) mi_attr_noexcept {
   MI_UNUSED_RELEASE(size);
   #if MI_DEBUG
-  const mi_page_t* const page = mi_validate_ptr_page(p,"mi_free_size");  
+  const mi_page_t* const page = mi_validate_ptr_page(p,"mi_free_sized");  
   const size_t available = _mi_page_usable_size(page,p);
   mi_assert(p == NULL || size <= available || available == 0 /* invalid pointer */ );
   #endif
   mi_free(p);
 }
 
-void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
+void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
   MI_UNUSED_RELEASE(alignment);
   mi_assert(((uintptr_t)p % alignment) == 0);
-  mi_free_size(p,size);
+  mi_free_sized(p,size);
 }
 
 void mi_free_aligned(void* p, size_t alignment) mi_attr_noexcept {
@@ -417,6 +417,10 @@ void mi_free_aligned(void* p, size_t alignment) mi_attr_noexcept {
   mi_assert(((uintptr_t)p % alignment) == 0);
   mi_free(p);
 }
+
+// deprecated
+void mi_free_size(void* p, size_t size) mi_attr_noexcept { mi_free_sized(p, size); }
+void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { mi_free_sized_aligned(p, size, alignment); }
 
 
 // ------------------------------------------------------
