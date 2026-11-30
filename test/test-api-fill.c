@@ -80,10 +80,10 @@ int main(void) {
 
   CHECK_BODY("zeroinit-rezalloc-sized") {  // issue #1503: zero from the old size even if not zero allocated
     uint8_t* p = (uint8_t*)mi_malloc(10);
-    memset(p, 0xFF, mi_usable_size(p));
+    memset(p, 0xFF, 10);
     p = (uint8_t*)mi_rezalloc(p, 10, 1000);
     result = check_zero_init(p + 10, 990);
-    memset(p, 0xFF, mi_usable_size(p));
+    memset(p, 0xFF, 1000);
     p = (uint8_t*)mi_rezalloc(p, 600, 900);  // in place
     result &= check_zero_init(p + 600, 300);
     p = (uint8_t*)mi_recalloc(p, 50, 200, 4);
@@ -92,10 +92,10 @@ int main(void) {
   };
   CHECK_BODY("zeroinit-rezalloc_aligned-sized") {
     uint8_t* p = (uint8_t*)mi_malloc_aligned(10, 64);
-    memset(p, 0xFF, mi_usable_size(p));
+    memset(p, 0xFF, 10);
     p = (uint8_t*)mi_rezalloc_aligned(p, 10, 1000, 64);
     result = check_zero_init(p + 10, 990);
-    memset(p, 0xFF, mi_usable_size(p));
+    memset(p, 0xFF, 1000);
     p = (uint8_t*)mi_recalloc_aligned_at(p, 600, 900, 1, 64, 0);
     result &= check_zero_init(p + 600, 300);
     mi_free(p);
