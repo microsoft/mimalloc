@@ -225,7 +225,7 @@ initialize with `MI_STAT_VERSION (so linking dynamically with a separately compi
 <div class="line"><span class="keywordflow">if</span> (<a class="code hl_function" href="#gaa26d5060ad21b1331a150bb92f6f7086">mi_stats_get</a>(&amp;stats)) {</div>
 <div class="line">  ...</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__stats_html_ga961d0f9f0327ebc9bd8a0b84f6dcb410"><div class="ttname"><a href="#ga961d0f9f0327ebc9bd8a0b84f6dcb410">mi_stats_t_decl</a></div><div class="ttdeci">#define mi_stats_t_decl(name)</div><div class="ttdoc">Helper to declare a properly initialized mi_stats_t() local variable as name where the size and versi...</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1388</div></div>
+<div class="ttc" id="agroup__stats_html_ga961d0f9f0327ebc9bd8a0b84f6dcb410"><div class="ttname"><a href="#ga961d0f9f0327ebc9bd8a0b84f6dcb410">mi_stats_t_decl</a></div><div class="ttdeci">#define mi_stats_t_decl(name)</div><div class="ttdoc">Helper to declare a properly initialized mi_stats_t() local variable as name where the size and versi...</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1367</div></div>
 <div class="ttc" id="agroup__stats_html_gaa26d5060ad21b1331a150bb92f6f7086"><div class="ttname"><a href="#gaa26d5060ad21b1331a150bb92f6f7086">mi_stats_get</a></div><div class="ttdeci">bool mi_stats_get(mi_stats_t *stats)</div><div class="ttdoc">Get the statistics for the current subprocess aggregated over all its heaps.</div></div>
 </div><!-- fragment --> 
 </div>
@@ -415,15 +415,15 @@ initialize with `MI_STAT_VERSION (so linking dynamically with a separately compi
     <tr><td class="paramname">elapsed_msecs</td><td>Optional. Elapsed wall-clock time of the process in milli-seconds. </td></tr>
     <tr><td class="paramname">user_msecs</td><td>Optional. User time in milli-seconds (as the sum over all threads). </td></tr>
     <tr><td class="paramname">system_msecs</td><td>Optional. System time in milli-seconds. </td></tr>
-    <tr><td class="paramname">current_rss</td><td>Optional. Current working set size (touched pages). </td></tr>
-    <tr><td class="paramname">peak_rss</td><td>Optional. Peak working set size (touched pages). </td></tr>
-    <tr><td class="paramname">current_commit</td><td>Optional. Current committed memory (backed by the page file). </td></tr>
-    <tr><td class="paramname">peak_commit</td><td>Optional. Peak committed memory (backed by the page file). </td></tr>
+    <tr><td class="paramname">current_rss</td><td>Optional. Current resident set size (working set). </td></tr>
+    <tr><td class="paramname">peak_rss</td><td>Optional. Peak resident set size (working set). </td></tr>
+    <tr><td class="paramname">current_commit</td><td>Optional. Current memory charged to the process (footprint). </td></tr>
+    <tr><td class="paramname">peak_commit</td><td>Optional. Peak memory charged to the process (footprint). </td></tr>
     <tr><td class="paramname">page_faults</td><td>Optional. Count of hard page faults.</td></tr>
   </table>
   </dd>
 </dl>
-<p>The <em class="arg">current_rss</em> is precise on Windows and MacOSX; other systems estimate this using <em class="arg">current_commit</em>. The <em class="arg">commit</em> is precise on Windows but estimated on other systems as the amount of read/write accessible memory reserved by mimalloc. </p>
+<p>The resident set size (rss) is the memory that is currently in physical memory, including shared pages and pages that are freed but not yet reclaimed by the OS. The <em class="arg">commit</em> is the memory charged to the process (its footprint), including private memory that is swapped out or compressed. The <em class="arg">current_rss</em> is precise on Windows, macOS, and Linux; other systems estimate this using <em class="arg">current_commit</em>. The <em class="arg">commit</em> is precise on Windows (the commit charge) and macOS (the physical footprint), but estimated on other systems as the amount of read/write accessible memory reserved by mimalloc. </p>
 
 </div>
 </div>

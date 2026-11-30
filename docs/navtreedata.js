@@ -50,7 +50,7 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "annotated.html",
-"group__profiling.html#gaa3be0ee40c382b0633b10284857f4b1c"
+"group__sized.html#ga74bb02733f74aaec21f749749133b944"
 ];
 
 const SYNCONMSG = 'click to disable panel synchronization';

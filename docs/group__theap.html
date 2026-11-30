@@ -116,9 +116,9 @@ Functions</h2></td></tr>
 <tr class="memitem:ga1fc65302a212daaecb21abda96ff247c" id="r_ga1fc65302a212daaecb21abda96ff247c"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga1fc65302a212daaecb21abda96ff247c">mi_theap_malloc_small</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t size)</td></tr>
 <tr class="memdesc:ga1fc65302a212daaecb21abda96ff247c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate a small object in a specific theap.  <br /></td></tr>
 <tr class="memitem:ga6bcfc116fe2f73f808826f67e39057d7" id="r_ga6bcfc116fe2f73f808826f67e39057d7"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga6bcfc116fe2f73f808826f67e39057d7">mi_theap_wmalloc_small</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t wsize)</td></tr>
-<tr class="memdesc:ga6bcfc116fe2f73f808826f67e39057d7"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__extended.html#gaddce8f584e649a1b7ca48298dc52fe77" title="v3: Allocate a small object with its size expressed in machine words.">mi_wmalloc_small()</a>, using a non-NULL theap belonging to the calling thread.  <br /></td></tr>
+<tr class="memdesc:ga6bcfc116fe2f73f808826f67e39057d7"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__small.html#gaddce8f584e649a1b7ca48298dc52fe77" title="v3: Allocate a small object with its size expressed in machine words.">mi_wmalloc_small()</a>, using a non-NULL theap belonging to the calling thread.  <br /></td></tr>
 <tr class="memitem:gaa37999725c71106b26aab944f5f80551" id="r_gaa37999725c71106b26aab944f5f80551"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaa37999725c71106b26aab944f5f80551">mi_theap_wzalloc_small</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t wsize)</td></tr>
-<tr class="memdesc:gaa37999725c71106b26aab944f5f80551"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__extended.html#ga61113cc91b1d6de4ace7b693739b2352" title="v3: As mi_wmalloc_small(), but zero-initialize the allocation.">mi_wzalloc_small()</a>, using a non-NULL theap belonging to the calling thread.  <br /></td></tr>
+<tr class="memdesc:gaa37999725c71106b26aab944f5f80551"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__small.html#ga61113cc91b1d6de4ace7b693739b2352" title="v3: As mi_wmalloc_small(), but zero-initialize the allocation.">mi_wzalloc_small()</a>, using a non-NULL theap belonging to the calling thread.  <br /></td></tr>
 <tr class="memitem:gaa7fd973dcd8c75eb05707bdeffbc06f7" id="r_gaa7fd973dcd8c75eb05707bdeffbc06f7"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaa7fd973dcd8c75eb05707bdeffbc06f7">mi_theap_zalloc</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t size)</td></tr>
 <tr class="memdesc:gaa7fd973dcd8c75eb05707bdeffbc06f7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate zero-initialized in a specific heap.  <br /></td></tr>
 <tr class="memitem:gaa85fccf9d40af3e826c5932aded1d534" id="r_gaa85fccf9d40af3e826c5932aded1d534"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaa85fccf9d40af3e826c5932aded1d534">mi_theap_zalloc_small</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t size)</td></tr>
@@ -406,7 +406,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Allocate a small object in a specific theap. </p>
-<p><em class="arg">size</em> must be smaller or equal to <a class="el" href="group__extended.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX()</a>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__extended.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a> </dd></dl>
+<p><em class="arg">size</em> must be smaller or equal to <a class="el" href="group__small.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX()</a>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__small.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a> </dd></dl>
 
 </div>
 </div>
@@ -570,11 +570,11 @@ Functions</h2></td></tr>
 <p>Set the default thread-local theap to use in the current thread for <a class="el" href="group__malloc.html#gae1dd97b542420c87ae085e822b1229e8" title="Allocate size bytes.">mi_malloc()</a> et al. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramname">theap</td><td>The new default theap. </td></tr>
+    <tr><td class="paramname">theap</td><td>The new default theap, or NULL to restore the theap of the main heap (<a class="el" href="group__heap.html#ga8fc318a65dc79ee8778c6a0e52d12477" title="v3: the main heap (of the current sub-process)">mi_heap_main()</a>). </td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>The previous default theap. By default it will point to the theap belonging to the main heap (<a class="el" href="group__heap.html#ga8fc318a65dc79ee8778c6a0e52d12477" title="v3: the main heap (of the current sub-process)">mi_heap_main()</a>). </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>The previous default theap. By default it will point to the theap belonging to the main heap (<a class="el" href="group__heap.html#ga8fc318a65dc79ee8778c6a0e52d12477" title="v3: the main heap (of the current sub-process)">mi_heap_main()</a>). A theap handle is only valid as long as its heap is not deleted (see <a class="el" href="group__heap.html#ga2ab1af8d438819b55319c7ef51d1e409" title="Delete a heap, releasing its internal resources but keeping live blocks intact.">mi_heap_delete()</a>), so do not keep the returned theap to restore it later if its heap can be deleted in the meantime; use NULL to restore the main theap instead. </dd></dl>
 
 </div>
 </div>
@@ -606,7 +606,7 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
-<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000009">Deprecated</a></b></dt><dd>Visit areas and optionally allocated blocks in a thread-local heap. Prevent concurrent mutation during the visit; prefer <a class="el" href="group__analysis.html#gae69fcff3324f8e419af850e34cf54c46" title="Visit all areas and blocks in a heap.">mi_heap_visit_blocks()</a>. </dd></dl>
+<dl class="deprecated"><dt><b><a class="el" href="deprecated.html#_deprecated000009">Deprecated</a></b></dt><dd>Visit areas and optionally allocated blocks in a thread-local heap. Prevent concurrent mutation during the visit; prefer <a class="el" href="group__analysis.html#gae69fcff3324f8e419af850e34cf54c46" title="Visit all areas and blocks in a heap.">mi_heap_visit_blocks()</a>. The visitor may allocate and free as with <a class="el" href="group__analysis.html#gae69fcff3324f8e419af850e34cf54c46" title="Visit all areas and blocks in a heap.">mi_heap_visit_blocks()</a>, and may also delete <em class="arg">theap</em> (which ends the visit). </dd></dl>
 <dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> if the visit completed. </dd></dl>
 
 </div>
@@ -630,8 +630,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__extended.html#gaddce8f584e649a1b7ca48298dc52fe77" title="v3: Allocate a small object with its size expressed in machine words.">mi_wmalloc_small()</a>, using a non-NULL theap belonging to the calling thread. </p>
-<p><em class="arg">wsize</em> must not exceed <a class="el" href="group__extended.html#ga070c011175b3a1de57a481966a57b8ba" title="Maximum number of machine words allowed for mi_wmalloc_small().">MI_SMALL_WSIZE_MAX</a>. </p>
+<p>As <a class="el" href="group__small.html#gaddce8f584e649a1b7ca48298dc52fe77" title="v3: Allocate a small object with its size expressed in machine words.">mi_wmalloc_small()</a>, using a non-NULL theap belonging to the calling thread. </p>
+<p><em class="arg">wsize</em> must not exceed <a class="el" href="group__small.html#ga070c011175b3a1de57a481966a57b8ba" title="Maximum number of machine words allowed for mi_wmalloc_small().">MI_SMALL_WSIZE_MAX</a>. </p>
 
 </div>
 </div>
@@ -654,8 +654,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__extended.html#ga61113cc91b1d6de4ace7b693739b2352" title="v3: As mi_wmalloc_small(), but zero-initialize the allocation.">mi_wzalloc_small()</a>, using a non-NULL theap belonging to the calling thread. </p>
-<p><em class="arg">wsize</em> must not exceed <a class="el" href="group__extended.html#ga070c011175b3a1de57a481966a57b8ba" title="Maximum number of machine words allowed for mi_wmalloc_small().">MI_SMALL_WSIZE_MAX</a>. </p>
+<p>As <a class="el" href="group__small.html#ga61113cc91b1d6de4ace7b693739b2352" title="v3: As mi_wmalloc_small(), but zero-initialize the allocation.">mi_wzalloc_small()</a>, using a non-NULL theap belonging to the calling thread. </p>
+<p><em class="arg">wsize</em> must not exceed <a class="el" href="group__small.html#ga070c011175b3a1de57a481966a57b8ba" title="Maximum number of machine words allowed for mi_wmalloc_small().">MI_SMALL_WSIZE_MAX</a>. </p>
 
 </div>
 </div>
@@ -731,7 +731,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Allocate a small object in a specific theap. </p>
-<p><em class="arg">size</em> must be smaller or equal to <a class="el" href="group__extended.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX()</a>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__extended.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a> </dd></dl>
+<p><em class="arg">size</em> must be smaller or equal to <a class="el" href="group__small.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX()</a>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__small.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a> </dd></dl>
 
 </div>
 </div>

@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('using.html',''
 <p>In C++, mimalloc also provides the <span class="tt"><a class="el" href="group__cpp.html#structmi__stl__allocator" title="std::allocator implementation for mimalloc for use in STL containers.">mi_stl_allocator</a></span> struct which implements the <span class="tt">std::allocator</span> interface. For example: </p><div class="fragment"><div class="line">std::vector&lt;some_struct, mi_stl_allocator&lt;some_struct&gt;&gt; vec;</div>
 <div class="line">vec.push_back(some_struct());</div>
 </div><!-- fragment --><h3>Statistics</h3>
-<p>You can pass environment variables to print verbose messages (<span class="tt">MIMALLOC_VERBOSE=1</span>) and statistics (<span class="tt">MIMALLOC_SHOW_STATS=1</span>). Debug builds provide the most detail. Elevated processes ignore these variables; see <a class="el" href="security.html#security_environment" title="security_environment">Environment Options</a>. </p><div class="fragment"><div class="line">&gt; env MIMALLOC_SHOW_STATS=1 ./cfrac 175451865205073170563711388363</div>
+<p>You can pass environment variables to print verbose messages (<span class="tt">MIMALLOC_VERBOSE=1</span>) and statistics (<span class="tt">MIMALLOC_SHOW_STATS=1</span>). Debug builds provide the most detail. Elevated processes ignore these variables; see <a class="el" href="security.html#security_environment" title="security_environment">Secure Environment Options</a>. </p><div class="fragment"><div class="line">&gt; env MIMALLOC_SHOW_STATS=1 ./cfrac 175451865205073170563711388363</div>
 <div class="line"> </div>
 <div class="line">175451865205073170563711388363 = 374456281610909315237213 * 468551</div>
 <div class="line"> </div>

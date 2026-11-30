@@ -313,7 +313,7 @@ Functions</h2></td></tr>
   <table class="params">
     <tr><td class="paramname">subproc</td><td>The subprocess that the heaps should belong to </td></tr>
     <tr><td class="paramname">visitor</td><td>The visitor function is called with each heap in <span class="tt"><a class="el" href="group__subproc.html" title="A sub-process contains its own arena&#39;s and heaps that are fully separate from the main (sub) process.">Subprocesses</a></span> </td></tr>
-    <tr><td class="paramname">arg</td><td>A user argument that is passed to each visitor function call. Return <span class="tt">true</span> if all heaps are visited (and false otherwise). </td></tr>
+    <tr><td class="paramname">arg</td><td>A user argument that is passed to each visitor function call. Return <span class="tt">true</span> if all heaps are visited (and false otherwise). The visitor may create or delete heaps; heaps created during the visit may or may not be visited. </td></tr>
   </table>
   </dd>
 </dl>

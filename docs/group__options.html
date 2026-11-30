@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.18.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>mi-malloc: Runtime Options</title>
+<title>mi-malloc: Runtime Options and Environment Variables</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="codefolding.js"></script>
 <script type="text/javascript" src="clipboard.js"></script>
@@ -85,11 +85,11 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__options
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">Runtime Options </div></div>
+  <div class="headertitle"><div class="title">Runtime Options and Environment Variables </div></div>
 </div><!--header-->
 <div class="contents">
 
-<p>Set runtime parameters.  
+<p>Set runtime parameters through both programmatic options and environment variables.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
@@ -174,7 +174,10 @@ Functions</h2></td></tr>
 <tr class="memitem:ga7ef623e440e6e5545cb08c94e71e4b90" id="r_ga7ef623e440e6e5545cb08c94e71e4b90"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga7ef623e440e6e5545cb08c94e71e4b90">mi_option_set_default</a> (<a class="el" href="#gafebf7ed116adb38ae5218bc3ce06884c">mi_option_t</a> option, long value)</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Set runtime parameters. </p>
+<div class="textblock"><p>Set runtime parameters through both programmatic options and environment variables. </p>
+<p>Besides setting them programmatically with <a class="el" href="#gaf84921c32375e25754dc2ee6a911fa60">mi_option_set()</a>, all options can also be set through environment variables named <span class="tt">MIMALLOC_&lt;option&gt;</span>, where <span class="tt">&lt;option&gt;</span> is the option name without the <span class="tt">mi_option_</span> prefix in upper case. For example: </p><div class="fragment"><div class="line">&gt; env MIMALLOC_SHOW_STATS=1 MIMALLOC_ARENA_RESERVE=256MiB ./myprogram</div>
+</div><!-- fragment --><p> sets <a class="el" href="#ggafebf7ed116adb38ae5218bc3ce06884ca0957ef73b2550764b4840edf48422fda" title="Print statistics on termination.">mi_option_show_stats</a> and <a class="el" href="#ggafebf7ed116adb38ae5218bc3ce06884cab1c88e23ae290bbeec824038a97959de" title="initial memory size for arena reservation (= 1 GiB on 64-bit) (internally, this value is in KiB; use ...">mi_option_arena_reserve</a>. Boolean options accept <span class="tt">1</span>, <span class="tt">true</span>, <span class="tt">yes</span>, or <span class="tt">on</span> (and <span class="tt">0</span>, <span class="tt">false</span>, <span class="tt">no</span>, or <span class="tt">off</span>), and size options accept a <span class="tt">K</span>, <span class="tt">M</span>, <span class="tt">G</span>, or <span class="tt">T</span> suffix (optionally followed by <span class="tt">iB</span> or <span class="tt">B</span>). Most environment options are ignored in elevated processes (like a <span class="tt">setuid</span> executable), and in secure builds some options that weaken security are ignored as well.</p>
+<p>When mimalloc is built with <span class="tt">cmake -DMI_ENV_PREFIX=&lt;PREFIX&gt;</span>, the environment variables are named <span class="tt">&lt;PREFIX&gt;_MIMALLOC_&lt;option&gt;</span> instead (and plain <span class="tt">MIMALLOC_&lt;option&gt;</span> variables are ignored). For example, with <span class="tt">-DMI_ENV_PREFIX=MYAPP</span> the statistics are shown with <span class="tt">MYAPP_MIMALLOC_SHOW_STATS=1</span>. This is useful to isolate the options when multiple instances of mimalloc are loaded in the same process. The prefix must be an identifier of at most 16 characters. </p>
 </div><a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="gafebf7ed116adb38ae5218bc3ce06884c" name="gafebf7ed116adb38ae5218bc3ce06884c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#gafebf7ed116adb38ae5218bc3ce06884c">&#9670;&#160;</a></span>mi_option_t</h2>
