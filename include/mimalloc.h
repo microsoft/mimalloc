@@ -184,7 +184,7 @@ mi_decl_nodiscard mi_decl_export void* mi_realloc_aligned_at(void* p, size_t new
 #define mi_calloc_tp(tp,n)               ((tp*)mi_calloc(n,sizeof(tp)))
 #define mi_mallocn_tp(tp,n)              ((tp*)mi_mallocn(n,sizeof(tp)))
 #define mi_reallocn_tp(tp,p,n)           ((tp*)mi_reallocn(p,n,sizeof(tp)))
-#define mi_recalloc_tp(tp,p,n)           ((tp*)mi_recalloc(p,n,sizeof(tp)))
+#define mi_recalloc_tp(tp,p,o,n)         ((tp*)mi_recalloc(p,o,n,sizeof(tp)))
 #define mi_free_tp(tp,p)                 (mi_free_csize(p,sizeof(tp)))
 
 #define mi_heap_malloc_tp(tp,hp)         ((tp*)mi_heap_malloc(hp,sizeof(tp)))
@@ -192,7 +192,7 @@ mi_decl_nodiscard mi_decl_export void* mi_realloc_aligned_at(void* p, size_t new
 #define mi_heap_calloc_tp(tp,hp,n)       ((tp*)mi_heap_calloc(hp,n,sizeof(tp)))
 #define mi_heap_mallocn_tp(tp,hp,n)      ((tp*)mi_heap_mallocn(hp,n,sizeof(tp)))
 #define mi_heap_reallocn_tp(tp,hp,p,n)   ((tp*)mi_heap_reallocn(hp,p,n,sizeof(tp)))
-#define mi_heap_recalloc_tp(tp,hp,p,n)   ((tp*)mi_heap_recalloc(hp,p,n,sizeof(tp)))
+#define mi_heap_recalloc_tp(tp,hp,p,o,n) ((tp*)mi_heap_recalloc(hp,p,o,n,sizeof(tp)))
 
 
 // ------------------------------------------------------
@@ -299,27 +299,37 @@ mi_decl_nodiscard mi_decl_export void* mi_heap_realloc_aligned_at(mi_heap_t* hea
 
 // --------------------------------------------------------------------------------
 // Zero initialized re-allocation.
-// Only valid on memory that was originally allocated with zero initialization too.
-// e.g. `mi_calloc`, `mi_zalloc`, `mi_zalloc_aligned` etc.
-// see <https://github.com/microsoft/mimalloc/issues/63#issuecomment-508272992>
 // --------------------------------------------------------------------------------
 
-mi_decl_nodiscard mi_decl_export void* mi_rezalloc(void* p, size_t newsize)                mi_attr_noexcept mi_attr_alloc_size(2);
-mi_decl_nodiscard mi_decl_export void* mi_recalloc(void* p, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(2,3);
+mi_decl_nodiscard mi_decl_export void* mi_rezalloc_sized(void* p, size_t oldsize, size_t newsize)                 mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export void* mi_recalloc_sized(void* p, size_t oldcount, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(3,4);
 
-mi_decl_nodiscard mi_decl_export void* mi_rezalloc_aligned(void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(2) mi_attr_alloc_align(3);
-mi_decl_nodiscard mi_decl_export void* mi_rezalloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(2);
-mi_decl_nodiscard mi_decl_export void* mi_recalloc_aligned(void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(2,3) mi_attr_alloc_align(4);
-mi_decl_nodiscard mi_decl_export void* mi_recalloc_aligned_at(void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(2,3);
+mi_decl_nodiscard mi_decl_export void* mi_rezalloc_aligned_sized(void* p, size_t oldsize, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
+mi_decl_nodiscard mi_decl_export void* mi_rezalloc_aligned_at_sized(void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export void* mi_recalloc_aligned_sized(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(3,4) mi_attr_alloc_align(5);
+mi_decl_nodiscard mi_decl_export void* mi_recalloc_aligned_at_sized(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(3,4);
 
-mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc(mi_heap_t* heap, void* p, size_t newsize)                mi_attr_noexcept mi_attr_alloc_size(3);
-mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc(mi_heap_t* heap, void* p, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(3, 4);
+mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc_sized(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize)                 mi_attr_noexcept mi_attr_alloc_size(4);
+mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc_sized(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(4,5);
 
-mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
-mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(3);
-mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(3, 4) mi_attr_alloc_align(5);
-mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(3, 4);
+mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc_aligned_sized(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(4) mi_attr_alloc_align(5);
+mi_decl_nodiscard mi_decl_export void* mi_heap_rezalloc_aligned_at_sized(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(4);
+mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc_aligned_sized(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(4,5) mi_attr_alloc_align(6);
+mi_decl_nodiscard mi_decl_export void* mi_heap_recalloc_aligned_at_sized(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(4,5);
 
+// Use the `_sized` link names to stay binary compatible with the previous signatures (see the deprecated declarations below).
+#define mi_rezalloc(p,oldsize,newsize)                                               mi_rezalloc_sized(p,oldsize,newsize)
+#define mi_recalloc(p,oldcount,newcount,size)                                        mi_recalloc_sized(p,oldcount,newcount,size)
+#define mi_rezalloc_aligned(p,oldsize,newsize,alignment)                             mi_rezalloc_aligned_sized(p,oldsize,newsize,alignment)
+#define mi_rezalloc_aligned_at(p,oldsize,newsize,alignment,offset)                   mi_rezalloc_aligned_at_sized(p,oldsize,newsize,alignment,offset)
+#define mi_recalloc_aligned(p,oldcount,newcount,size,alignment)                      mi_recalloc_aligned_sized(p,oldcount,newcount,size,alignment)
+#define mi_recalloc_aligned_at(p,oldcount,newcount,size,alignment,offset)            mi_recalloc_aligned_at_sized(p,oldcount,newcount,size,alignment,offset)
+#define mi_heap_rezalloc(heap,p,oldsize,newsize)                                     mi_heap_rezalloc_sized(heap,p,oldsize,newsize)
+#define mi_heap_recalloc(heap,p,oldcount,newcount,size)                              mi_heap_recalloc_sized(heap,p,oldcount,newcount,size)
+#define mi_heap_rezalloc_aligned(heap,p,oldsize,newsize,alignment)                   mi_heap_rezalloc_aligned_sized(heap,p,oldsize,newsize,alignment)
+#define mi_heap_rezalloc_aligned_at(heap,p,oldsize,newsize,alignment,offset)         mi_heap_rezalloc_aligned_at_sized(heap,p,oldsize,newsize,alignment,offset)
+#define mi_heap_recalloc_aligned(heap,p,oldcount,newcount,size,alignment)            mi_heap_recalloc_aligned_sized(heap,p,oldcount,newcount,size,alignment)
+#define mi_heap_recalloc_aligned_at(heap,p,oldcount,newcount,size,alignment,offset)  mi_heap_recalloc_aligned_at_sized(heap,p,oldcount,newcount,size,alignment,offset)
 
 
 // ------------------------------------------------------
@@ -421,9 +431,12 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_zalloc_small(mi
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_malloc_aligned(mi_theap_t* theap, size_t size, size_t alignment) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2) mi_attr_alloc_align(3);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_zalloc_aligned(mi_theap_t* theap, size_t size, size_t alignment) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2) mi_attr_alloc_align(3);
 mi_decl_nodiscard mi_decl_export                  void* mi_theap_realloc(mi_theap_t* theap, void* p, size_t newsize)              mi_attr_noexcept mi_attr_alloc_size(3);
-mi_decl_nodiscard mi_decl_export                  void* mi_theap_rezalloc(mi_theap_t* theap, void* p, size_t newsize)             mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export                  void* mi_theap_rezalloc_sized(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize) mi_attr_noexcept mi_attr_alloc_size(4);
 mi_decl_nodiscard mi_decl_export                  void* mi_theap_realloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment)  mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
-mi_decl_nodiscard mi_decl_export                  void* mi_theap_rezalloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
+mi_decl_nodiscard mi_decl_export                  void* mi_theap_rezalloc_aligned_sized(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(4) mi_attr_alloc_align(5);
+
+#define mi_theap_rezalloc(theap,p,oldsize,newsize)                    mi_theap_rezalloc_sized(theap,p,oldsize,newsize)
+#define mi_theap_rezalloc_aligned(theap,p,oldsize,newsize,alignment)  mi_theap_rezalloc_aligned_sized(theap,p,oldsize,newsize,alignment)
 
 // ------------------------------------------------------
 // Experimental
@@ -482,6 +495,22 @@ mi_decl_export void mi_stats_print_out(mi_output_fun* out, void* arg) mi_attr_no
 
 mi_decl_export void mi_free_size(void* p, size_t size) mi_attr_noexcept; // use mi_free_sized instead
 mi_decl_export void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept; // use mi_free_sized_aligned instead
+
+// deprecated: previous signatures that zero from the usable size of `p` (the names are parenthesized to avoid macro expansion)
+mi_decl_nodiscard mi_decl_export void* (mi_rezalloc)(void* p, size_t newsize)                mi_attr_noexcept mi_attr_alloc_size(2);
+mi_decl_nodiscard mi_decl_export void* (mi_recalloc)(void* p, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(2,3);
+mi_decl_nodiscard mi_decl_export void* (mi_rezalloc_aligned)(void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(2) mi_attr_alloc_align(3);
+mi_decl_nodiscard mi_decl_export void* (mi_rezalloc_aligned_at)(void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(2);
+mi_decl_nodiscard mi_decl_export void* (mi_recalloc_aligned)(void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(2,3) mi_attr_alloc_align(4);
+mi_decl_nodiscard mi_decl_export void* (mi_recalloc_aligned_at)(void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(2,3);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_rezalloc)(mi_heap_t* heap, void* p, size_t newsize)                mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_recalloc)(mi_heap_t* heap, void* p, size_t newcount, size_t size)  mi_attr_noexcept mi_attr_alloc_size2(3,4);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_rezalloc_aligned)(mi_heap_t* heap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_rezalloc_aligned_at)(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_recalloc_aligned)(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept mi_attr_alloc_size2(3,4) mi_attr_alloc_align(5);
+mi_decl_nodiscard mi_decl_export void* (mi_heap_recalloc_aligned_at)(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_alloc_size2(3,4);
+mi_decl_nodiscard mi_decl_export void* (mi_theap_rezalloc)(mi_theap_t* theap, void* p, size_t newsize) mi_attr_noexcept mi_attr_alloc_size(3);
+mi_decl_nodiscard mi_decl_export void* (mi_theap_rezalloc_aligned)(mi_theap_t* theap, void* p, size_t newsize, size_t alignment) mi_attr_noexcept mi_attr_alloc_size(3) mi_attr_alloc_align(4);
 
 
 // ------------------------------------------------------

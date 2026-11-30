@@ -472,8 +472,8 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_zalloc_aligned(zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = mem_is_zero(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, 3*zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = result && mem_is_zero(p, zalloc_size);
     mi_free(p);
   };
@@ -485,10 +485,10 @@ int main(void) {
     assert(mem_is_zero(ptr,n));
     memset(ptr,123,n/2);
 
-    ptr = mi_rezalloc_aligned(ptr, n/2, alignment);
+    ptr = mi_rezalloc_aligned(ptr, n, n/2, alignment);
     assert(mem_has_vals((uint8_t*)ptr,n/2,123));
 
-    ptr = mi_rezalloc_aligned(ptr, n, alignment);
+    ptr = mi_rezalloc_aligned(ptr, n/2, n, alignment);
     assert(mem_has_vals((uint8_t*)ptr,n/2,123));
     result = mem_is_zero((uint8_t*)ptr + n/2, n/2);
     mi_free(ptr);
@@ -693,7 +693,7 @@ int main(void) {
       const size_t size = n*sizeof(int);
       int* p = (int*)mi_zalloc(size);
       p[n-1] = 42;
-      p = (int*)mi_rezalloc(p, size + MI_SMALL_SIZE_MAX);
+      p = (int*)mi_rezalloc(p, size, size + MI_SMALL_SIZE_MAX);
       mi_free_sized(p,size + MI_SMALL_SIZE_MAX);
     }
   }
