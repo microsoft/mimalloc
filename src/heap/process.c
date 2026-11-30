@@ -819,6 +819,10 @@ void _mi_auto_process_init(void) {
 }
 
 
+#ifdef MI_PROCESS_INIT_HOOK
+mi_decl_externc void MI_PROCESS_INIT_HOOK(void);  // user defined, e.g. `-DMI_PROCESS_INIT_HOOK=my_init`
+#endif
+
 // Initialize the process; called by thread_init, the process loader, or an initial allocation (perhaps by the loader or a system library)
 static void mi_process_init_once(void) {
   #if defined(__CYGWIN__)   // we need to kickstart the cygwin runtime
@@ -853,6 +857,9 @@ static void mi_process_init_once(void) {
 
   // mi_stats_reset();  // only call stat reset *after* thread init (or the theap tld == NULL)
   mi_track_init();
+  #ifdef MI_PROCESS_INIT_HOOK
+  MI_PROCESS_INIT_HOOK();    // can set options or manage pre-reserved memory (and allocate)
+  #endif
   if (mi_option_is_enabled(mi_option_reserve_huge_os_pages)) {
     size_t pages = mi_option_get_clamp(mi_option_reserve_huge_os_pages, 0, 128*1024);
     int reserve_at  = (int)mi_option_get_clamp(mi_option_reserve_huge_os_pages_at, -1, INT_MAX);
