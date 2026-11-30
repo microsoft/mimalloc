@@ -389,6 +389,8 @@ mi_theap_t* _mi_theap_alloc(mi_heap_t* heap, mi_tld_t* tld) {
 }
 
 mi_theap_t* _mi_theap_create(mi_heap_t* heap, mi_tld_t* tld) {
+  if (tld==NULL) { tld = _mi_thread_tld(); }  // current thread (not the default theap's tld as that may be detached)
+  if (tld==NULL) return NULL;
   mi_theap_t* theap = _mi_theap_alloc(heap,tld);
   if (theap == NULL) return NULL;
   if (!_mi_theap_init(theap, heap, tld)) {  // the heap is deleted
