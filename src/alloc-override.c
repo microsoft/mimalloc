@@ -187,11 +187,11 @@ typedef void* mi_nothrow_t;
   }
   _Success_(return != 0) _Check_return_ _Ret_maybenull_ _Post_writable_byte_size_(_Count * _Size) _ACRTIMP _CRTALLOCATOR _CRTRESTRICT
   void* __cdecl _recalloc_base(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ size_t _Count, _In_ size_t _Size) {
-    return mi_recalloc(_Block, _Count, _Size);
+    return (mi_recalloc)(_Block, _Count, _Size);
   }
   _Success_(return != 0) _Check_return_ _Ret_maybenull_ _Post_writable_byte_size_(_Count * _Size) _ACRTIMP _CRTALLOCATOR _CRTRESTRICT
   void* __cdecl _recalloc(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ _CRT_GUARDOVERFLOW size_t _Count, _In_ _CRT_GUARDOVERFLOW size_t _Size) {
-    return mi_recalloc(_Block, _Count, _Size);
+    return (mi_recalloc)(_Block, _Count, _Size);
   }
   _ACRTIMP 
   void __cdecl _aligned_free(_Pre_maybenull_ _Post_invalid_ void* _Block) {
@@ -215,7 +215,7 @@ typedef void* mi_nothrow_t;
   }
   _Success_(return != 0) _Check_return_ _Ret_maybenull_ _Post_writable_byte_size_(_Count * _Size) _ACRTIMP _CRTALLOCATOR _CRTRESTRICT
   void* __cdecl _aligned_offset_recalloc(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ _CRT_GUARDOVERFLOW size_t _Count, _In_ _CRT_GUARDOVERFLOW size_t _Size, _In_ size_t _Alignment, _In_ size_t _Offset) {
-    return mi_recalloc_aligned_at(_Block, _Count, _Size, _Alignment, _Offset);
+    return mi_aligned_offset_recalloc(_Block, _Count, _Size, _Alignment, _Offset);
   }
   _Success_(return != 0) _Check_return_ _Ret_maybenull_ _Post_writable_byte_size_(_Size) _ACRTIMP _CRTALLOCATOR _CRTRESTRICT
   void* __cdecl _aligned_realloc(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ _CRT_GUARDOVERFLOW size_t _Size, _In_ size_t _Alignment) {
@@ -223,7 +223,7 @@ typedef void* mi_nothrow_t;
   }
   _Success_(return != 0) _Check_return_ _Ret_maybenull_ _Post_writable_byte_size_(_Count * _Size) _ACRTIMP _CRTALLOCATOR _CRTRESTRICT
   void* __cdecl _aligned_recalloc(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ _CRT_GUARDOVERFLOW size_t _Count, _In_ _CRT_GUARDOVERFLOW size_t _Size, _In_ size_t _Alignment) {
-    return mi_recalloc_aligned(_Block, _Count, _Size, _Alignment);
+    return mi_aligned_recalloc(_Block, _Count, _Size, _Alignment);
   }
 #else
   // On all other systems forward allocation primitives to our API

@@ -63,8 +63,8 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_zalloc(zalloc_size);
     result = check_zero_init(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc(p, zalloc_size, 3*zalloc_size);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc(p, zalloc_size);
     result &= check_zero_init(p, zalloc_size);
     mi_free(p);
   };
@@ -72,9 +72,42 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX * 2;
     uint8_t* p = (uint8_t*)mi_zalloc(zalloc_size);
     result = check_zero_init(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc(p, zalloc_size, 3*zalloc_size);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc(p, zalloc_size);
     result &= check_zero_init(p, zalloc_size);
+    mi_free(p);
+  };
+
+  CHECK_BODY("zeroinit-rezalloc-sized") {  // issue #1503: zero from the old size even if not zero allocated
+    uint8_t* p = (uint8_t*)mi_malloc(10);
+    memset(p, 0xFF, mi_usable_size(p));
+    p = (uint8_t*)mi_rezalloc(p, 10, 1000);
+    result = check_zero_init(p + 10, 990);
+    memset(p, 0xFF, mi_usable_size(p));
+    p = (uint8_t*)mi_rezalloc(p, 600, 900);  // in place
+    result &= check_zero_init(p + 600, 300);
+    p = (uint8_t*)mi_recalloc(p, 50, 200, 4);
+    result &= check_zero_init(p + 200, 600);
+    mi_free(p);
+  };
+  CHECK_BODY("zeroinit-rezalloc_aligned-sized") {
+    uint8_t* p = (uint8_t*)mi_malloc_aligned(10, 64);
+    memset(p, 0xFF, mi_usable_size(p));
+    p = (uint8_t*)mi_rezalloc_aligned(p, 10, 1000, 64);
+    result = check_zero_init(p + 10, 990);
+    memset(p, 0xFF, mi_usable_size(p));
+    p = (uint8_t*)mi_recalloc_aligned_at(p, 600, 900, 1, 64, 0);
+    result &= check_zero_init(p + 600, 300);
+    mi_free(p);
+  };
+
+  CHECK_BODY("zeroinit-rezalloc-compat") {  // previous binary entry points
+    size_t zalloc_size = MI_SMALL_SIZE_MAX / 2;
+    uint8_t* p = (uint8_t*)mi_zalloc(zalloc_size);
+    p = (uint8_t*)(mi_rezalloc)(p, 3*zalloc_size);
+    result = check_zero_init(p, 3*zalloc_size);
+    p = (uint8_t*)(mi_recalloc)(p, 9*zalloc_size, 1);
+    result &= check_zero_init(p, 9*zalloc_size);
     mi_free(p);
   };
 
@@ -82,8 +115,8 @@ int main(void) {
     size_t calloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_calloc(calloc_size, 1);
     result = check_zero_init(p, calloc_size);
+    p = (uint8_t*)mi_recalloc(p, calloc_size, 3*calloc_size, 1);
     calloc_size *= 3;
-    p = (uint8_t*)mi_recalloc(p, calloc_size, 1);
     result &= check_zero_init(p, calloc_size);
     mi_free(p);
   };
@@ -91,8 +124,8 @@ int main(void) {
     size_t calloc_size = MI_SMALL_SIZE_MAX * 2;
     uint8_t* p = (uint8_t*)mi_calloc(calloc_size, 1);
     result = check_zero_init(p, calloc_size);
+    p = (uint8_t*)mi_recalloc(p, calloc_size, 3*calloc_size, 1);
     calloc_size *= 3;
-    p = (uint8_t*)mi_recalloc(p, calloc_size, 1);
     result &= check_zero_init(p, calloc_size);
     mi_free(p);
   };
@@ -130,8 +163,8 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_zalloc_aligned(zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = check_zero_init(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, 3*zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result &= check_zero_init(p, zalloc_size);
     mi_free(p);
   };
@@ -139,8 +172,8 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX * 2;
     uint8_t* p = (uint8_t*)mi_zalloc_aligned(zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = check_zero_init(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, 3*zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result &= check_zero_init(p, zalloc_size);
     mi_free(p);
   };
@@ -149,8 +182,8 @@ int main(void) {
     size_t calloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_calloc_aligned(calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     result = check_zero_init(p, calloc_size);
+    p = (uint8_t*)mi_recalloc_aligned(p, calloc_size, 3*calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     calloc_size *= 3;
-    p = (uint8_t*)mi_recalloc_aligned(p, calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     result &= check_zero_init(p, calloc_size);
     mi_free(p);
   };
@@ -158,8 +191,8 @@ int main(void) {
     size_t calloc_size = MI_SMALL_SIZE_MAX * 2;
     uint8_t* p = (uint8_t*)mi_calloc_aligned(calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     result = check_zero_init(p, calloc_size);
+    p = (uint8_t*)mi_recalloc_aligned(p, calloc_size, 3*calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     calloc_size *= 3;
-    p = (uint8_t*)mi_recalloc_aligned(p, calloc_size, 1, MI_MAX_ALIGN_SIZE * 2);
     result &= check_zero_init(p, calloc_size);
     mi_free(p);
   };
