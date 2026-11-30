@@ -142,8 +142,8 @@ mi_decl_nodiscard mi_decl_export size_t mi_usable_size(const void* p) mi_attr_no
 mi_decl_nodiscard mi_decl_export size_t mi_allocated_size(const void* p) mi_attr_noexcept mi_attr_pure;
 mi_decl_nodiscard mi_decl_export size_t mi_good_size(size_t size)     mi_attr_noexcept mi_attr_pure;
 
-// `mi_free_size` can be more efficient (as it calls mi_free_small internally).
-mi_decl_export void mi_free_size(void* p, size_t size) mi_attr_noexcept;
+// `mi_free_sized` can be more efficient (as it calls mi_free_small internally).
+mi_decl_export void mi_free_sized(void* p, size_t size) mi_attr_noexcept;
 
 // `mi_free_small` is for special applications like language runtimes.
 // it should only be used to free objects from `mi_*alloc_small` and is potentially a tiny bit faster than `mi_free`
@@ -152,8 +152,8 @@ mi_decl_export void mi_free_small(void* p) mi_attr_noexcept;
 // As `mi_free_small` but `p` should not be a NULL pointer.
 mi_decl_export void mi_free_small_nonnull(void* p) mi_attr_noexcept;
 
-mi_decl_export void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept;
-mi_decl_export void mi_free_aligned(void* p, size_t alignment)                   mi_attr_noexcept;
+mi_decl_export void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept;
+mi_decl_export void mi_free_aligned(void* p, size_t alignment)                    mi_attr_noexcept;
 
 // Checked free: always checks the pointer is valid before free-ing (and otherwise ignores the pointer)
 mi_decl_export bool mi_cfree(void* p) mi_attr_noexcept;
@@ -480,6 +480,9 @@ mi_decl_export void mi_stats_print(void* out) mi_attr_noexcept;  // backward com
 
 mi_decl_export void mi_stats_print_out(mi_output_fun* out, void* arg) mi_attr_noexcept;  // not deprecated but declared in `mimalloc-stats.h` now.
 
+mi_decl_export void mi_free_size(void* p, size_t size) mi_attr_noexcept; // use mi_free_sized instead
+mi_decl_export void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept; // use mi_free_sized_aligned instead
+
 
 // ------------------------------------------------------
 // Options
@@ -594,7 +597,7 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_aligned_alloc(size_t 
 
 // C23
 mi_decl_export void  mi_free_aligned_sized( void* p, size_t alignment, size_t size ) mi_attr_noexcept;
-mi_decl_export void  mi_free_sized( void* p, size_t size ) mi_attr_noexcept;
+// mi_decl_export void  mi_free_sized( void* p, size_t size ) mi_attr_noexcept;
 
 // MSVC
 mi_decl_export void* mi__expand(void* p, size_t newsize) mi_attr_noexcept;

@@ -140,6 +140,8 @@ extern "C" {
     pub fn mi_reallocf(p: *mut c_void, newsize: usize) -> *mut c_void;
     pub fn mi_usable_size(p: *const c_void) -> usize;
     pub fn mi_good_size(size: usize) -> usize;
+    pub fn mi_free_sized(p: *mut c_void, size: usize);
+    #[deprecated(note = "use `mi_free_sized`")]
     pub fn mi_free_size(p: *mut c_void, size: usize);
     pub fn mi_free_small(p: *mut c_void);
     pub fn mi_free_small_nonnull(p: *mut c_void);
@@ -577,6 +579,8 @@ extern "C" {
         alignment: usize,
         offset: usize,
     ) -> *mut c_void;
+    pub fn mi_free_sized_aligned(p: *mut c_void, size: usize, alignment: usize);
+    #[deprecated(note = "use `mi_free_sized_aligned`")]
     pub fn mi_free_size_aligned(p: *mut c_void, size: usize, alignment: usize);
     pub fn mi_free_aligned(p: *mut c_void, alignment: usize);
 }

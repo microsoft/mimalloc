@@ -563,10 +563,10 @@ mi_decl_func_align void mi_free_small_local_nonnull(void* p) mi_attr_noexcept {
 // Free variants
 // ------------------------------------------------------
 
-mi_decl_func_align void mi_free_size(void* p, size_t size) mi_attr_noexcept {
+mi_decl_func_align void mi_free_sized(void* p, size_t size) mi_attr_noexcept {
   MI_UNUSED_RELEASE(size);
   #if MI_DEBUG
-    const mi_page_t* const page = mi_ptr_page_validate(p,"mi_free_size");
+    const mi_page_t* const page = mi_ptr_page_validate(p,"mi_free_sized");
     if (page==NULL) return;
     mi_assert(p!=NULL);
     const mi_block_t* block = _mi_page_ptr_unalign(page, p);
@@ -574,20 +574,20 @@ mi_decl_func_align void mi_free_size(void* p, size_t size) mi_attr_noexcept {
     const bool is_guarded = mi_block_ptr_is_guarded(block,p);  // guarded blocks are always in a non-small page
     if mi_unlikely(size > usable) {
       if (!is_guarded) {
-        _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_size' but the size %zu is greater than the usable size %zu\n", p, size, usable);
+        _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_sized' but the size %zu is greater than the usable size %zu\n", p, size, usable);
         mi_free(p);
         return;
       }
     }
     else if mi_unlikely(size <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page) && !is_guarded) {
-      _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_size' with size %zu (<= MI_SMALL_SIZE_MAX), but it was allocated in a non-small page with block size %zu -- maybe a mismatched delete operator?\n", p, size, mi_page_block_size(page));
+      _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_sized' with size %zu (<= MI_SMALL_SIZE_MAX), but it was allocated in a non-small page with block size %zu -- maybe a mismatched delete operator?\n", p, size, mi_page_block_size(page));
       mi_free(p);
       return;
     }
   #endif
 
   // note: only use `mi_free_small` if small allocations are aligned.
-  // this allows building with `-DMI_OPT_FREE_SMALL=OFF` in case wrong sizes are passed to `mi_free_size`, see issue #1423
+  // this allows building with `-DMI_OPT_FREE_SMALL=OFF` in case wrong sizes are passed to `mi_free_sized`, see issue #1423
   #if MI_PAGE_META_SMALL_IS_ALIGNED
   if mi_likely(size <= MI_SMALL_SIZE_MAX) {
     mi_free_small(p);
@@ -599,13 +599,13 @@ mi_decl_func_align void mi_free_size(void* p, size_t size) mi_attr_noexcept {
   }
 }
 
-mi_decl_func_align void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
+mi_decl_func_align void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
   mi_assert((mi_addr(p) % alignment) == 0);
   // If the alignment is smaller than the `size`, then for `size <= MI_SMALL_SIZE_MAX`
-  // the block must be allocated within a small page and can thus be handled safely by `mi_free_size`.
+  // the block must be allocated within a small page and can thus be handled safely by `mi_free_sized`.
   // (since even with over-allocation the block size will be less than 2*MI_SMALL_SIZE_MAX <= MI_SMALL_OBJ_SIZE_MAX)
   if mi_likely(alignment <= size) {
-    mi_free_size(p,size);
+    mi_free_sized(p,size);
   }
   else {
     mi_free(p);
@@ -629,6 +629,10 @@ mi_decl_func_align bool mi_cfree(void* p) mi_attr_noexcept {
     return false;
   }
 }
+
+// deprecated
+void mi_free_size(void* p, size_t size) mi_attr_noexcept { return mi_free_sized(p, size); }
+void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { return mi_free_sized_aligned(p, size, alignment); }
 
 
 // --------------------------------------------------------------------------------------------

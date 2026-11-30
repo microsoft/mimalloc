@@ -275,7 +275,7 @@ int main(void) {
       ok = ok && (p[i] != NULL) && ((uintptr_t)p[i] % alignment == 0);
     }
     for (size_t i = 0; i < 200; i++) {
-      mi_free_size_aligned(p[i], size, alignment);
+      mi_free_sized_aligned(p[i], size, alignment);
     }
     result = ok;
   };
@@ -405,7 +405,7 @@ int main(void) {
           ok = (p[i] != NULL && ((uintptr_t)(p[i]) % align) == 0);
         }
         for(int i = 0; i < 10 && ok; i++) {
-          mi_free_size_aligned(p[i],size,align);
+          mi_free_sized_aligned(p[i],size,align);
         }
       }
     }
@@ -673,7 +673,7 @@ int main(void) {
       mi_theap_guarded_set_sample_rate(theap, 0, 0);
       for (size_t i = 0; i < 128; i++) {
         if (i % 2 == 0) { mi_free_small(blocks[i]); }
-        else { mi_free_size(blocks[i], MI_SMALL_SIZE_MAX); }
+        else { mi_free_sized(blocks[i], MI_SMALL_SIZE_MAX); }
       }
     }
     if (heap != NULL) { mi_heap_delete(heap); }
@@ -684,7 +684,7 @@ int main(void) {
       const size_t size = n*sizeof(int);
       int* p = (int*)mi_zalloc(size);
       p[n-1] = 42;
-      mi_free_size(p,size);
+      mi_free_sized(p,size);
     }
   }
 
@@ -694,7 +694,7 @@ int main(void) {
       int* p = (int*)mi_zalloc(size);
       p[n-1] = 42;
       p = (int*)mi_rezalloc(p, size + MI_SMALL_SIZE_MAX);
-      mi_free_size(p,size + MI_SMALL_SIZE_MAX);
+      mi_free_sized(p,size + MI_SMALL_SIZE_MAX);
     }
   }
 

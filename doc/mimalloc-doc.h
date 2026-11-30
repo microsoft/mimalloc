@@ -490,16 +490,14 @@ void* mi_theap_zalloc_csize(mi_theap_t* theap, size_t size);
 /// @param p The pointer to the allocated block (or \a NULL )
 /// @param size The size with which the pointer was allocated.
 /// @see mi_malloc_csize()
-/// @see mi_free_size()
-/// @see mi_free_size_nonnull()
+/// @see mi_free_sized()
 void mi_free_csize(void* p, size_t size);
 
 /// @brief __v3__: Free a non-null pointer with a known constant size.
 /// @param p The pointer to the allocated block (cannot be \a NULL !)
 /// @param size The size with which the pointer was allocated.
 /// @see mi_malloc_csize()
-/// @see mi_free_size()
-/// @see mi_free_size_nonnull()
+/// @see mi_free_sized()
 void mi_free_csize_nonnull(void* p, size_t size);
 
 /// __v3__: Free a pointer using its known allocation size and alignment.
@@ -1816,7 +1814,7 @@ void  mi_option_set_default(mi_option_t option, long value);
 /// | `MI_NO_THP` | `MI_DEFAULT_ALLOW_THP=0` | Same as `MI_ALLOW_THP=OFF`. |
 /// | `MI_SKIP_COLLECT_ON_EXIT` | `MI_SKIP_COLLECT_ON_EXIT=1` | Skip collecting memory on program exit. |
 /// | `MI_FREE_USE_PAGEMAP` | `MI_FREE_USE_PAGEMAP=1` | Always use the page map in `mi_free`; only for systems that do not support large aligned OS allocations well. |
-/// | `MI_OPT_FREE_SMALL` | `MI_OPT_FREE_SMALL=0,1` | Use mi_free_small() without a page map lookup; set to `OFF` if mi_free_size() can be called with a wrong size. Not available in secure or guarded builds. |
+/// | `MI_OPT_FREE_SMALL` | `MI_OPT_FREE_SMALL=0,1` | Use mi_free_small() without a page map lookup; set to `OFF` if mi_free_sized() can be called with a wrong size. Not available in secure or guarded builds. |
 /// | `MI_MTE` | `MI_MTE=1,2` | Memory tagging on arm64 (experimental): `PREFER` (1, if available at runtime) or `ON` (2, required at runtime). See \ref memory_tagging. |
 /// | `MI_PAC` | `MI_PAC=0..2` | Sign internal pointers: `WEAK` (1, software process key) or `ON` (2, arm64 pointer authentication, required at runtime). `DEFAULT` is `ON` with `MI_MTE=ON`. See \ref pointer_authentication. |
 /// | `MI_SECURE_NO_STATIC_GUARD` | `MI_SECURE_NO_STATIC_GUARD=1` | No guard pages around the static process data in secure mode (for example with a conservative garbage collector); the sealed data stays read-only. |
@@ -2056,12 +2054,8 @@ void* mi_pvalloc(size_t size);
 /// Same as mi_malloc_aligned().
 void* mi_aligned_alloc(size_t alignment, size_t size);
 
-/// Corresponds to C23 [free_sized](https://en.cppreference.com/w/c/memory/free_sized).
-/// Same as mi_free_size().
-void mi_free_sized(void* p, size_t size);
-
 /// Corresponds to C23 [free_aligned_sized](https://en.cppreference.com/w/c/memory/free_aligned_sized).
-/// Same as mi_free_size_aligned() (but note the switched \a alignment and \a size arguments!).
+/// Same as mi_free_sized_aligned() (but note the switched \a alignment and \a size arguments!).
 void mi_free_aligned_sized(void* p, size_t alignment, size_t size);
 
 unsigned short* mi_wcsdup(const unsigned short* s);
@@ -2084,38 +2078,32 @@ void* mi_aligned_offset_recalloc(void* p, size_t newcount, size_t size, size_t a
 /// @param size The size in bytes.
 /// __v3__: this can improve performance for objects with a \a size < MI_SMALL_SIZE_MAX()
 /// as it will use mi_free_small() internally. Always use this if possible.
-/// Note: it is not allowed to use mi_free_size() for aligned allocations,
-/// use mi_free_size_aligned() (mi_free()) instead.
+/// Corresponds to C23 [free_sized](https://en.cppreference.com/w/c/memory/free_sized).
+/// Note: it is not allowed to use mi_free_sized() for aligned allocations,
+/// use mi_free_sized_aligned() (or mi_free()) instead.
 /// @see mi_free_tp()
 /// @see mi_free_csize()
-/// @see mi_free_size_nonnull()
-/// @see mi_free_size_aligned()
-void mi_free_size(void* p, size_t size);
-
-/// @brief Free a non-NULL pointer that was allocated with a known size.
-/// @param p The pointer that was allocated with \a size bytes (cannot be \a NULL !)
-/// @param size The size in bytes.
-/// __v3__: this can improve performance for objects with a \a size < MI_SMALL_SIZE_MAX()
-/// as it will use mi_free_small_nonnull() internally. Always use this if possible.
-/// Note: it is not allowed to use mi_free_size() for aligned allocations,
-/// use mi_free_size_aligned() (or mi_free()) instead.
-/// @see mi_free_tp()
-/// @see mi_free_csize()
-/// @see mi_free_size_aligned()
-void mi_free_size_nonnull(void* p, size_t size);
+/// @see mi_free_sized_aligned()
+void mi_free_sized(void* p, size_t size);
 
 /// @brief Free an object that was allocated aligned.
 /// @param p The pointer to the object (or \a NULL )
 /// @param size The size of the object as allocated.
 /// @param alignment The requested alignment at the allocation.
 /// This can be faster than using mi_free() for aligned allocations.
-void mi_free_size_aligned(void* p, size_t size, size_t alignment);
+void mi_free_sized_aligned(void* p, size_t size, size_t alignment);
 
 /// @brief Free an object that was allocated aligned.
 /// @param p The pointer to the object (or \a NULL )
 /// @param alignment The requested alignment at the allocation.
 /// At this time just defers to mi_free() but it can be optimized in the future for aligned allocations.
 void mi_free_aligned(void* p, size_t alignment);
+
+/// @deprecated Use mi_free_sized().
+void mi_free_size(void* p, size_t size);
+
+/// @deprecated Use mi_free_sized_aligned().
+void mi_free_size_aligned(void* p, size_t size, size_t alignment);
 
 /// \}
 
