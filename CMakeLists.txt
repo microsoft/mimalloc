@@ -787,10 +787,20 @@ foreach(item IN LISTS mi_libraries)
 endforeach()
 
 include("cmake/JoinPaths.cmake")
-join_paths(mi_pc_includedir "\${prefix}" "${CMAKE_INSTALL_INCLUDEDIR}")
-join_paths(mi_pc_libdir "\${prefix}" "${CMAKE_INSTALL_LIBDIR}")
+join_paths(mi_pc_includedir "\${prefix}" "${mi_install_incdir}")
+if(MI_BUILD_SHARED)
+  join_paths(mi_pc_libdir "\${prefix}" "${CMAKE_INSTALL_LIBDIR}")
+else()
+  join_paths(mi_pc_libdir "\${prefix}" "${mi_install_objdir}")   # static library only
+endif()
 
-configure_file(mimalloc.pc.in mimalloc.pc @ONLY)
+# the prefix is substituted again at install time to honor `cmake --install --prefix` (issue #359)
+set(mi_pc_prefix "@mi_pc_install_prefix@")
+configure_file(mimalloc.pc.in mimalloc-pc.in @ONLY)
+set(mi_pc_install_prefix "${CMAKE_INSTALL_PREFIX}")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/mimalloc-pc.in" mimalloc.pc @ONLY)
+install(CODE "get_filename_component(mi_pc_install_prefix \"\${CMAKE_INSTALL_PREFIX}\" ABSOLUTE)
+              configure_file(\"${CMAKE_CURRENT_BINARY_DIR}/mimalloc-pc.in\" \"${CMAKE_CURRENT_BINARY_DIR}/mimalloc.pc\" @ONLY)")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/mimalloc.pc"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig/")
 
