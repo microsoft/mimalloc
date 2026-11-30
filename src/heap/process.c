@@ -392,8 +392,6 @@ static void mi_heap_main_init_once(void) {
   theap_meta->memid = memid_static;
   _mi_theap_meta_init(theap_meta,heap_main,tld_meta);
   subproc_main->theap_meta = theap_meta;
-
-  // mi_heap_theap_set(heap_main,theap_main); // set in `mi_thread_init(_theap_default)`
 }
 
 static void mi_heap_main_init(void) {

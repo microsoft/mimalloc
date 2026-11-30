@@ -452,7 +452,8 @@ extern "C" {
     ) -> bool;
 
     // thread-local heaps
-    pub fn mi_heap_theap(heap: *mut mi_heap_t) -> *mut mi_theap_t;
+    pub fn mi_heap_get_theap(heap: *mut mi_heap_t) -> *mut mi_theap_t;
+    pub fn mi_theap_get_heap(theap: *const mi_theap_t) -> *mut mi_heap_t;
     pub fn mi_theap_set_default(theap: *mut mi_theap_t) -> *mut mi_theap_t;
     pub fn mi_theap_get_default() -> *mut mi_theap_t;
     pub fn mi_theap_collect(theap: *mut mi_theap_t, force: bool);

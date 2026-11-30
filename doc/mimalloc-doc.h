@@ -1809,7 +1809,14 @@ typedef struct mi_theap_s mi_theap_t;
 /// This is never NULL: if the theap could not be created, or if the current
 /// thread has already terminated (after mi_thread_done()), a special empty theap is
 /// returned instead. Allocation through such an empty theap returns NULL
-mi_theap_t* mi_heap_theap(mi_heap_t* heap);
+/// (and mi_theap_get_heap() returns NULL for it).
+mi_theap_t* mi_heap_get_theap(mi_heap_t* heap);
+
+/// @brief Return the heap that owns a theap.
+/// @param theap The thread-local theap.
+/// @return The owning heap, or NULL if `theap` is NULL or an empty theap (see mi_heap_get_theap()).
+/// This can be used to check if mi_heap_get_theap() returned a usable theap.
+mi_heap_t* mi_theap_get_heap(const mi_theap_t* theap);
 
 /// Release outstanding resources in a specific theap.
 void mi_theap_collect(mi_theap_t* theap, bool force);

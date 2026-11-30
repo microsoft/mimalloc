@@ -501,10 +501,10 @@ static bool test_heap_visit_owned_os(bool mixed) {
     result = (owned_blocks[i] != NULL);
   }
   if (result) {
-    result = (mi_heap_theap(visit_heap)->pages[MI_BIN_FULL].first != NULL);
+    result = (mi_heap_get_theap(visit_heap)->pages[MI_BIN_FULL].first != NULL);
   }
   for (size_t i = 0; result && i < VISIT_OWNED_BLOCKS; i++) {
-    result = (mi_thread_id_of(owned_blocks[i]) == mi_heap_theap(visit_heap)->tld->thread_id);
+    result = (mi_thread_id_of(owned_blocks[i]) == mi_heap_get_theap(visit_heap)->tld->thread_id);
   }
   if (result) result = mi_run_on_thread(&free_owned_blocks);
   const size_t expected = VISIT_OWNED_BLOCKS * 3 / 4 + (mixed ? 1 : 0);
@@ -512,7 +512,7 @@ static bool test_heap_visit_owned_os(bool mixed) {
     owned_visit_t visit = { 0, 0, 0, 0, { false } };
     result = (mi_heap_visit_blocks(visit_heap, mode != 0, &owned_record, &visit) &&
               visit.used == expected && visit.blocks == (mode != 0 ? expected : 0) &&
-              visit.os_areas > 0 && visit.os_areas == mi_heap_theap(visit_heap)->page_count_os &&
+              visit.os_areas > 0 && visit.os_areas == mi_heap_get_theap(visit_heap)->page_count_os &&
               visit.arena_areas == (mixed ? 1 : 0));
   }
   if (result) {
@@ -548,7 +548,7 @@ static bool test_heap_page_count_os(void) {
   mi_option_set(mi_option_guarded_sample_rate, 0);
   mi_option_set(mi_option_page_reclaim_on_free, 0);
   mi_heap_t* heap = mi_heap_new();
-  mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_theap(heap));
+  mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
   bool result = (theap != NULL && theap->page_count_os == 0);
   if (result) {
     void* p = mi_heap_malloc(heap, 64);
@@ -716,7 +716,7 @@ static bool allocate_thread_id_blocks(void) {
   thread_id_blocks[1] = mi_heap_malloc(thread_id_heap, 256);
   thread_id_blocks[2] = mi_heap_malloc_aligned_at(thread_id_heap, 2 * MI_SMALL_SIZE_MAX, 64, sizeof(size_t));
   if (thread_id_blocks[0] == NULL || thread_id_blocks[1] == NULL || thread_id_blocks[2] == NULL) return false;
-  thread_id_owner = mi_heap_theap(thread_id_heap)->tld->thread_id;
+  thread_id_owner = mi_heap_get_theap(thread_id_heap)->tld->thread_id;
   return (read_thread_ids() && mi_run_on_thread(&read_thread_ids));
 }
 
@@ -729,7 +729,7 @@ static bool test_thread_id_of(bool os_pages, long reclaim_mode) {
   mi_option_set(mi_option_page_reclaim_on_free, reclaim_mode);
   thread_id_heap = mi_heap_new();
   mi_option_set(mi_option_page_reclaim_on_free, (reclaim_mode == 1 ? -1 : 1));
-  mi_theap_t* theap = (thread_id_heap == NULL ? NULL : mi_heap_theap(thread_id_heap));
+  mi_theap_t* theap = (thread_id_heap == NULL ? NULL : mi_heap_get_theap(thread_id_heap));
   bool result = (theap != NULL && mi_thread_id_of(NULL) == 0 &&
                  theap->allow_page_reclaim == (reclaim_mode >= 0));
   for (size_t i = 0; i < 3; i++) { thread_id_blocks[i] = NULL; }
@@ -766,7 +766,7 @@ static bool test_theap_delete_owner(void) {
   for (size_t cached = 0; result && cached < 2; cached++) {
     mi_heap_t* heap = mi_heap_new();
     if (heap == NULL) return false;
-    mi_theap_t* theap = mi_heap_theap(heap);
+    mi_theap_t* theap = mi_heap_get_theap(heap);
     int* p = (int*)mi_theap_malloc(theap, sizeof(int));
     int* q = (int*)mi_theap_malloc(main, sizeof(int));
     result = (p != NULL && q != NULL);
@@ -782,14 +782,14 @@ static bool test_theap_delete_owner(void) {
         }
         mi_theap_quiescent_abandon(theap);
         result = (theap->page_count == 0 && theap->tld == tld &&
-                  mi_theap_get_default() == theap && mi_heap_theap(heap) == theap &&
+                  mi_theap_get_default() == theap && mi_heap_get_theap(heap) == theap &&
                   *p == 42 && mi_thread_id_of(p) == 0 && result);
         mi_free(mi_malloc(4096));
       }
       mi_theap_delete(main);
       result = (mi_theap_get_default() == theap && main->tld == tld &&
                 *q == 43 && mi_thread_id_of(q) == 0 && result);
-      (void)mi_heap_theap(cached ? heap : mi_heap_main());
+      (void)mi_heap_get_theap(cached ? heap : mi_heap_main());
       mi_theap_delete(theap);
       result = (mi_theap_get_default() == main && main->tld == tld &&
                 heap->theaps == NULL && *p == 42 && mi_heap_of(p) == heap &&
@@ -797,7 +797,7 @@ static bool test_theap_delete_owner(void) {
       block_visit_t visit = { 0, 0, false, false };
       result = (mi_heap_visit_abandoned_blocks(heap, true, &block_record, &visit) &&
                 visit.blocks == 1 && result);
-      theap = mi_heap_theap(heap);
+      theap = mi_heap_get_theap(heap);
       int* r = (int*)mi_heap_malloc(heap, sizeof(int));
       result = (r != NULL && theap->tld == tld && mi_heap_of(r) == heap && result);
       mi_free(r);
@@ -821,7 +821,7 @@ static void* cleanup_blocks[CLEANUP_BLOCKS];
 static _Atomic(size_t) cleanup_state;
 
 static bool abandon_owner(void) {
-  cleanup_theap = mi_heap_theap(cleanup_heap);
+  cleanup_theap = mi_heap_get_theap(cleanup_heap);
   mi_theap_set_default(cleanup_theap);
   bool result = true;
   for (size_t i = 0; i < CLEANUP_BLOCKS; i++) {
@@ -830,11 +830,11 @@ static bool abandon_owner(void) {
     else { memset(cleanup_blocks[i], (int)i, 4096); }
   }
   mi_free(mi_malloc(128));
-  (void)mi_heap_theap(cleanup_heap);
+  (void)mi_heap_get_theap(cleanup_heap);
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   result = (cleanup_theap->page_count == 0 && cleanup_theap->page_count_os == 0 &&
-            mi_theap_get_default() == cleanup_theap && mi_heap_theap(cleanup_heap) == cleanup_theap && result);
+            mi_theap_get_default() == cleanup_theap && mi_heap_get_theap(cleanup_heap) == cleanup_theap && result);
   void* p = mi_malloc(64);
   void* q = mi_theap_malloc(cleanup_theap, 128);
   void* r = mi_heap_malloc(cleanup_heap, 256);
@@ -849,7 +849,7 @@ static bool abandon_owner(void) {
 static bool test_theap_abandon_foreign(void) {
   cleanup_heap = mi_heap_new();
   if (cleanup_heap == NULL) return false;
-  mi_theap_t* const local = mi_heap_theap(cleanup_heap);
+  mi_theap_t* const local = mi_heap_get_theap(cleanup_heap);
   int* p = (int*)mi_theap_malloc(local, sizeof(int));
   if (p != NULL) { *p = 42; }
   mi_atomic_store_release(&cleanup_state, 0);
@@ -871,7 +871,7 @@ static bool test_theap_abandon_foreign(void) {
     mi_theap_quiescent_abandon(cleanup_theap);
     block_visit_t visit = { 0, 0, false, false };
     result = (mi_heap_visit_blocks(cleanup_heap, true, &block_record, &visit) &&
-              visit.blocks == CLEANUP_BLOCKS && mi_heap_theap(cleanup_heap) == local &&
+              visit.blocks == CLEANUP_BLOCKS && mi_heap_get_theap(cleanup_heap) == local &&
               p != NULL && *p == 42 && mi_thread_id_of(p) == local->tld->thread_id && result);
     for (size_t i = 1; i < CLEANUP_BLOCKS; i++) {
       const uint8_t* block = (const uint8_t*)cleanup_blocks[i];
@@ -897,11 +897,11 @@ static bool test_theap_abandon_foreign(void) {
 
 static bool delete_owner(void) {
   mi_theap_t* const main = mi_theap_get_default();
-  mi_theap_t* const theap = mi_heap_theap(cleanup_heap);
+  mi_theap_t* const theap = mi_heap_get_theap(cleanup_heap);
   cleanup_blocks[0] = mi_theap_malloc(theap, 64);
   const bool allocated = (cleanup_blocks[0] != NULL);
   mi_theap_set_default(theap);
-  (void)mi_heap_theap(mi_heap_main()); // the default is deliberately not protected by the cache
+  (void)mi_heap_get_theap(mi_heap_main()); // the default is deliberately not protected by the cache
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   mi_theap_delete(theap);

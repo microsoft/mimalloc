@@ -24,9 +24,14 @@ mi_decl_cold bool _mi_heap_invalid(const mi_heap_t* heap) {
   return false;
 }
 
-mi_theap_t* mi_heap_theap(mi_heap_t* heap) {
+mi_theap_t* mi_heap_get_theap(mi_heap_t* heap) {
   // if (heap==NULL) { heap = mi_heap_main(); }
   return _mi_heap_theap(heap);  // in prim/prim.h
+}
+
+// deprecated: use `mi_heap_get_theap` instead
+mi_theap_t* mi_heap_theap(mi_heap_t* heap) {
+  return mi_heap_get_theap(heap);
 }
 
 void mi_heap_set_numa_affinity(mi_heap_t* heap, int numa_node) {

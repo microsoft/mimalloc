@@ -848,7 +848,7 @@ For run-time systems and compilers (like Koka, Lean, Rust etc.), we can do sligh
   (or directly `mi_malloc_small`/`mi_free_small`).
 
 - If the runtime already carries thread local state, it may be faster to get the default `theap` for each thread
-  up-front (`mi_theap_get_default()`) and use the bestest `mi_theap_malloc(_small)` etc. passing the theap pointer directly.
+  up-front (`mi_theap_get_default()`, or `mi_heap_get_theap(heap)` for a specific heap) and use the bestest `mi_theap_malloc(_small)` etc. passing the theap pointer directly.
   This avoids having mimalloc look up the thread local pointer all the time and skips a theap `NULL` check. Whether this is
   faster depends a bit on the OS implementation of thread local variables.
 

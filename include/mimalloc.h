@@ -407,10 +407,11 @@ mi_decl_export bool mi_subproc_visit_heaps(mi_subproc_id_t subproc, mi_heap_visi
 struct mi_theap_s;
 typedef struct mi_theap_s mi_theap_t;
 
-mi_decl_export mi_theap_t* mi_heap_theap(mi_heap_t* heap);
-mi_decl_export mi_theap_t* mi_theap_set_default(mi_theap_t* theap);   // NULL restores the main theap
-mi_decl_export mi_theap_t* mi_theap_get_default(void);
-mi_decl_export void        mi_theap_collect(mi_theap_t* theap, bool force) mi_attr_noexcept;
+mi_decl_nodiscard mi_decl_export mi_theap_t* mi_heap_get_theap(mi_heap_t* heap);
+mi_decl_nodiscard mi_decl_export mi_heap_t*  mi_theap_get_heap(const mi_theap_t* theap); // NULL for an empty theap
+mi_decl_nodiscard mi_decl_export mi_theap_t* mi_theap_get_default(void);
+mi_decl_export mi_theap_t*                   mi_theap_set_default(mi_theap_t* theap);    // NULL restores the main theap
+mi_decl_export void                          mi_theap_collect(mi_theap_t* theap, bool force) mi_attr_noexcept;
 
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_malloc(mi_theap_t* theap, size_t size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_zalloc(mi_theap_t* theap, size_t size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2);
@@ -463,6 +464,7 @@ mi_decl_nodiscard mi_decl_export size_t mi_thread_id_of(const void* p) mi_attr_n
 // Deprecated
 // ------------------------------------------------------
 
+mi_decl_nodiscard mi_decl_export mi_theap_t* mi_heap_theap(mi_heap_t* heap);  // use mi_heap_get_theap instead
 mi_decl_nodiscard mi_decl_export bool mi_check_owned(const void* p);                        // use mi_any_heap_contains instead
 mi_decl_nodiscard mi_decl_export bool mi_is_in_heap_region(const void* p) mi_attr_noexcept; // use mi_any_heap_contains instead
 

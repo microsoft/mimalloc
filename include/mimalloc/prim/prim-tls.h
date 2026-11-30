@@ -497,7 +497,9 @@ static inline mi_theap_t* _mi_heap_theap(mi_heap_t* heap) {
   #else
   if mi_likely(mi_theap_heap_peek(theap)==heap) return theap;
   #endif
-  return _mi_heap_theap_get_or_init(heap);
+  theap = _mi_heap_theap_get_or_init(heap);
+  mi_assert_internal(theap!=NULL);
+  return theap;
 }
 
 static inline mi_theap_t* _mi_heap_theap_cached(mi_heap_t* heap) {

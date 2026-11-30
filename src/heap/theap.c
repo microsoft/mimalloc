@@ -77,7 +77,7 @@ static bool mi_theap_is_valid(mi_theap_t* theap) {
   mi_assert_internal(theap!=NULL);
   mi_heap_t* const heap = mi_theap_heap_peek(theap);
   mi_assert_internal(heap != NULL);
-  mi_theap_t* const heap_theap = _mi_heap_theap_peek(heap);  // don't use mi_heap_theap as that may re-initialize the thread
+  mi_theap_t* const heap_theap = _mi_heap_theap_peek(heap);  // don't use _mi_heap_theap as that may re-initialize the thread
   // Detached metadata theaps are shared and need not match the calling thread's TLS.
   mi_assert_internal(heap_theap==NULL || heap_theap == theap || mi_theap_is_detached(theap));
   mi_theap_visit_pages(theap, &mi_theap_page_is_valid, true, NULL, NULL);
@@ -204,7 +204,7 @@ void mi_collect(bool force) mi_attr_noexcept {
 
 void mi_heap_collect(mi_heap_t* heap, bool force) {
   // cannot really collect a heap, just a theap..
-  mi_theap_collect(mi_heap_theap(heap), force);
+  mi_theap_collect(_mi_heap_theap(heap), force);
 }
 
 /* -----------------------------------------------------------
@@ -219,6 +219,10 @@ mi_theap_t* mi_theap_get_default(void) {
     mi_assert_internal(mi_theap_is_initialized(theap));
   }
   return theap;
+}
+
+mi_heap_t* mi_theap_get_heap(const mi_theap_t* theap) {
+  return (theap==NULL ? NULL : mi_theap_heap_peek(theap));
 }
 
 mi_decl_cold bool _mi_theap_invalid(const mi_theap_t* theap) {
