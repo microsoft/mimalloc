@@ -93,6 +93,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('deprecated.htm
 <dd><a class="anchor" id="_deprecated000002"></a>In <b>v3</b>, use <a class="el" href="group__heap.html#ga29589f427702a1b873de8efb884a611b" title="v3: is a pointer pointing into mimalloc managed memory?">mi_any_heap_contains()</a>; the legacy name checks all heaps, not just the default heap.  </dd>
 <dt>Global <a class="el" href="group__extended.html#ga0c900eb3ce2344ee9cbaa49b2668bcca">mi_collect_reduce</a>  (size_t target_thread_owned)</dt>
 <dd><a class="anchor" id="_deprecated000004"></a>Historical collection API, declared but not implemented in <b>v3</b>. Use <a class="el" href="group__extended.html#ga421430e2226d7d468529cec457396756" title="Eagerly free memory.">mi_collect()</a> instead.  </dd>
+<dt>Global <a class="el" href="group__posix.html#gae01389eedab8d67341ff52e2aad80ebb">mi_free_size</a>  (void *p, size_t size)</dt>
+<dd><a class="anchor" id="_deprecated000010"></a>Use <a class="el" href="group__posix.html#gabf9f3fe37c89da1d678785f90c411350" title="Free a block that was allocated with a known size.">mi_free_sized()</a>.  </dd>
+<dt>Global <a class="el" href="group__posix.html#ga72e9d7ffb5fe94d69bc722c8506e27bc">mi_free_size_aligned</a>  (void *p, size_t size, size_t alignment)</dt>
+<dd><a class="anchor" id="_deprecated000011"></a>Use <a class="el" href="group__posix.html#gafa02e2b33c2bc42c9f4373a1951651f5" title="Free an object that was allocated aligned.">mi_free_sized_aligned()</a>.  </dd>
 <dt>Global <a class="el" href="group__heap.html#ga5f071b10d4df1c3658e04e7fd67a94e6">mi_is_in_heap_region</a>  (const void *p)</dt>
 <dd><a class="anchor" id="_deprecated000001"></a>In <b>v3</b>, use <a class="el" href="group__heap.html#ga29589f427702a1b873de8efb884a611b" title="v3: is a pointer pointing into mimalloc managed memory?">mi_any_heap_contains()</a>.  </dd>
 <dt>Global <a class="el" href="group__arenas.html#ga2664f36a2dd557741c429cb799f04641">mi_reserve_huge_os_pages</a>  (size_t pages, double max_secs, size_t *pages_reserved)</dt>
