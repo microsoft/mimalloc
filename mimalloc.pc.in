@@ -1,4 +1,4 @@
-prefix=@CMAKE_INSTALL_PREFIX@
+prefix=@mi_pc_prefix@
 libdir=@mi_pc_libdir@
 includedir=@mi_pc_includedir@
 
