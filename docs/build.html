@@ -110,10 +110,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('build.html',''
 <div class="line">&gt; cd out/secure</div>
 <div class="line">&gt; cmake -DMI_SECURE=ON ../..</div>
 <div class="line">&gt; make</div>
-</div><!-- fragment --><p>This will name the shared library as <span class="tt">libmimalloc-secure.so</span>. Use <span class="tt">ccmake ../..</span> or <span class="tt">cmake ../.. -LH</span> to see all the available build options.</p>
+</div><!-- fragment --><p>This will name the shared library as <span class="tt">libmimalloc-secure.so</span>. Use <span class="tt">ccmake ../..</span> or <span class="tt">cmake ../.. -LH</span> to see all the available build options (see also <a class="el" href="group__build__options.html" title="Build Options">Build Options</a>).</p>
 <p>The examples use the default compiler. If you like to use another, use:</p>
 <div class="fragment"><div class="line">&gt; CC=clang CXX=clang++ cmake ../..</div>
-</div><!-- fragment --><h2>Cmake with Visual Studio</h2>
+</div><!-- fragment --><h2>CMake with Visual Studio</h2>
 <p>You can also use cmake on Windows. Open a Visual Studio 2022 development prompt and invoke <span class="tt">cmake</span> with the right <a href="https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2017%202022.html">generator</a> and architecture, like:</p>
 <div class="fragment"><div class="line">&gt; cmake ..\.. -G <span class="stringliteral">&quot;Visual Studio 17 2022&quot;</span> -A x64 -DMI_OVERRIDE=ON</div>
 </div><!-- fragment --><p>The cmake build type is specified when actually building, for example:</p>
@@ -127,14 +127,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('build.html',''
 <div class="line">&gt; ctest</div>
 </div><!-- fragment --><p>When linking, use <span class="tt">-sALLOW_MEMORY_GROWTH</span>, as mimalloc reserves arena memory up front. This option is added automatically when linking with the CMake target or <span class="tt">pkg-config</span>. Also use <span class="tt">-pthread</span> if mimalloc was built with it. Under <span class="tt">node</span>, pass host environment variables with <span class="tt">-sNODE_HOST_ENV</span>, or set <span class="tt">ENV</span> in the JavaScript module. The <a class="el" href="security.html#security_environment" title="security_environment">environment policy</a> still applies.</p>
 <h2>Single Source</h2>
-<p>You can also directly build the single <span class="tt">src/static.c</span> file as part of your project without needing <span class="tt">cmake</span> at all. Make sure to also add the mimalloc <span class="tt">include</span> directory to the include path.</p>
-<h2>Vcpkg</h2>
-<p>With the <a href="https://learn.microsoft.com/en-us/vcpkg/get_started/get-started">vcpkg</a> package manager you can add mimalloc to a project with a <span class="tt">vcpkg.json</span> manifest as:</p>
-<div class="fragment"><div class="line">&gt; vcpkg add port mimalloc</div>
-</div><!-- fragment --><p>or install it globally with <span class="tt">vcpkg install mimalloc</span>. Use <span class="tt">mimalloc[override]</span> to override the standard malloc, or <span class="tt">mimalloc[secure]</span> for <a class="el" href="security.html" title="Security">secure mode</a>. Use it from <span class="tt">cmake</span> as:</p>
-<div class="fragment"><div class="line">find_package(mimalloc CONFIG REQUIRED)</div>
-<div class="line">target_link_libraries(main PRIVATE $&lt;IF:$&lt;TARGET_EXISTS:mimalloc-static&gt;,mimalloc-<span class="keyword">static</span>,mimalloc&gt;)</div>
-</div><!-- fragment --><p>When linking statically, enable C++ in your project (e.g. <span class="tt">project(main C CXX)</span>) since the port may compile mimalloc as C++. The port is maintained in the vcpkg repository; please open an issue or pull request there if it is out of date. See <a href="https://github.com/microsoft/mimalloc/tree/dev3/contrib/vcpkg"><span class="tt">contrib/vcpkg</span></a> to build a custom variant of the port. </p>
+<p>You can also directly build the single <span class="tt">src/static.c</span> file as part of your project without needing <span class="tt">cmake</span> at all. Make sure to also add the mimalloc <span class="tt">include</span> directory to the include path. </p>
 </div></div><!-- contents -->
 </div><!-- PageDoc -->
 </div><!-- doc-content -->

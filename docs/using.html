@@ -88,69 +88,38 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('using.html',''
   <div class="headertitle"><div class="title">Using the Library </div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><h3>Build</h3>
-<p>The preferred usage is including <span class="tt">&lt;mimalloc.h&gt;</span>, linking with the shared- or static library, and using the <span class="tt"><a class="el" href="group__malloc.html#gae1dd97b542420c87ae085e822b1229e8" title="Allocate size bytes.">mi_malloc</a></span> API exclusively for allocation. For example, </p><div class="fragment"><div class="line">gcc -o myprogram -lmimalloc myfile.c</div>
-</div><!-- fragment --><p>mimalloc uses only safe OS calls (<span class="tt">mmap</span> and <span class="tt">VirtualAlloc</span>) and can co-exist with other allocators linked to the same program. If you use <span class="tt">cmake</span>, you can simply use: </p><div class="fragment"><div class="line">find_package(mimalloc 1.8 REQUIRED)</div>
+<div class="textblock"><p>The preferred usage is including <span class="tt">&lt;mimalloc.h&gt;</span>, linking with the shared- or static library, and using the <span class="tt"><a class="el" href="group__malloc.html#gae1dd97b542420c87ae085e822b1229e8" title="Allocate size bytes.">mi_malloc</a></span> API exclusively for allocation. For example, </p><div class="fragment"><div class="line">&gt; gcc -o myprogram -lmimalloc myfile.c</div>
+</div><!-- fragment --><p>Or, if you like a single source build, just include <span class="tt">src/static.c</span> in the build: </p><div class="fragment"><div class="line">&gt; gcc -O2 -Imimalloc/include -o myprogram mimalloc/src/<span class="keyword">static</span>.c myfile.c</div>
+</div><!-- fragment --><p>mimalloc uses only safe OS calls (<span class="tt">mmap</span> and <span class="tt">VirtualAlloc</span>) and can co-exist with other allocators linked to the same program.</p>
+<p>The model of using the <span class="tt">mi_</span> prefixed API is not always possible though in existing programs that already use the standard malloc interface, and another option is to <a class="el" href="overrides.html" title="Overriding Standard Malloc">override</a> the standard malloc interface completely and redirect all calls to the <em>mimalloc</em> library instead.</p>
+<h2>CMake</h2>
+<p>If you use <span class="tt">cmake</span>, you can simply use: </p><div class="fragment"><div class="line">find_package(mimalloc 1.8 REQUIRED)</div>
 </div><!-- fragment --><p> in your <span class="tt">CMakeLists.txt</span> to find a locally installed mimalloc. Then use either: </p><div class="fragment"><div class="line">target_link_libraries(myapp PUBLIC mimalloc)</div>
 </div><!-- fragment --><p> to link with the shared (dynamic) library, or: </p><div class="fragment"><div class="line">target_link_libraries(myapp PUBLIC mimalloc-<span class="keyword">static</span>)</div>
 </div><!-- fragment --><p> to link with the static library. See the test targets in <span class="tt">CMakeLists.txt</span> for examples.</p>
-<h3>C++</h3>
-<p>For best performance in C++ programs, it is also recommended to override the global <span class="tt">new</span> and <span class="tt">delete</span> operators. For convenience, mimalloc provides <a href="https://github.com/microsoft/mimalloc/blob/dev3/include/mimalloc-new-delete.h"><span class="tt">mimalloc-new-delete.h</span></a> which does this for you &ndash; just include it in a single(!) source file in your project.</p>
+<h2>Vcpkg</h2>
+<p>With the <a href="https://learn.microsoft.com/en-us/vcpkg/get_started/get-started">vcpkg</a> package manager you can add mimalloc to a project with a <span class="tt">vcpkg.json</span> manifest as:</p>
+<div class="fragment"><div class="line">&gt; vcpkg add port mimalloc</div>
+</div><!-- fragment --><p>or install it globally with <span class="tt">vcpkg install mimalloc</span>. Use <span class="tt">mimalloc[override]</span> to override the standard malloc, or <span class="tt">mimalloc[secure]</span> for <a class="el" href="security.html" title="Security">secure mode</a>. Use it from <span class="tt">cmake</span> as:</p>
+<div class="fragment"><div class="line">find_package(mimalloc CONFIG REQUIRED)</div>
+<div class="line">target_link_libraries(main PRIVATE $&lt;IF:$&lt;TARGET_EXISTS:mimalloc-static&gt;,mimalloc-<span class="keyword">static</span>,mimalloc&gt;)</div>
+</div><!-- fragment --><p>When linking statically, enable C++ in your project (e.g. <span class="tt">project(main C CXX)</span>) since the port may compile mimalloc as C++. The port is maintained in the vcpkg repository; please open an issue or pull request there if it is out of date. See <a href="https://github.com/microsoft/mimalloc/tree/dev3/contrib/vcpkg"><span class="tt">contrib/vcpkg</span></a> to build a custom variant of the port.</p>
+<h2>C++</h2>
+<p>For best performance in C++ programs, it is also recommended to override the global <span class="tt">new</span> and <span class="tt">delete</span> operators. For convenience, mimalloc provides <a href="https://github.com/microsoft/mimalloc/blob/dev3/include/mimalloc-new-delete.h"><span class="tt">mimalloc-new-delete.h</span></a> which does this for you &ndash; just include it in a single(!) source file in your project. Do not include it when statically overriding (e.g. linking with <span class="tt">mimalloc.o</span>), as that already defines these operators (unless mimalloc is built with <span class="tt">-DMI_OVERRIDE_CXX=OFF</span>).</p>
 <p>In C++, mimalloc also provides the <span class="tt"><a class="el" href="group__cpp.html#structmi__stl__allocator" title="std::allocator implementation for mimalloc for use in STL containers.">mi_stl_allocator</a></span> struct which implements the <span class="tt">std::allocator</span> interface. For example: </p><div class="fragment"><div class="line">std::vector&lt;some_struct, mi_stl_allocator&lt;some_struct&gt;&gt; vec;</div>
 <div class="line">vec.push_back(some_struct());</div>
-</div><!-- fragment --><h3>Statistics</h3>
-<p>You can pass environment variables to print verbose messages (<span class="tt">MIMALLOC_VERBOSE=1</span>) and statistics (<span class="tt">MIMALLOC_SHOW_STATS=1</span>). Debug builds provide the most detail. Elevated processes ignore these variables; see <a class="el" href="security.html#security_environment" title="security_environment">Secure Environment Options</a>. </p><div class="fragment"><div class="line">&gt; env MIMALLOC_SHOW_STATS=1 ./cfrac 175451865205073170563711388363</div>
-<div class="line"> </div>
-<div class="line">175451865205073170563711388363 = 374456281610909315237213 * 468551</div>
-<div class="line"> </div>
-<div class="line">subproc 0</div>
-<div class="line"> blocks          peak       total     current       block      total#</div>
-<div class="line">  bin S    4:    75.3 KiB    55.2 MiB     0          32   B       1.8 M    ok</div>
-<div class="line">  bin S    6:    31.0 KiB   180.4 KiB     0          48   B       3.8 K    ok</div>
-<div class="line">  bin S    8:    64   B      64   B       0          64   B       1        ok</div>
-<div class="line">  bin S    9:   160   B     160   B       0          80   B       2        ok</div>
-<div class="line">  bin S   17:     1.2 KiB     1.2 KiB     0         320   B       4        ok</div>
-<div class="line">  bin S   21:   640   B       3.1 KiB     0         640   B       5        ok</div>
-<div class="line">  bin S   33:     5.0 KiB     5.0 KiB     0           5.0 KiB     1        ok</div>
-<div class="line"> </div>
-<div class="line">  binned    :    84.2 Ki     41.5 Mi      0                                ok</div>
-<div class="line">  huge      :     0           0           0                                ok</div>
-<div class="line">  total     :    84.2 KiB    41.5 MiB     0</div>
-<div class="line">  malloc req:                29.7 MiB</div>
-<div class="line"> </div>
-<div class="line"> pages           peak       total     current       block      total#</div>
-<div class="line">  touched   :   152.8 KiB   152.8 KiB   152.8 KiB</div>
-<div class="line">  pages     :     8          14           0                                ok</div>
-<div class="line">  abandoned :     1         249           0                                ok</div>
-<div class="line">  reclaima  :     0</div>
-<div class="line">  reclaimf  :   249</div>
-<div class="line">  reabandon :     0</div>
-<div class="line">  waits     :     0</div>
-<div class="line">  extended  :    38</div>
-<div class="line">  retire    :    35</div>
-<div class="line">  searches  :     0.7 avg</div>
-<div class="line"> </div>
-<div class="line"> arenas          peak       total     current       block      total#</div>
-<div class="line">  reserved  :     1.0 GiB     1.0 GiB     1.0 GiB</div>
-<div class="line">  committed :     4.8 MiB     4.8 MiB     4.4 MiB</div>
-<div class="line">  reset     :     0</div>
-<div class="line">  purged    :   385.5 Ki</div>
-<div class="line">  arenas    :     1</div>
-<div class="line">  rollback  :     0</div>
-<div class="line">  mmaps     :     3</div>
-<div class="line">  commits   :     0</div>
-<div class="line">  resets    :     1</div>
-<div class="line">  purges    :     2</div>
-<div class="line">  guarded   :     0</div>
-<div class="line">  heaps     :     1           1           1</div>
-<div class="line"> </div>
-<div class="line"> process         peak       total     current       block      total#</div>
-<div class="line">  threads   :     1           1           1</div>
-<div class="line">  numa nodes:     1</div>
-<div class="line">  elapsed   :     0.553 s</div>
-<div class="line">  process   : user: 0.557 s, system: 0.013 s, faults: 29, peak rss: 2.1 MiB, peak commit: 4.8 MiB</div>
-</div><!-- fragment --><p>The above model of using the <span class="tt">mi_</span> prefixed API is not always possible though in existing programs that already use the standard malloc interface, and another option is to override the standard malloc interface completely and redirect all calls to the <em>mimalloc</em> library instead.</p>
-<p>See <a class="el" href="overrides.html" title="Overriding Standard Malloc">Overriding Standard Malloc</a> for more info.</p>
+</div><!-- fragment --><h2>Rust</h2>
+<p>The <a href="https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust"><span class="tt">contrib/rust</span></a> crate builds mimalloc from the sources and can be used as the global allocator:</p>
+<div class="fragment"><div class="line">[dependencies]</div>
+<div class="line">mimalloc = { git = <span class="stringliteral">&quot;https://github.com/microsoft/mimalloc&quot;</span>, tag = <span class="stringliteral">&quot;v3.7.2&quot;</span> }</div>
+</div><!-- fragment --> <div class="fragment"><div class="line"><span class="preprocessor">#[global_allocator]</span></div>
+<div class="line"><span class="keyword">static</span> GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;</div>
+</div><!-- fragment --><p>Build options are enabled as features (e.g. <span class="tt">features = ["secure_basic"]</span>), or passed as C defines in the <span class="tt">MIMALLOC_DEFINES</span> environment variable. The crate also provides first-class heaps and arenas. See <a href="https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust/README.md"><span class="tt">contrib/rust/README.md</span></a> for details.</p>
+<h2>Swift</h2>
+<p>The <span class="tt">Package.swift</span> package (Swift 6.2 or later, on Linux or macOS) builds mimalloc from the sources and, by default, overrides <span class="tt"><a class="el" href="group__malloc.html" title="The basic allocation interface.">Basic Allocation</a></span> for the whole process. Add the product to an executable target:</p>
+<div class="fragment"><div class="line">dependencies: [ .package(url: <span class="stringliteral">&quot;https://github.com/microsoft/mimalloc&quot;</span>, from: <span class="stringliteral">&quot;3.7.2&quot;</span>) ],</div>
+<div class="line">targets: [ .executableTarget(name: <span class="stringliteral">&quot;MyServer&quot;</span>, dependencies: [.product(name: <span class="stringliteral">&quot;mimalloc&quot;</span>, package: <span class="stringliteral">&quot;mimalloc&quot;</span>)]) ]</div>
+</div><!-- fragment --><p>Build options are selected with traits (e.g. <span class="tt">traits: ["Override", "SecureBasic"]</span>), or passed as C defines in the <span class="tt">MIMALLOC_DEFINES</span> environment variable. On Windows, use the <a class="el" href="overrides.html#override_on_windows" title="override_on_windows">dynamic override</a> instead. See <a href="https://github.com/microsoft/mimalloc/tree/dev3/contrib/swift/README.md"><span class="tt">contrib/swift/README.md</span></a> for details.</p>
 <h2>Debug Mode</h2>
 <p>When <em>mimalloc</em> is built using debug mode (<span class="tt">-DCMAKE_BUILD_TYPE=Debug</span>), or with <span class="tt">-DMI_DEBUG=ON</span> explicitly, various checks are done at runtime to catch development errors.</p>
 <ul>

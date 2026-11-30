@@ -14,6 +14,7 @@ var topics =
     [ "Statistics", "group__stats.html", "group__stats" ],
     [ "Heap Profiling", "group__profiling.html", "group__profiling" ],
     [ "Runtime Options and Environment Variables", "group__options.html", "group__options" ],
+    [ "Build Options", "group__build__options.html", null ],
     [ "Thread-local heaps", "group__theap.html", "group__theap" ],
     [ "Allocation with Usable Sizes", "group__sized.html", "group__sized" ],
     [ "Posix", "group__posix.html", "group__posix" ],

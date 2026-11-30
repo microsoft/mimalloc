@@ -123,6 +123,7 @@ To learn more about the internal implementation of mimalloc, see
 - \ref stats
 - \ref profiling
 - \ref options
+- \ref build_options
 - \ref theap
 - \ref posix
 - \ref cpp
@@ -1230,7 +1231,7 @@ void mi_process_done(void);
 /// This is done automatically for threads in the Windows threadpool,
 /// but if using a custom threadpool it is good to call this on worker threads.
 /// Internally, mimalloc uses different locality heuristics for worker threads
-/// to try to reduce non-local accesss.
+/// to try to reduce non-local accesses.
 void mi_thread_set_in_threadpool(void);
 
 /// Is the C runtime \a malloc API redirected?
@@ -1780,6 +1781,80 @@ void  mi_option_set_default(mi_option_t option, long value);
 
 /// \}
 
+// ------------------------------------------------------
+// Build Options
+// ------------------------------------------------------
+
+/// \defgroup build_options Build Options
+/// CMake options and C preprocessor definitions to configure the library at build time.
+///
+/// CMake options are set at configuration time as `cmake -D<option>=<value>`
+/// (use `cmake -LH` to list them with their current value). Most options set a
+/// C preprocessor definition that can also be defined directly when building without
+/// CMake, for example when compiling the single `src/static.c` file (see \ref build).
+/// A `DEFAULT` value is resolved based on the platform and build type.
+///
+/// | CMake option | C define | Description |
+/// |--------------|----------|-------------|
+/// | `MI_OVERRIDE` | `MI_MALLOC_OVERRIDE` | Override the standard `malloc` interface (`ON`); see \ref overrides. |
+/// | `MI_OVERRIDE_CXX` | `MI_NO_OVERRIDE_CXX` | Also override the C++ `new` and `delete` operators (`ON`); disable if the program defines its own. |
+/// | `MI_SECURE` | `MI_SECURE=0..5` | Security mitigations: `OFF` (0), `BASIC` (1), `CHECKED` (2), `ON` (4), or `FULL` (5, guard pages after each mimalloc page). `DEFAULT` is `CHECKED` with `MI_MTE` or `MI_PAC`, level 3 on CHERI, and `OFF` otherwise. See \ref secure_mode. |
+/// | `MI_SECURE_ENV` | `MI_SECURE_ENV=0,1` | Only accept the `show_stats`, `verbose`, `show_errors`, and `allow_thp` environment options. `DEFAULT` is `ON` with `MI_SECURE`, `MI_MTE`, or `MI_PAC`. See \ref security_environment. |
+/// | `MI_DEBUG` | `MI_DEBUG=0..3` | Assertion checks: `OFF` (0, defines `NDEBUG`), `ON` (1), `INTERNAL` (2, internal invariants), or `FULL` (3, expensive heap invariants). `DEFAULT` is `INTERNAL` in debug builds and `OFF` otherwise. |
+/// | `MI_NO_DEBUG` | `NDEBUG` | Disable all assertion checks, even in debug builds. |
+/// | `MI_STATS` | `MI_STATS=0..2` | Statistics: `OFF`, `ON`, or `FULL` (also tracks the precise requested bytes). `DEFAULT` is `FULL` in debug builds and `ON` otherwise. See \ref stats. |
+/// | `MI_PROFILE` | `MI_PROFILE=0..2` | Sampled heap profiling: `OFF`, `ON`, or `FULL` (fine-grained sampling). `DEFAULT` is `FULL` in debug builds and `ON` otherwise. See \ref profiling. |
+/// | `MI_GUARDED` | `MI_GUARDED=0..2` | Support guard pages behind sampled allocations: `OFF`, `ON`, or `FULL` (fine-grained sampling). `DEFAULT` is `FULL` in debug builds and `OFF` otherwise. See \ref guarded. |
+/// | `MI_PADDING` | `MI_PADDING=1` | Pad each block to detect heap block overflows. Always enabled in debug builds, with `MI_SECURE=ON`, and with `VALGRIND`, `ASAN`, or `ETW` tracking. |
+/// | `MI_NO_PADDING` | `MI_PADDING=0` | Never pad blocks, even in debug builds. |
+/// | `MI_FREE_IS_CHECKED` | `MI_FREE_IS_CHECKED=1` | Check for invalid pointers in `mi_free`: `OFF`, `ON`, or `SHARED` (only in the shared library with `MI_OVERRIDE`). Implied by `MI_SECURE` (`CHECKED` or higher), `MI_MTE`, and `MI_PAC`. |
+/// | `MI_TRACK` | `MI_TRACK_<tool>=1` | Track allocations with `VALGRIND`, `ASAN` (address sanitizer), `ETW` (Windows event tracing), or `CUSTOM`, where the application defines `mi_track_malloc_hook(p,reqsize,size,zero)` and `mi_track_free_hook(p,size)`. Adds a small overhead. |
+/// | `MI_XMALLOC` | `MI_XMALLOC=1` | Call `abort()` when an allocation fails. |
+/// | `MI_SHOW_ERRORS` | `MI_SHOW_ERRORS=1` | Show error and warning messages by default (as in debug builds). |
+/// | `MI_ENV_PREFIX` | `MI_ENV_PREFIX="<prefix>"` | Read environment options as `<prefix>_MIMALLOC_<option>`. See \ref options. |
+/// | `MI_ALLOW_THP` | `MI_DEFAULT_ALLOW_THP=0..2` | Default for #mi_option_allow_thp on Linux and Android: `OFF`, `ON`, or `FULL`. `DEFAULT` is `FULL` on Linux and `OFF` on Android. |
+/// | `MI_NO_THP` | `MI_DEFAULT_ALLOW_THP=0` | Same as `MI_ALLOW_THP=OFF`. |
+/// | `MI_SKIP_COLLECT_ON_EXIT` | `MI_SKIP_COLLECT_ON_EXIT=1` | Skip collecting memory on program exit. |
+/// | `MI_FREE_USE_PAGEMAP` | `MI_FREE_USE_PAGEMAP=1` | Always use the page map in `mi_free`; only for systems that do not support large aligned OS allocations well. |
+/// | `MI_OPT_FREE_SMALL` | `MI_OPT_FREE_SMALL=0,1` | Use mi_free_small() without a page map lookup; set to `OFF` if mi_free_size() can be called with a wrong size. Not available in secure or guarded builds. |
+/// | `MI_MTE` | `MI_MTE=1,2` | Memory tagging on arm64 (experimental): `PREFER` (1, if available at runtime) or `ON` (2, required at runtime). See \ref memory_tagging. |
+/// | `MI_PAC` | `MI_PAC=0..2` | Sign internal pointers: `WEAK` (1, software process key) or `ON` (2, arm64 pointer authentication, required at runtime). `DEFAULT` is `ON` with `MI_MTE=ON`. See \ref pointer_authentication. |
+/// | `MI_SECURE_NO_STATIC_GUARD` | `MI_SECURE_NO_STATIC_GUARD=1` | No guard pages around the static process data in secure mode (for example with a conservative garbage collector); the sealed data stays read-only. |
+/// | `MI_OSX_INTERPOSE` | `MI_OSX_INTERPOSE=1` | Use interposing to override `malloc` on macOS (`ON`). |
+/// | `MI_OSX_ZONE` | `MI_OSX_ZONE=1` | Use a malloc zone to override `malloc` on macOS (`ON`). |
+/// | `MI_WIN_REDIRECT` | `MI_WIN_NOREDIRECT` | Use the `mimalloc-redirect` module to override `malloc` with the DLL on Windows (`ON`). See \ref override_on_windows. |
+/// | `MI_WIN_INIT` | `MI_WIN_INIT_USE_<mode>=1` | Windows initialization: `CRT_TLS` (default), `RAW_DLLMAIN`, `TLS_DLLMAIN`, or `FLS` (legacy). |
+/// | `MI_TLS_MODEL` | `MI_TLS_MODEL_<model>=1` | Thread-local storage model: `LOCAL`, `LOCAL_DYNAMIC` (`dlopen` compatible), `PTHREADS`, `WIN32`, or `FIXED`. `DEFAULT` selects the best model for the platform. |
+/// | `MI_TLS_RECURSE_GUARD` | `MI_TLS_RECURSE_GUARD=1` | Check for recursion on thread-local access (with `MI_TLS_MODEL=LOCAL`). |
+/// | `MI_LIBC_MUSL` | `MI_LIBC_MUSL=1` | Enable when linking with musl libc. |
+/// | `MI_OPT_ARCH` | | Architecture specific optimizations in release builds: `ON` (x64: `haswell` with `avx2`, arm64: `armv8.1-a`, riscv: `rv64gcb_zacas`), or one of `avx2`, `armv8.1`, `armv8.3`, `rva22`, `rva23`, `rv64gcb_zacas`, and `rv64gcb_zacas_zalasr`. `DEFAULT` is `ON` on arm64. |
+/// | `MI_OPT_SIMD` | `MI_OPT_SIMD=1` | Use SIMD instructions (requires `MI_OPT_ARCH`). |
+/// | `MI_USE_CXX` | | Compile as C++. `DEFAULT` is `ON` for MSVC, clang-cl, and Intel compilers. |
+/// | `MI_DEBUG_TSAN` | `MI_TSAN=1` | Build with the thread sanitizer (clang). |
+/// | `MI_DEBUG_UBSAN` | `MI_UBSAN=1` | Build with the undefined-behavior sanitizer (clang++, debug builds). |
+/// | `MI_DEBUG_FUZZ` | | Build with fuzzing instrumentation and the libFuzzer test (clang). |
+/// | `MI_EXTRA_CPPDEFS` | | Extra preprocessor definitions, as `-DMI_EXTRA_CPPDEFS="opt1=val1;opt2=val2"`. |
+/// | `MI_SEE_ASM` | | Generate assembly listings. |
+/// | `MI_BUILD_SHARED` | | Build the shared library (`ON`). |
+/// | `MI_BUILD_STATIC` | | Build the static library (`ON`). |
+/// | `MI_BUILD_OBJECT` | | Build the single object file (`ON`). |
+/// | `MI_BUILD_TESTS` | | Build the tests (`ON`). |
+/// | `MI_INSTALL_TOPLEVEL` | | Install the headers, static library, and CMake files directly in the install prefix instead of versioned `mimalloc-<version>` directories. |
+/// | `MI_NO_LIB_SUFFIX` | | Do not add suffixes like `-debug`, `-secure`, or `-mte` to the library name. |
+/// | `MI_NO_USE_CXX`, `MI_NO_OPT_ARCH` | | Negated `MI_USE_CXX` and `MI_OPT_ARCH` (for vcpkg features); these take priority. |
+///
+/// Other options, like `MI_SECURE_FULL` or `MI_TRACK_VALGRIND`, are deprecated and map onto the options above.
+///
+/// Further C preprocessor definitions that can be useful:
+///
+/// | C define | Description |
+/// |----------|-------------|
+/// | `MI_PROCESS_INIT_HOOK=<fun>` | Call `extern "C" void <fun>(void)` at the end of process initialization, before reserving huge OS pages or OS memory. The hook can set options, reserve arenas, and allocate. |
+/// | `MI_DEFAULT_<OPTION>=<n>` | Set the default of a runtime option, for example `MI_DEFAULT_ARENA_RESERVE` (in KiB) or `MI_DEFAULT_VERBOSE`. Supported for a subset of options (see `src/util/options.c`). |
+/// | `mi_decl_export` | Export attribute of the API, for example `__attribute__((visibility("default")))` to export the API from a static library built with `-fvisibility=hidden`. |
+///
+/// These can be passed through CMake with `MI_EXTRA_CPPDEFS`, for example `-DMI_EXTRA_CPPDEFS="MI_PROCESS_INIT_HOOK=my_init"`.
+
 /// \defgroup theap Thread-local heaps
 /// __v3__: Thread local heaps.
 ///
@@ -2157,7 +2232,7 @@ Finally, you can build a _secure_ version that uses guard pages, encrypted free 
 ```
 
 This will name the shared library as `libmimalloc-secure.so`.
-Use `ccmake ../..` or `cmake ../.. -LH` to see all the available build options.
+Use `ccmake ../..` or `cmake ../.. -LH` to see all the available build options (see also \ref build_options).
 
 The examples use the default compiler. If you like to use another, use:
 
@@ -2165,7 +2240,7 @@ The examples use the default compiler. If you like to use another, use:
 > CC=clang CXX=clang++ cmake ../..
 ```
 
-## Cmake with Visual Studio
+## CMake with Visual Studio
 
 You can also use cmake on Windows. Open a Visual Studio 2022 development prompt
 and invoke `cmake` with the right [generator](https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2017%202022.html)
@@ -2210,6 +2285,45 @@ in the JavaScript module. The \ref security_environment "environment policy" sti
 You can also directly build the single `src/static.c` file as part of your project without
 needing `cmake` at all. Make sure to also add the mimalloc `include` directory to the include path.
 
+*/
+
+/*! \page using Using the Library
+
+The preferred usage is including `<mimalloc.h>`, linking with
+the shared- or static library, and using the `mi_malloc` API exclusively for allocation. For example,
+```
+> gcc -o myprogram -lmimalloc myfile.c
+```
+
+Or, if you like a single source build, just include `src/static.c` in the build:
+```
+> gcc -O2 -Imimalloc/include -o myprogram mimalloc/src/static.c myfile.c
+```
+
+mimalloc uses only safe OS calls (`mmap` and `VirtualAlloc`) and can co-exist
+with other allocators linked to the same program.
+
+The model of using the `mi_` prefixed API is not always possible
+though in existing programs that already use the standard malloc interface,
+and another option is to \ref overrides "override" the standard malloc interface
+completely and redirect all calls to the _mimalloc_ library instead.
+
+## CMake
+
+If you use `cmake`, you can simply use:
+```
+find_package(mimalloc 1.8 REQUIRED)
+```
+in your `CMakeLists.txt` to find a locally installed mimalloc. Then use either:
+```
+target_link_libraries(myapp PUBLIC mimalloc)
+```
+to link with the shared (dynamic) library, or:
+```
+target_link_libraries(myapp PUBLIC mimalloc-static)
+```
+to link with the static library. See the test targets in `CMakeLists.txt` for examples.
+
 ## Vcpkg
 
 With the [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started) package manager
@@ -2231,38 +2345,13 @@ When linking statically, enable C++ in your project (e.g. `project(main C CXX)`)
 The port is maintained in the vcpkg repository; please open an issue or pull request there if it is out of date.
 See [`contrib/vcpkg`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/vcpkg) to build a custom variant of the port.
 
-*/
+## C++
 
-/*! \page using Using the Library
-
-### Build
-
-The preferred usage is including `<mimalloc.h>`, linking with
-the shared- or static library, and using the `mi_malloc` API exclusively for allocation. For example,
-```
-gcc -o myprogram -lmimalloc myfile.c
-```
-
-mimalloc uses only safe OS calls (`mmap` and `VirtualAlloc`) and can co-exist
-with other allocators linked to the same program.
-If you use `cmake`, you can simply use:
-```
-find_package(mimalloc 1.8 REQUIRED)
-```
-in your `CMakeLists.txt` to find a locally installed mimalloc. Then use either:
-```
-target_link_libraries(myapp PUBLIC mimalloc)
-```
-to link with the shared (dynamic) library, or:
-```
-target_link_libraries(myapp PUBLIC mimalloc-static)
-```
-to link with the static library. See the test targets in `CMakeLists.txt` for examples.
-
-### C++
 For best performance in C++ programs, it is also recommended to override the
 global `new` and `delete` operators. For convenience, mimalloc provides
 [`mimalloc-new-delete.h`](https://github.com/microsoft/mimalloc/blob/dev3/include/mimalloc-new-delete.h) which does this for you -- just include it in a single(!) source file in your project.
+Do not include it when statically overriding (e.g. linking with `mimalloc.o`), as that already defines these operators
+(unless mimalloc is built with `-DMI_OVERRIDE_CXX=OFF`).
 
 In C++, mimalloc also provides the `mi_stl_allocator` struct which implements the `std::allocator`
 interface. For example:
@@ -2271,7 +2360,50 @@ std::vector<some_struct, mi_stl_allocator<some_struct>> vec;
 vec.push_back(some_struct());
 ```
 
-### Statistics
+## Rust
+
+The [`contrib/rust`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust) crate builds mimalloc
+from the sources and can be used as the global allocator:
+
+```
+[dependencies]
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
+```
+```
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+```
+
+Build options are enabled as features (e.g. `features = ["secure_basic"]`), or passed as C defines
+in the `MIMALLOC_DEFINES` environment variable. The crate also provides first-class heaps and arenas.
+See [`contrib/rust/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust/README.md) for details.
+
+## Swift
+
+The `Package.swift` package (Swift 6.2 or later, on Linux or macOS) builds mimalloc from the sources and, by default,
+overrides `malloc` for the whole process. Add the product to an executable target:
+
+```
+dependencies: [ .package(url: "https://github.com/microsoft/mimalloc", from: "3.7.2") ],
+targets: [ .executableTarget(name: "MyServer", dependencies: [.product(name: "mimalloc", package: "mimalloc")]) ]
+```
+
+Build options are selected with traits (e.g. `traits: ["Override", "SecureBasic"]`), or passed as C defines
+in the `MIMALLOC_DEFINES` environment variable. On Windows, use the \ref override_on_windows "dynamic override" instead.
+See [`contrib/swift/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/swift/README.md) for details.
+
+## Debug Mode
+
+When _mimalloc_ is built using debug mode (`-DCMAKE_BUILD_TYPE=Debug`), or with
+`-DMI_DEBUG=ON` explicitly, various checks are done at runtime to catch development errors.
+
+- All objects have padding at the end to detect byte-precise heap block overflows.
+- Double frees and freeing invalid heap pointers are detected.
+- Corrupted free lists and some forms of use-after-free are detected.
+
+*/
+
+/*! \page environment Environment Options
 
 You can pass environment variables to print verbose messages (`MIMALLOC_VERBOSE=1`)
 and statistics (`MIMALLOC_SHOW_STATS=1`). Debug builds provide the most detail.
@@ -2329,25 +2461,7 @@ subproc 0
   process   : user: 0.557 s, system: 0.013 s, faults: 29, peak rss: 2.1 MiB, peak commit: 4.8 MiB
 ```
 
-The above model of using the `mi_` prefixed API is not always possible
-though in existing programs that already use the standard malloc interface,
-and another option is to override the standard malloc interface
-completely and redirect all calls to the _mimalloc_ library instead.
-
-See \ref overrides for more info.
-
-## Debug Mode
-
-When _mimalloc_ is built using debug mode (`-DCMAKE_BUILD_TYPE=Debug`), or with
-`-DMI_DEBUG=ON` explicitly, various checks are done at runtime to catch development errors.
-
-- All objects have padding at the end to detect byte-precise heap block overflows.
-- Double frees and freeing invalid heap pointers are detected.
-- Corrupted free lists and some forms of use-after-free are detected.
-
-*/
-
-/*! \page environment Environment Options
+## Common Options
 
 You can set further options either programmatically (using mi_option_set(), see \ref options), or via environment variables.
 Elevated processes ignore all environment options. Secure builds also restrict which environment
@@ -2412,6 +2526,8 @@ Use caution when using `fork` in combination with either large or huge OS pages:
 for all pages in the original process including the huge OS pages. When any memory is now written in that area, the
 OS will copy the entire 1GiB huge page (or 2MiB large page) which can cause the memory usage to grow in large increments.
 
+See \ref options for the full list of environment options.
+
 [linux-thp]: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/7/html/performance_tuning_guide/sect-red_hat_enterprise_linux-performance_tuning_guide-configuring_transparent_huge_pages
 [linux-huge]: https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/5/html/tuning_and_optimizing_red_hat_enterprise_linux_for_oracle_9i_and_10g_databases/sect-oracle_9i_and_10g_tuning_guide-large_memory_optimization_big_pages_and_huge_pages-configuring_huge_pages_in_red_hat_enterprise_linux_4_or_5
 [windows-huge]: https://docs.microsoft.com/en-us/sql/database-engine/configure-windows/enable-the-lock-pages-in-memory-option-windows?view=sql-server-2017
@@ -2465,12 +2581,12 @@ like:
 ```
 > env MIMALLOC_VERBOSE=1 LD_PRELOAD=/usr/lib/libmimalloc.so myprogram
 ```
-or run with the debug version to get detailed statistics:
+or show statistics when the program terminates:
 ```
-> env MIMALLOC_SHOW_STATS=1 LD_PRELOAD=/usr/lib/libmimalloc-debug.so myprogram
+> env MIMALLOC_SHOW_STATS=1 LD_PRELOAD=/usr/lib/libmimalloc.so myprogram
 ```
 
-### Dynamic Override on MacOS
+### Dynamic Override on macOS
 
 On macOS we can also preload the mimalloc shared
 library so all calls to the standard `malloc` interface are
