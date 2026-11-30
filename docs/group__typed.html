@@ -106,6 +106,8 @@ Macros</h2></td></tr>
 <tr class="memdesc:gae5cb6e0fafc9f23169c5622e077afe8b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate <em class="arg">count</em> blocks of type <em class="arg">tp</em>.  <br /></td></tr>
 <tr class="memitem:ga1158b49a55dfa81f58a4426a7578f523" id="r_ga1158b49a55dfa81f58a4426a7578f523"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga1158b49a55dfa81f58a4426a7578f523">mi_reallocn_tp</a>(p,  tp,  count)</td></tr>
 <tr class="memdesc:ga1158b49a55dfa81f58a4426a7578f523"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate to <em class="arg">count</em> blocks of type <em class="arg">tp</em>.  <br /></td></tr>
+<tr class="memitem:ga2f9b85105e43a73f47470efe40dcf86c" id="r_ga2f9b85105e43a73f47470efe40dcf86c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga2f9b85105e43a73f47470efe40dcf86c">mi_recalloc_tp</a>(tp,  p,  oldcount,  newcount)</td></tr>
+<tr class="memdesc:ga2f9b85105e43a73f47470efe40dcf86c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate from <em class="arg">oldcount</em> to <em class="arg">newcount</em> blocks of type <em class="arg">tp</em>, with the new blocks initialized to zero.  <br /></td></tr>
 <tr class="memitem:ga02d3e85bf26aa3120132f2552c408a88" id="r_ga02d3e85bf26aa3120132f2552c408a88"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga02d3e85bf26aa3120132f2552c408a88">mi_heap_malloc_tp</a>(tp,  hp)</td></tr>
 <tr class="memdesc:ga02d3e85bf26aa3120132f2552c408a88"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate a block of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>.  <br /></td></tr>
 <tr class="memitem:ga0aaa1aa747d8863e844c37e424ed096c" id="r_ga0aaa1aa747d8863e844c37e424ed096c"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga0aaa1aa747d8863e844c37e424ed096c">mi_heap_zalloc_tp</a>(tp,  hp)</td></tr>
@@ -116,8 +118,8 @@ Macros</h2></td></tr>
 <tr class="memdesc:gaa58690658cc6f5dd54c99a9971d4aa7d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Allocate <em class="arg">count</em> blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>.  <br /></td></tr>
 <tr class="memitem:ga817e315c24133294caad4d50470ff313" id="r_ga817e315c24133294caad4d50470ff313"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga817e315c24133294caad4d50470ff313">mi_heap_reallocn_tp</a>(tp,  hp,  p,  count)</td></tr>
 <tr class="memdesc:ga817e315c24133294caad4d50470ff313"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate to <em class="arg">count</em> blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>.  <br /></td></tr>
-<tr class="memitem:ga7bf06ad296e20d1d74c90d64294eecec" id="r_ga7bf06ad296e20d1d74c90d64294eecec"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga7bf06ad296e20d1d74c90d64294eecec">mi_heap_recalloc_tp</a>(tp,  hp,  p,  count)</td></tr>
-<tr class="memdesc:ga7bf06ad296e20d1d74c90d64294eecec"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate to <em class="arg">count</em> zero initialized blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>.  <br /></td></tr>
+<tr class="memitem:ga4f8179d496bf46a3bef82a6c91f6ba59" id="r_ga4f8179d496bf46a3bef82a6c91f6ba59"><td class="memItemLeft">#define&#160;</td><td class="memItemRight"><a class="el" href="#ga4f8179d496bf46a3bef82a6c91f6ba59">mi_heap_recalloc_tp</a>(tp,  hp,  p,  oldcount,  newcount)</td></tr>
+<tr class="memdesc:ga4f8179d496bf46a3bef82a6c91f6ba59"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate from <em class="arg">oldcount</em> to <em class="arg">newcount</em> blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>, with the new blocks initialized to zero.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Typed allocation macros. </p>
@@ -293,8 +295,8 @@ Macros</h2></td></tr>
 
 </div>
 </div>
-<a id="ga7bf06ad296e20d1d74c90d64294eecec" name="ga7bf06ad296e20d1d74c90d64294eecec"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga7bf06ad296e20d1d74c90d64294eecec">&#9670;&#160;</a></span>mi_heap_recalloc_tp</h2>
+<a id="ga4f8179d496bf46a3bef82a6c91f6ba59" name="ga4f8179d496bf46a3bef82a6c91f6ba59"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga4f8179d496bf46a3bef82a6c91f6ba59">&#9670;&#160;</a></span>mi_heap_recalloc_tp</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -317,12 +319,17 @@ Macros</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>count</em></span>&#160;)</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Re-allocate to <em class="arg">count</em> zero initialized blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>. </p>
+<p>Re-allocate from <em class="arg">oldcount</em> to <em class="arg">newcount</em> blocks of type <em class="arg">tp</em> in a heap <em class="arg">hp</em>, with the new blocks initialized to zero. </p>
 
 </div>
 </div>
@@ -427,6 +434,39 @@ Macros</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Re-allocate to <em class="arg">count</em> blocks of type <em class="arg">tp</em>. </p>
+
+</div>
+</div>
+<a id="ga2f9b85105e43a73f47470efe40dcf86c" name="ga2f9b85105e43a73f47470efe40dcf86c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga2f9b85105e43a73f47470efe40dcf86c">&#9670;&#160;</a></span>mi_recalloc_tp</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define mi_recalloc_tp</td>
+          <td>(</td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>tp</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"></td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Re-allocate from <em class="arg">oldcount</em> to <em class="arg">newcount</em> blocks of type <em class="arg">tp</em>, with the new blocks initialized to zero. </p>
 
 </div>
 </div>

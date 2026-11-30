@@ -10,7 +10,6 @@ var group__posix =
     [ "mi_free_aligned_sized", "group__posix.html#ga3959f6735a09fa3e3f800e968ad08a33", null ],
     [ "mi_free_size", "group__posix.html#gae01389eedab8d67341ff52e2aad80ebb", null ],
     [ "mi_free_size_aligned", "group__posix.html#ga72e9d7ffb5fe94d69bc722c8506e27bc", null ],
-    [ "mi_free_size_nonnull", "group__posix.html#ga796602dae2a89797026f72e0c0240f32", null ],
     [ "mi_free_sized", "group__posix.html#gabf9f3fe37c89da1d678785f90c411350", null ],
     [ "mi_free_sized_aligned", "group__posix.html#gafa02e2b33c2bc42c9f4373a1951651f5", null ],
     [ "mi_malloc_good_size", "group__posix.html#ga9d23ac7885fed7413c11d8e0ffa31071", null ],

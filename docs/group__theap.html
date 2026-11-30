@@ -130,12 +130,12 @@ Functions</h2></td></tr>
 <tr class="memitem:ga11943128dc354313c4189e72f4299dbb" id="r_ga11943128dc354313c4189e72f4299dbb"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga11943128dc354313c4189e72f4299dbb">mi_theap_realloc</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t newsize)</td></tr>
 <tr class="memitem:gaa73e21ada632a3f688f7cdbb5ce84ae6" id="r_gaa73e21ada632a3f688f7cdbb5ce84ae6"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaa73e21ada632a3f688f7cdbb5ce84ae6">mi_theap_zalloc_aligned</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t size, size_t alignment)</td></tr>
 <tr class="memdesc:gaa73e21ada632a3f688f7cdbb5ce84ae6"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__aligned.html#gaac7d0beb782f9b9ac31f47492b130f82">mi_zalloc_aligned()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
-<tr class="memitem:gae23ae0b8776745a65198799883b67d33" id="r_gae23ae0b8776745a65198799883b67d33"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gae23ae0b8776745a65198799883b67d33">mi_theap_rezalloc</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t newsize)</td></tr>
-<tr class="memdesc:gae23ae0b8776745a65198799883b67d33"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__zeroinit.html#gadfd34cd7b4f2bbda7ae06367a6360756">mi_rezalloc()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
+<tr class="memitem:ga14bccc388e1531b2af0e634e9c986264" id="r_ga14bccc388e1531b2af0e634e9c986264"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga14bccc388e1531b2af0e634e9c986264">mi_theap_rezalloc</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t oldsize, size_t newsize)</td></tr>
+<tr class="memdesc:ga14bccc388e1531b2af0e634e9c986264"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__zeroinit.html#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
 <tr class="memitem:ga38eaa06d528e2a6b16cfe7d94113173a" id="r_ga38eaa06d528e2a6b16cfe7d94113173a"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga38eaa06d528e2a6b16cfe7d94113173a">mi_theap_realloc_aligned</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t newsize, size_t alignment)</td></tr>
 <tr class="memdesc:ga38eaa06d528e2a6b16cfe7d94113173a"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__aligned.html#ga5d7a46d054b4d7abe9d8d2474add2edf">mi_realloc_aligned()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
-<tr class="memitem:gab9644d3321db2e7970923970642faa5e" id="r_gab9644d3321db2e7970923970642faa5e"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gab9644d3321db2e7970923970642faa5e">mi_theap_rezalloc_aligned</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t newsize, size_t alignment)</td></tr>
-<tr class="memdesc:gab9644d3321db2e7970923970642faa5e"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__zeroinit.html#ga4d02404fe1e7db00beb65f185e012caa">mi_rezalloc_aligned()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
+<tr class="memitem:gac9dcae6d769df6e001d7c19482388f8c" id="r_gac9dcae6d769df6e001d7c19482388f8c"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gac9dcae6d769df6e001d7c19482388f8c">mi_theap_rezalloc_aligned</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, void *p, size_t oldsize, size_t newsize, size_t alignment)</td></tr>
+<tr class="memdesc:gac9dcae6d769df6e001d7c19482388f8c"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__zeroinit.html#ga03d051901672d372d016cd64de299818" title="As mi_rezalloc() but the returned block is aligned to alignment.">mi_rezalloc_aligned()</a>, using a theap belonging to the calling thread.  <br /></td></tr>
 <tr class="memitem:ga4c23c5ba89c9210a3d3375d06e2fb0b5" id="r_ga4c23c5ba89c9210a3d3375d06e2fb0b5"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga4c23c5ba89c9210a3d3375d06e2fb0b5">mi_theap_guarded_set_sample_rate</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t sample_rate, size_t seed)</td></tr>
 <tr class="memdesc:ga4c23c5ba89c9210a3d3375d06e2fb0b5"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Set guarded-allocation sampling for a theap belonging to the calling thread.  <br /></td></tr>
 <tr class="memitem:ga1071de3351e1bcd88c75716dd11639b1" id="r_ga1071de3351e1bcd88c75716dd11639b1"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga1071de3351e1bcd88c75716dd11639b1">mi_theap_guarded_set_size_bound</a> (<a class="el" href="#ga8722f6ac4f638b4692e06ddfddc844f8">mi_theap_t</a> *theap, size_t min, size_t max)</td></tr>
@@ -517,8 +517,8 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="gae23ae0b8776745a65198799883b67d33" name="gae23ae0b8776745a65198799883b67d33"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gae23ae0b8776745a65198799883b67d33">&#9670;&#160;</a></span>mi_theap_rezalloc()</h2>
+<a id="ga14bccc388e1531b2af0e634e9c986264" name="ga14bccc388e1531b2af0e634e9c986264"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga14bccc388e1531b2af0e634e9c986264">&#9670;&#160;</a></span>mi_theap_rezalloc()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -536,18 +536,22 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__zeroinit.html#gadfd34cd7b4f2bbda7ae06367a6360756">mi_rezalloc()</a>, using a theap belonging to the calling thread. </p>
-<p><em class="arg">p</em> must be <em class="arg">NULL</em> or originate from a zero-initialized allocation. </p>
+<p>As <a class="el" href="group__zeroinit.html#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a>, using a theap belonging to the calling thread. </p>
 
 </div>
 </div>
-<a id="gab9644d3321db2e7970923970642faa5e" name="gab9644d3321db2e7970923970642faa5e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gab9644d3321db2e7970923970642faa5e">&#9670;&#160;</a></span>mi_theap_rezalloc_aligned()</h2>
+<a id="gac9dcae6d769df6e001d7c19482388f8c" name="gac9dcae6d769df6e001d7c19482388f8c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac9dcae6d769df6e001d7c19482388f8c">&#9670;&#160;</a></span>mi_theap_rezalloc_aligned()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -565,6 +569,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>, </td>
         </tr>
         <tr>
@@ -575,8 +584,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__zeroinit.html#ga4d02404fe1e7db00beb65f185e012caa">mi_rezalloc_aligned()</a>, using a theap belonging to the calling thread. </p>
-<p><em class="arg">p</em> must be <em class="arg">NULL</em> or originate from a zero-initialized allocation. </p>
+<p>As <a class="el" href="group__zeroinit.html#ga03d051901672d372d016cd64de299818" title="As mi_rezalloc() but the returned block is aligned to alignment.">mi_rezalloc_aligned()</a>, using a theap belonging to the calling thread. </p>
 
 </div>
 </div>

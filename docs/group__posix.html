@@ -119,8 +119,6 @@ Functions</h2></td></tr>
 <tr class="memitem:ga16570deddd559001b44953eedbad0084" id="r_ga16570deddd559001b44953eedbad0084"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga16570deddd559001b44953eedbad0084">mi_aligned_offset_recalloc</a> (void *p, size_t newcount, size_t size, size_t alignment, size_t offset)</td></tr>
 <tr class="memitem:gabf9f3fe37c89da1d678785f90c411350" id="r_gabf9f3fe37c89da1d678785f90c411350"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#gabf9f3fe37c89da1d678785f90c411350">mi_free_sized</a> (void *p, size_t size)</td></tr>
 <tr class="memdesc:gabf9f3fe37c89da1d678785f90c411350"><td class="mdescLeft">&#160;</td><td class="mdescRight">Free a block that was allocated with a known size.  <br /></td></tr>
-<tr class="memitem:ga796602dae2a89797026f72e0c0240f32" id="r_ga796602dae2a89797026f72e0c0240f32"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga796602dae2a89797026f72e0c0240f32">mi_free_size_nonnull</a> (void *p, size_t size)</td></tr>
-<tr class="memdesc:ga796602dae2a89797026f72e0c0240f32"><td class="mdescLeft">&#160;</td><td class="mdescRight">Free a non-NULL pointer that was allocated with a known size.  <br /></td></tr>
 <tr class="memitem:gafa02e2b33c2bc42c9f4373a1951651f5" id="r_gafa02e2b33c2bc42c9f4373a1951651f5"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#gafa02e2b33c2bc42c9f4373a1951651f5">mi_free_sized_aligned</a> (void *p, size_t size, size_t alignment)</td></tr>
 <tr class="memdesc:gafa02e2b33c2bc42c9f4373a1951651f5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Free an object that was allocated aligned.  <br /></td></tr>
 <tr class="memitem:ga0d28d5cf61e6bfbb18c63092939fe5c9" id="r_ga0d28d5cf61e6bfbb18c63092939fe5c9"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga0d28d5cf61e6bfbb18c63092939fe5c9">mi_free_aligned</a> (void *p, size_t alignment)</td></tr>
@@ -404,41 +402,6 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="ga796602dae2a89797026f72e0c0240f32" name="ga796602dae2a89797026f72e0c0240f32"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga796602dae2a89797026f72e0c0240f32">&#9670;&#160;</a></span>mi_free_size_nonnull()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void mi_free_size_nonnull </td>
-          <td>(</td>
-          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>size</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Free a non-NULL pointer that was allocated with a known size. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p</td><td>The pointer that was allocated with <em class="arg">size</em> bytes (cannot be <em class="arg">NULL</em> !) </td></tr>
-    <tr><td class="paramname">size</td><td>The size in bytes. <b>v3</b>: this can improve performance for objects with a <em class="arg">size</em> &lt; <a class="el" href="group__small.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX()</a> as it will use <a class="el" href="group__small.html#ga22890f54e5be433837069c8e97fdf379" title="v3: Can be used to free an object that was allocated with mi_malloc_small() or any allocation with a ...">mi_free_small_nonnull()</a> internally. Always use this if possible. Note: it is not allowed to use <a class="el" href="#gabf9f3fe37c89da1d678785f90c411350" title="Free a block that was allocated with a known size.">mi_free_sized()</a> for aligned allocations, use <a class="el" href="#gafa02e2b33c2bc42c9f4373a1951651f5" title="Free an object that was allocated aligned.">mi_free_sized_aligned()</a> (or <a class="el" href="group__malloc.html#gaf2c7b89c327d1f60f59e68b9ea644d95" title="Free previously allocated memory.">mi_free()</a>) instead. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="group__typed.html#gafc80000c300f02bdd4fe695eb53ca70a" title="Free an object of type tp.">mi_free_tp()</a> </dd>
-<dd>
-<a class="el" href="group__constantsize.html#ga7a421e302074e598527c3eb052a6a3c5" title="v3: Free a pointer with a known constant size.">mi_free_csize()</a> </dd>
-<dd>
-<a class="el" href="#gafa02e2b33c2bc42c9f4373a1951651f5" title="Free an object that was allocated aligned.">mi_free_sized_aligned()</a> </dd></dl>
-
-</div>
-</div>
 <a id="gabf9f3fe37c89da1d678785f90c411350" name="gabf9f3fe37c89da1d678785f90c411350"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#gabf9f3fe37c89da1d678785f90c411350">&#9670;&#160;</a></span>mi_free_sized()</h2>
 
@@ -469,8 +432,6 @@ Functions</h2></td></tr>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="group__typed.html#gafc80000c300f02bdd4fe695eb53ca70a" title="Free an object of type tp.">mi_free_tp()</a> </dd>
 <dd>
 <a class="el" href="group__constantsize.html#ga7a421e302074e598527c3eb052a6a3c5" title="v3: Free a pointer with a known constant size.">mi_free_csize()</a> </dd>
-<dd>
-<a class="el" href="#ga796602dae2a89797026f72e0c0240f32" title="Free a non-NULL pointer that was allocated with a known size.">mi_free_size_nonnull()</a> </dd>
 <dd>
 <a class="el" href="#gafa02e2b33c2bc42c9f4373a1951651f5" title="Free an object that was allocated aligned.">mi_free_sized_aligned()</a> </dd></dl>
 

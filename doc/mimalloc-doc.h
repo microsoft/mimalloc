@@ -439,6 +439,9 @@ void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t of
 /// Re-allocate to \a count blocks of type \a tp.
 #define mi_reallocn_tp(p,tp,count)  ((tp*)mi_reallocn(p,count,sizeof(tp)))
 
+/// Re-allocate from \a oldcount to \a newcount blocks of type \a tp, with the new blocks initialized to zero.
+#define mi_recalloc_tp(tp,p,oldcount,newcount)  ((tp*)mi_recalloc(p,oldcount,newcount,sizeof(tp)))
+
 /// Allocate a block of type \a tp in a heap \a hp.
 #define mi_heap_malloc_tp(tp,hp)        ((tp*)mi_heap_malloc(hp,sizeof(tp)))
 
@@ -454,8 +457,8 @@ void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t of
 /// Re-allocate to \a count blocks of type \a tp in a heap \a hp.
 #define mi_heap_reallocn_tp(tp,hp,p,count)  ((tp*)mi_heap_reallocn(p,count,sizeof(tp)))
 
-/// Re-allocate to \a count zero initialized blocks of type \a tp in a heap \a hp.
-#define mi_heap_recalloc_tp(tp,hp,p,count)  ((tp*)mi_heap_recalloc(p,count,sizeof(tp)))
+/// Re-allocate from \a oldcount to \a newcount blocks of type \a tp in a heap \a hp, with the new blocks initialized to zero.
+#define mi_heap_recalloc_tp(tp,hp,p,oldcount,newcount)  ((tp*)mi_heap_recalloc(hp,p,oldcount,newcount,sizeof(tp)))
 
 /// \}
 
@@ -607,42 +610,73 @@ void mi_free_small_local_nonnull(void* p);
 /// \}
 
 /// \defgroup zeroinit Zero initialized re-allocation
-/// Re-allocation of zero initialized blocks.
+/// Re-allocation where the expanded part is initialized to zero.
 ///
-/// __The zero-initialized re-allocations are only valid on memory that was
-/// originally allocated with zero initialization too,__
-/// e.g. `mi_calloc`, `mi_zalloc`, `mi_zalloc_aligned` etc.
-/// see also <https://github.com/microsoft/mimalloc/issues/63#issuecomment-508272992>
+/// __Note__: the previous versions of these functions did not take the old size (or count)
+/// and could only be used on memory that was originally allocated with zero initialization
+/// (e.g. `mi_calloc`, `mi_zalloc`, etc.). These deprecated functions can still be called by putting
+/// parentheses around the function name, e.g. `(mi_rezalloc)(p,newsize)`.
+///
+/// The re-allocated block preserves the first `min(oldsize,newsize)` bytes of \a p, and
+/// the rest of the block is initialized to zero (up to its usable size).
+/// The block \a p does not need to be zero initialized, and the old size
+/// is clamped to the usable size of \a p (see mi_usable_size()).
 ///
 /// \{
 
-/// Re-allocate memory to \a count elements of \a size bytes, with extra memory initialized to zero.
+/// Re-allocate memory to \a newsize bytes, with the memory from \a oldsize initialized to zero.
 /// @param p Pointer to a previously allocated block (or \a NULL).
-/// @param count The number of elements.
-/// @param size The size of each element.
-/// @returns A pointer to a re-allocated block of \a count * \a size bytes, or \a NULL
-/// if out of memory or if \a count * \a size overflows.
+/// @param oldsize The old size of \a p (ignored if \a p is \a NULL).
+/// @param newsize The new size in bytes.
+/// @returns A pointer to a re-allocated block of \a newsize bytes, or \a NULL if out of memory
+/// (in which case \a p is not freed).
 ///
-/// If there is no overflow, it behaves exactly like `mi_rezalloc(p,count*size)`.
+/// If \a p is \a NULL, it behaves as `mi_zalloc(newsize)`.
+/// @see mi_realloc()
+void* mi_rezalloc(void* p, size_t oldsize, size_t newsize);
+
+/// Re-allocate memory to \a newcount elements of \a size bytes, with the elements from \a oldcount initialized to zero.
+/// @param p Pointer to a previously allocated block (or \a NULL).
+/// @param oldcount The old number of elements in \a p (ignored if \a p is \a NULL).
+/// @param newcount The new number of elements.
+/// @param size The size of each element.
+/// @returns A pointer to a re-allocated block of \a newcount * \a size bytes, or \a NULL
+/// if out of memory or if \a newcount * \a size overflows.
+///
+/// If there is no overflow, it behaves exactly like `mi_rezalloc(p,oldcount*size,newcount*size)`.
 /// @see mi_reallocn()
 /// @see [recallocarray()](http://man.openbsd.org/reallocarray) (on BSD).
-void* mi_recalloc(void* p, size_t count, size_t size);
+void* mi_recalloc(void* p, size_t oldcount, size_t newcount, size_t size);
 
-void* mi_rezalloc(void* p, size_t newsize);
-void* mi_recalloc(void* p, size_t newcount, size_t size) ;
+/// As mi_rezalloc() but the returned block is aligned to \a alignment.
+void* mi_rezalloc_aligned(void* p, size_t oldsize, size_t newsize, size_t alignment);
 
-void* mi_rezalloc_aligned(void* p, size_t newsize, size_t alignment);
-void* mi_rezalloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset);
-void* mi_recalloc_aligned(void* p, size_t newcount, size_t size, size_t alignment);
-void* mi_recalloc_aligned_at(void* p, size_t newcount, size_t size, size_t alignment, size_t offset);
+/// As mi_rezalloc() but the returned block is aligned by \a alignment at a specified \a offset.
+void* mi_rezalloc_aligned_at(void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset);
 
-void* mi_heap_rezalloc(mi_heap_t* heap, void* p, size_t newsize);
-void* mi_heap_recalloc(mi_heap_t* heap, void* p, size_t newcount, size_t size);
+/// As mi_recalloc() but the returned block is aligned to \a alignment.
+void* mi_recalloc_aligned(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment);
 
-void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment);
-void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset);
-void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment);
-void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment, size_t offset);
+/// As mi_recalloc() but the returned block is aligned by \a alignment at a specified \a offset.
+void* mi_recalloc_aligned_at(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset);
+
+/// As mi_rezalloc() but allocates in a specific heap.
+void* mi_heap_rezalloc(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize);
+
+/// As mi_recalloc() but allocates in a specific heap.
+void* mi_heap_recalloc(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size);
+
+/// As mi_rezalloc_aligned() but allocates in a specific heap.
+void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment);
+
+/// As mi_rezalloc_aligned_at() but allocates in a specific heap.
+void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset);
+
+/// As mi_recalloc_aligned() but allocates in a specific heap.
+void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment);
+
+/// As mi_recalloc_aligned_at() but allocates in a specific heap.
+void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset);
 
 /// \}
 
@@ -1950,15 +1984,13 @@ void* mi_theap_realloc(mi_theap_t* theap, void* p, size_t newsize);
 void* mi_theap_zalloc_aligned(mi_theap_t* theap, size_t size, size_t alignment);
 
 /// As mi_rezalloc(), using a theap belonging to the calling thread.
-/// \a p must be \a NULL or originate from a zero-initialized allocation.
-void* mi_theap_rezalloc(mi_theap_t* theap, void* p, size_t newsize);
+void* mi_theap_rezalloc(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize);
 
 /// As mi_realloc_aligned(), using a theap belonging to the calling thread.
 void* mi_theap_realloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment);
 
 /// As mi_rezalloc_aligned(), using a theap belonging to the calling thread.
-/// \a p must be \a NULL or originate from a zero-initialized allocation.
-void* mi_theap_rezalloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment);
+void* mi_theap_rezalloc_aligned(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, size_t alignment);
 
 /// **experimental**: Set guarded-allocation sampling for a theap belonging to the calling thread.
 /// \a sample_rate is measured in bytes: 0 disables sampling, 1 guards every eligible allocation.
