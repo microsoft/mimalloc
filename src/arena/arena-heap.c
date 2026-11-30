@@ -248,7 +248,7 @@ static void mi_heap_move_page(const mi_heap_move_info_t* info, mi_page_t* page) 
       if mi_unlikely(arena_pages_target==NULL) {
         // if we cannot allocate this, we move it to the main heap instead (which does not require allocation)
         heap_target = _mi_arena_heap_main(arena);
-        theap_target = mi_heap_theap(heap_target);  // todo: find through theap_target tld?
+        theap_target = _mi_heap_theap(heap_target);  // todo: find through theap_target tld?
         arena_pages_target = _mi_heap_ensure_arena_pages(heap_target, arena);
         mi_assert_internal(arena_pages_target!=NULL);
       }

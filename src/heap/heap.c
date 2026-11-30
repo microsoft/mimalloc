@@ -24,9 +24,14 @@ mi_decl_cold bool _mi_heap_invalid(const mi_heap_t* heap) {
   return false;
 }
 
-mi_theap_t* mi_heap_theap(mi_heap_t* heap) {
+mi_theap_t* mi_heap_get_theap(mi_heap_t* heap) {
   // if (heap==NULL) { heap = mi_heap_main(); }
   return _mi_heap_theap(heap);  // in prim/prim.h
+}
+
+// deprecated: use `mi_heap_get_theap` instead
+mi_theap_t* mi_heap_theap(mi_heap_t* heap) {
+  return mi_heap_get_theap(heap);
 }
 
 void mi_heap_set_numa_affinity(mi_heap_t* heap, int numa_node) {
@@ -93,7 +98,7 @@ static mi_decl_noinline mi_theap_t* mi_heap_init_theap(const mi_heap_t* const_he
   // create a fresh theap?
   if (theap==NULL) {
     // allocate a fresh theap
-    theap = _mi_theap_create(heap, mi_theap_get_default()->tld); // sets the theap thread local
+    theap = _mi_theap_create(heap, NULL); // sets the theap thread local
     if (theap==NULL) {
       _mi_error_message(EFAULT, "unable to allocate memory for a thread local heap\n");
       return NULL;

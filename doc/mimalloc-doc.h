@@ -123,6 +123,7 @@ To learn more about the internal implementation of mimalloc, see
 - \ref stats
 - \ref profiling
 - \ref options
+- \ref build_options
 - \ref theap
 - \ref posix
 - \ref cpp
@@ -335,62 +336,6 @@ size_t mi_good_size(size_t size);
 
 /// \}
 
-
-// ------------------------------------------------------
-// Allocation with usable sizes
-// ------------------------------------------------------
-
-/// \defgroup sized Allocation with Usable Sizes
-/// __v3__: Allocate or free memory while reporting the usable size in bytes.
-/// The reported size always equals mi_usable_size() of the returned (or freed) pointer,
-/// and can be used as the writable capacity. Size output pointers may be \a NULL.
-/// Allocation size outputs are only valid on success; they need not be cleared on failure.
-/// \{
-
-/// Allocate \a size bytes and report the usable size through \a pusable_size.
-/// @return The allocation, or \a NULL on failure.
-/// @see mi_malloc()
-void* mi_umalloc(size_t size, size_t* pusable_size);
-
-/// Allocate \a size zero-initialized bytes and report the usable size through \a pusable_size.
-/// @return The allocation, or \a NULL on failure.
-/// @see mi_zalloc()
-void* mi_uzalloc(size_t size, size_t* pusable_size);
-
-/// Allocate \a count zero-initialized elements of \a size bytes and report the usable size.
-/// @return The allocation, or \a NULL on failure or multiplication overflow.
-/// @see mi_calloc()
-void* mi_ucalloc(size_t count, size_t size, size_t* pusable_size);
-
-/// Reallocate \a p to \a newsize bytes and report the old and new usable sizes.
-/// \a pusable_size_pre is 0 for \a NULL input; \a pusable_size_post is valid on success.
-/// @return The reallocated block, or \a NULL on failure without freeing \a p.
-/// @see mi_realloc()
-void* mi_urealloc(void* p, size_t newsize, size_t* pusable_size_pre, size_t* pusable_size_post);
-
-/// Free \a p and report its usable size, or 0 if \a p is \a NULL.
-/// @see mi_free()
-void mi_ufree(void* p, size_t* pusable_size);
-
-/// As mi_malloc_aligned(), additionally reporting the usable size on success.
-void* mi_umalloc_aligned(size_t size, size_t alignment, size_t* pusable_size);
-
-/// As mi_zalloc_aligned(), additionally reporting the usable size on success.
-void* mi_uzalloc_aligned(size_t size, size_t alignment, size_t* pusable_size);
-
-/// As mi_realloc_aligned(), additionally reporting the old and new usable sizes (as mi_urealloc()).
-void* mi_urealloc_aligned(void* p, size_t newsize, size_t alignment, size_t* pusable_size_pre, size_t* pusable_size_post);
-
-/// As mi_malloc_small(), additionally reporting the usable size on success.
-/// \a size must not exceed #MI_SMALL_SIZE_MAX.
-void* mi_umalloc_small(size_t size, size_t* pusable_size);
-
-/// As mi_zalloc_small(), additionally reporting the usable size on success.
-/// \a size must not exceed #MI_SMALL_SIZE_MAX.
-void* mi_uzalloc_small(size_t size, size_t* pusable_size);
-
-/// \}
-
 // ------------------------------------------------------
 // Aligned allocation
 // ------------------------------------------------------
@@ -494,6 +439,9 @@ void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t of
 /// Re-allocate to \a count blocks of type \a tp.
 #define mi_reallocn_tp(p,tp,count)  ((tp*)mi_reallocn(p,count,sizeof(tp)))
 
+/// Re-allocate from \a oldcount to \a newcount blocks of type \a tp, with the new blocks initialized to zero.
+#define mi_recalloc_tp(tp,p,oldcount,newcount)  ((tp*)mi_recalloc(p,oldcount,newcount,sizeof(tp)))
+
 /// Allocate a block of type \a tp in a heap \a hp.
 #define mi_heap_malloc_tp(tp,hp)        ((tp*)mi_heap_malloc(hp,sizeof(tp)))
 
@@ -509,8 +457,8 @@ void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t of
 /// Re-allocate to \a count blocks of type \a tp in a heap \a hp.
 #define mi_heap_reallocn_tp(tp,hp,p,count)  ((tp*)mi_heap_reallocn(p,count,sizeof(tp)))
 
-/// Re-allocate to \a count zero initialized blocks of type \a tp in a heap \a hp.
-#define mi_heap_recalloc_tp(tp,hp,p,count)  ((tp*)mi_heap_recalloc(p,count,sizeof(tp)))
+/// Re-allocate from \a oldcount to \a newcount blocks of type \a tp in a heap \a hp, with the new blocks initialized to zero.
+#define mi_heap_recalloc_tp(tp,hp,p,oldcount,newcount)  ((tp*)mi_heap_recalloc(hp,p,oldcount,newcount,sizeof(tp)))
 
 /// \}
 
@@ -545,16 +493,14 @@ void* mi_theap_zalloc_csize(mi_theap_t* theap, size_t size);
 /// @param p The pointer to the allocated block (or \a NULL )
 /// @param size The size with which the pointer was allocated.
 /// @see mi_malloc_csize()
-/// @see mi_free_size()
-/// @see mi_free_size_nonnull()
+/// @see mi_free_sized()
 void mi_free_csize(void* p, size_t size);
 
 /// @brief __v3__: Free a non-null pointer with a known constant size.
 /// @param p The pointer to the allocated block (cannot be \a NULL !)
 /// @param size The size with which the pointer was allocated.
 /// @see mi_malloc_csize()
-/// @see mi_free_size()
-/// @see mi_free_size_nonnull()
+/// @see mi_free_sized()
 void mi_free_csize_nonnull(void* p, size_t size);
 
 /// __v3__: Free a pointer using its known allocation size and alignment.
@@ -567,43 +513,170 @@ void mi_free_csize_aligned_nonnull(void* p, size_t size, size_t aligned);
 
 /// \}
 
-/// \defgroup zeroinit Zero initialized re-allocation
-/// Re-allocation of zero initialized blocks.
+/// \defgroup small Small allocations
+/// Allocation and freeing of small objects (of at most #MI_SMALL_SIZE_MAX bytes).
+/// These are meant for runtime systems that know the size is small, and do not
+/// check the size -- use with care!
+/// \{
+
+/// Maximum number of machine words allowed for mi_wmalloc_small().
+/// A machine word is `sizeof(size_t)` bytes.
+#define MI_SMALL_WSIZE_MAX  128
+
+/// Maximum size in bytes allowed for small allocations in
+/// #mi_malloc_small, #mi_zalloc_small, #mi_heap_malloc_small, #mi_heap_zalloc_small,
+/// #mi_theap_malloc_small, and #mi_theap_zalloc_small (`128*sizeof(size_t)`, or 1 KiB on 64-bit systems).
+#define MI_SMALL_SIZE_MAX   (MI_SMALL_WSIZE_MAX*sizeof(size_t))
+
+/// Allocate a small object.
+/// @param size The size in bytes, can be at most #MI_SMALL_SIZE_MAX.
+/// @returns a pointer to newly allocated memory of at least \a size
+/// bytes, or \a NULL if out of memory.
+/// This function is meant for use in run-time systems for best
+/// performance and does not check if \a size was indeed small -- use
+/// with care!
+void* mi_malloc_small(size_t size);
+
+/// __v3__: Allocate a small object with its size expressed in machine words.
+/// @param wsize The number of words, at most #MI_SMALL_WSIZE_MAX.
+/// Each word is `sizeof(size_t)` bytes, not necessarily the size of a pointer.
+/// @returns A pointer to newly allocated memory of at least \a wsize times
+/// `sizeof(size_t)` bytes, or \a NULL if out of memory.
+/// Like mi_malloc_small(), this function is intended for runtime systems and
+/// does not check the size bound in release builds. The caller must ensure
+/// that \a wsize is small enough.
+/// Free the result with mi_free() or mi_free_small().
+/// @see mi_malloc_small(), mi_malloc_csize()
+void* mi_wmalloc_small(size_t wsize);
+
+/// __v3__: As mi_wmalloc_small(), but zero-initialize the allocation.
+/// \a wsize must not exceed #MI_SMALL_WSIZE_MAX.
+void* mi_wzalloc_small(size_t wsize);
+
+/// __v3__: Convert a byte size to a number of `sizeof(size_t)` words, rounding up.
+/// \a size must not exceed `SIZE_MAX - (sizeof(size_t) - 1)` to avoid overflow.
+size_t mi_wsize_from_size(size_t size);
+
+/// Allocate a zero initialized small object.
+/// @param size The size in bytes, can be at most #MI_SMALL_SIZE_MAX.
+/// @returns a pointer to newly allocated zero-initialized memory of at
+/// least \a size bytes, or \a NULL if out of memory.
+/// This function is meant for use in run-time systems for best
+/// performance and does not check if \a size was indeed small -- use
+/// with care!
+void* mi_zalloc_small(size_t size);
+
+/// __v3__: Can be used to free an object that was allocated with mi_malloc_small() or
+/// any allocation with a size < MI_SMALL_SIZE_MAX()
+/// @param p Pointer that was returned from #mi_malloc_small et al. (or \a NULL )
+/// @details
+/// This function is meant for use in run-time systems for best
+/// performance and does not check if the pointer was _indeed_ allocated
+/// as a small object -- use with care!
 ///
-/// __The zero-initialized re-allocations are only valid on memory that was
-/// originally allocated with zero initialization too,__
-/// e.g. `mi_calloc`, `mi_zalloc`, `mi_zalloc_aligned` etc.
-/// see also <https://github.com/microsoft/mimalloc/issues/63#issuecomment-508272992>
+/// @see mi_free_small_nonnull()
+/// @see mi_malloc_small()
+/// @see mi_zalloc_small()
+/// @see mi_heap_malloc_small()
+/// @see mi_heap_zalloc_small()
+/// @see mi_theap_malloc_small()
+/// @see mi_theap_zalloc_small()
+void mi_free_small(void* p);
+
+/// __v3__: Can be used to free an object that was allocated with mi_malloc_small() or
+/// any allocation with a size < MI_SMALL_SIZE_MAX()
+/// @param p Pointer that was returned from #mi_malloc_small et al. Cannot be \a NULL !
+/// @details
+/// This function is meant for use in run-time systems for best
+/// performance and does not check if the pointer was _indeed_ allocated
+/// as a small object or not NULL -- use with care!
+///
+/// @see mi_free_small()
+/// @see mi_malloc_small()
+/// @see mi_zalloc_small()
+/// @see mi_heap_malloc_small()
+/// @see mi_heap_zalloc_small()
+/// @see mi_theap_malloc_small()
+/// @see mi_theap_zalloc_small()
+void mi_free_small_nonnull(void* p);
+
+/// __v3__: As mi_free_small(), but the block's page must be owned by the calling thread.
+/// \a p may be \a NULL. The caller must guarantee both the small size and page ownership.
+void mi_free_small_local(void* p);
+
+/// As mi_free_small_local(), but \a p must not be \a NULL.
+void mi_free_small_local_nonnull(void* p);
+
+/// \}
+
+/// \defgroup zeroinit Zero initialized re-allocation
+/// Re-allocation where the expanded part is initialized to zero.
+///
+/// __Note__: the previous versions of these functions did not take the old size (or count)
+/// and could only be used on memory that was originally allocated with zero initialization
+/// (e.g. `mi_calloc`, `mi_zalloc`, etc.). These deprecated functions can still be called by putting
+/// parentheses around the function name, e.g. `(mi_rezalloc)(p,newsize)`.
+///
+/// The re-allocated block preserves the first `min(oldsize,newsize)` bytes of \a p, and
+/// the rest of the block is initialized to zero (up to its usable size).
+/// The block \a p does not need to be zero initialized, and the old size
+/// is clamped to the usable size of \a p (see mi_usable_size()).
 ///
 /// \{
 
-/// Re-allocate memory to \a count elements of \a size bytes, with extra memory initialized to zero.
+/// Re-allocate memory to \a newsize bytes, with the memory from \a oldsize initialized to zero.
 /// @param p Pointer to a previously allocated block (or \a NULL).
-/// @param count The number of elements.
-/// @param size The size of each element.
-/// @returns A pointer to a re-allocated block of \a count * \a size bytes, or \a NULL
-/// if out of memory or if \a count * \a size overflows.
+/// @param oldsize The old size of \a p (ignored if \a p is \a NULL).
+/// @param newsize The new size in bytes.
+/// @returns A pointer to a re-allocated block of \a newsize bytes, or \a NULL if out of memory
+/// (in which case \a p is not freed).
 ///
-/// If there is no overflow, it behaves exactly like `mi_rezalloc(p,count*size)`.
+/// If \a p is \a NULL, it behaves as `mi_zalloc(newsize)`.
+/// @see mi_realloc()
+void* mi_rezalloc(void* p, size_t oldsize, size_t newsize);
+
+/// Re-allocate memory to \a newcount elements of \a size bytes, with the elements from \a oldcount initialized to zero.
+/// @param p Pointer to a previously allocated block (or \a NULL).
+/// @param oldcount The old number of elements in \a p (ignored if \a p is \a NULL).
+/// @param newcount The new number of elements.
+/// @param size The size of each element.
+/// @returns A pointer to a re-allocated block of \a newcount * \a size bytes, or \a NULL
+/// if out of memory or if \a newcount * \a size overflows.
+///
+/// If there is no overflow, it behaves exactly like `mi_rezalloc(p,oldcount*size,newcount*size)`.
 /// @see mi_reallocn()
 /// @see [recallocarray()](http://man.openbsd.org/reallocarray) (on BSD).
-void* mi_recalloc(void* p, size_t count, size_t size);
+void* mi_recalloc(void* p, size_t oldcount, size_t newcount, size_t size);
 
-void* mi_rezalloc(void* p, size_t newsize);
-void* mi_recalloc(void* p, size_t newcount, size_t size) ;
+/// As mi_rezalloc() but the returned block is aligned to \a alignment.
+void* mi_rezalloc_aligned(void* p, size_t oldsize, size_t newsize, size_t alignment);
 
-void* mi_rezalloc_aligned(void* p, size_t newsize, size_t alignment);
-void* mi_rezalloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset);
-void* mi_recalloc_aligned(void* p, size_t newcount, size_t size, size_t alignment);
-void* mi_recalloc_aligned_at(void* p, size_t newcount, size_t size, size_t alignment, size_t offset);
+/// As mi_rezalloc() but the returned block is aligned by \a alignment at a specified \a offset.
+void* mi_rezalloc_aligned_at(void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset);
 
-void* mi_heap_rezalloc(mi_heap_t* heap, void* p, size_t newsize);
-void* mi_heap_recalloc(mi_heap_t* heap, void* p, size_t newcount, size_t size);
+/// As mi_recalloc() but the returned block is aligned to \a alignment.
+void* mi_recalloc_aligned(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment);
 
-void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t newsize, size_t alignment);
-void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset);
-void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment);
-void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment, size_t offset);
+/// As mi_recalloc() but the returned block is aligned by \a alignment at a specified \a offset.
+void* mi_recalloc_aligned_at(void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset);
+
+/// As mi_rezalloc() but allocates in a specific heap.
+void* mi_heap_rezalloc(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize);
+
+/// As mi_recalloc() but allocates in a specific heap.
+void* mi_heap_recalloc(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size);
+
+/// As mi_rezalloc_aligned() but allocates in a specific heap.
+void* mi_heap_rezalloc_aligned(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment);
+
+/// As mi_rezalloc_aligned_at() but allocates in a specific heap.
+void* mi_heap_rezalloc_aligned_at(mi_heap_t* heap, void* p, size_t oldsize, size_t newsize, size_t alignment, size_t offset);
+
+/// As mi_recalloc_aligned() but allocates in a specific heap.
+void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment);
+
+/// As mi_recalloc_aligned_at() but allocates in a specific heap.
+void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset);
 
 /// \}
 
@@ -1161,15 +1234,6 @@ bool mi_subproc_visit_heaps(mi_subproc_id_t subproc, mi_heap_visit_fun* visitor,
 ///
 /// \{
 
-/// Maximum number of machine words allowed for mi_wmalloc_small().
-/// A machine word is `sizeof(size_t)` bytes.
-#define MI_SMALL_WSIZE_MAX  128
-
-/// Maximum size in bytes allowed for small allocations in
-/// #mi_malloc_small, #mi_zalloc_small, #mi_heap_malloc_small, #mi_heap_zalloc_small,
-/// #mi_theap_malloc_small, and #mi_theap_zalloc_small (`128*sizeof(size_t)`, or 1 KiB on 64-bit systems).
-#define MI_SMALL_SIZE_MAX   (MI_SMALL_WSIZE_MAX*sizeof(size_t))
-
 /// @brief Return the mimalloc version.
 /// @return The version. For v1,v2 the version is 100*major + 10*minor + patch (for example 227 for v2.2.7).
 /// For __v3__, it is 1000*major + 100*minor + path (for example, 3207 for v3.2.7).
@@ -1199,7 +1263,7 @@ void mi_process_done(void);
 /// This is done automatically for threads in the Windows threadpool,
 /// but if using a custom threadpool it is good to call this on worker threads.
 /// Internally, mimalloc uses different locality heuristics for worker threads
-/// to try to reduce non-local accesss.
+/// to try to reduce non-local accesses.
 void mi_thread_set_in_threadpool(void);
 
 /// Is the C runtime \a malloc API redirected?
@@ -1306,85 +1370,6 @@ typedef void (mi_error_fun)(int err, void* arg);
 /// re-registration other threads may still call the previous function for a short while.
 /// See mi_register_deferred_free() for the restrictions on callbacks.
 void mi_register_error(mi_error_fun* errfun, void* arg);
-
-/// Allocate a small object.
-/// @param size The size in bytes, can be at most #MI_SMALL_SIZE_MAX.
-/// @returns a pointer to newly allocated memory of at least \a size
-/// bytes, or \a NULL if out of memory.
-/// This function is meant for use in run-time systems for best
-/// performance and does not check if \a size was indeed small -- use
-/// with care!
-void* mi_malloc_small(size_t size);
-
-/// __v3__: Allocate a small object with its size expressed in machine words.
-/// @param wsize The number of words, at most #MI_SMALL_WSIZE_MAX.
-/// Each word is `sizeof(size_t)` bytes, not necessarily the size of a pointer.
-/// @returns A pointer to newly allocated memory of at least \a wsize times
-/// `sizeof(size_t)` bytes, or \a NULL if out of memory.
-/// Like mi_malloc_small(), this function is intended for runtime systems and
-/// does not check the size bound in release builds. The caller must ensure
-/// that \a wsize is small enough.
-/// Free the result with mi_free() or mi_free_small().
-/// @see mi_malloc_small(), mi_malloc_csize()
-void* mi_wmalloc_small(size_t wsize);
-
-/// __v3__: As mi_wmalloc_small(), but zero-initialize the allocation.
-/// \a wsize must not exceed #MI_SMALL_WSIZE_MAX.
-void* mi_wzalloc_small(size_t wsize);
-
-/// __v3__: Convert a byte size to a number of `sizeof(size_t)` words, rounding up.
-/// \a size must not exceed `SIZE_MAX - (sizeof(size_t) - 1)` to avoid overflow.
-size_t mi_wsize_from_size(size_t size);
-
-/// Allocate a zero initialized small object.
-/// @param size The size in bytes, can be at most #MI_SMALL_SIZE_MAX.
-/// @returns a pointer to newly allocated zero-initialized memory of at
-/// least \a size bytes, or \a NULL if out of memory.
-/// This function is meant for use in run-time systems for best
-/// performance and does not check if \a size was indeed small -- use
-/// with care!
-void* mi_zalloc_small(size_t size);
-
-/// __v3__: Can be used to free an object that was allocated with mi_malloc_small() or
-/// any allocation with a size < MI_SMALL_SIZE_MAX()
-/// @param p Pointer that was returned from #mi_malloc_small et al. (or \a NULL )
-/// @details
-/// This function is meant for use in run-time systems for best
-/// performance and does not check if the pointer was _indeed_ allocated
-/// as a small object -- use with care!
-///
-/// @see mi_free_small_nonnull()
-/// @see mi_malloc_small()
-/// @see mi_zalloc_small()
-/// @see mi_heap_malloc_small()
-/// @see mi_heap_zalloc_small()
-/// @see mi_theap_malloc_small()
-/// @see mi_theap_zalloc_small()
-void mi_free_small(void* p);
-
-/// __v3__: Can be used to free an object that was allocated with mi_malloc_small() or
-/// any allocation with a size < MI_SMALL_SIZE_MAX()
-/// @param p Pointer that was returned from #mi_malloc_small et al. Cannot be \a NULL !
-/// @details
-/// This function is meant for use in run-time systems for best
-/// performance and does not check if the pointer was _indeed_ allocated
-/// as a small object or not NULL -- use with care!
-///
-/// @see mi_free_small()
-/// @see mi_malloc_small()
-/// @see mi_zalloc_small()
-/// @see mi_heap_malloc_small()
-/// @see mi_heap_zalloc_small()
-/// @see mi_theap_malloc_small()
-/// @see mi_theap_zalloc_small()
-void mi_free_small_nonnull(void* p);
-
-/// __v3__: As mi_free_small(), but the block's page must be owned by the calling thread.
-/// \a p may be \a NULL. The caller must guarantee both the small size and page ownership.
-void mi_free_small_local(void* p);
-
-/// As mi_free_small_local(), but \a p must not be \a NULL.
-void mi_free_small_local_nonnull(void* p);
 
 /// \}
 
@@ -1714,8 +1699,26 @@ void mi_profiler_snapshot(mi_profiler_t* profiler);
 // Runtime Options
 // ------------------------------------------------------
 
-/// \defgroup options Runtime Options
-/// Set runtime parameters.
+/// \defgroup options Runtime Options and Environment Variables
+/// Set runtime parameters through both programmatic options and environment variables.
+///
+/// Besides setting them programmatically with mi_option_set(), all options can also be set
+/// through environment variables named `MIMALLOC_<option>`, where `<option>` is the option
+/// name without the `mi_option_` prefix in upper case. For example:
+/// ```
+/// > env MIMALLOC_SHOW_STATS=1 MIMALLOC_ARENA_RESERVE=256MiB ./myprogram
+/// ```
+/// sets #mi_option_show_stats and #mi_option_arena_reserve. Boolean options accept
+/// `1`, `true`, `yes`, or `on` (and `0`, `false`, `no`, or `off`), and size options accept
+/// a `K`, `M`, `G`, or `T` suffix (optionally followed by `iB` or `B`).
+/// Most environment options are ignored in elevated processes (like a `setuid` executable),
+/// and in secure builds some options that weaken security are ignored as well.
+///
+/// When mimalloc is built with `cmake -DMI_ENV_PREFIX=<PREFIX>`, the environment
+/// variables are named `<PREFIX>_MIMALLOC_<option>` instead (and plain `MIMALLOC_<option>`
+/// variables are ignored). For example, with `-DMI_ENV_PREFIX=MYAPP` the statistics are shown with
+/// `MYAPP_MIMALLOC_SHOW_STATS=1`. This is useful to isolate the options when multiple instances
+/// of mimalloc are loaded in the same process. The prefix must be an identifier of at most 16 characters.
 ///
 /// \{
 
@@ -1810,6 +1813,80 @@ void  mi_option_set_default(mi_option_t option, long value);
 
 /// \}
 
+// ------------------------------------------------------
+// Build Options
+// ------------------------------------------------------
+
+/// \defgroup build_options Build Options
+/// CMake options and C preprocessor definitions to configure the library at build time.
+///
+/// CMake options are set at configuration time as `cmake -D<option>=<value>`
+/// (use `cmake -LH` to list them with their current value). Most options set a
+/// C preprocessor definition that can also be defined directly when building without
+/// CMake, for example when compiling the single `src/static.c` file (see \ref build).
+/// A `DEFAULT` value is resolved based on the platform and build type.
+///
+/// | CMake option | C define | Description |
+/// |--------------|----------|-------------|
+/// | `MI_OVERRIDE` | `MI_MALLOC_OVERRIDE` | Override the standard `malloc` interface (`ON`); see \ref overrides. |
+/// | `MI_OVERRIDE_CXX` | `MI_NO_OVERRIDE_CXX` | Also override the C++ `new` and `delete` operators (`ON`); disable if the program defines its own. |
+/// | `MI_SECURE` | `MI_SECURE=0..5` | Security mitigations: `OFF` (0), `BASIC` (1), `CHECKED` (2), `ON` (4), or `FULL` (5, guard pages after each mimalloc page). `DEFAULT` is `CHECKED` with `MI_MTE` or `MI_PAC`, level 3 on CHERI, and `OFF` otherwise. See \ref secure_mode. |
+/// | `MI_SECURE_ENV` | `MI_SECURE_ENV=0,1` | Only accept the `show_stats`, `verbose`, `show_errors`, and `allow_thp` environment options. `DEFAULT` is `ON` with `MI_SECURE`, `MI_MTE`, or `MI_PAC`. See \ref security_environment. |
+/// | `MI_DEBUG` | `MI_DEBUG=0..3` | Assertion checks: `OFF` (0, defines `NDEBUG`), `ON` (1), `INTERNAL` (2, internal invariants), or `FULL` (3, expensive heap invariants). `DEFAULT` is `INTERNAL` in debug builds and `OFF` otherwise. |
+/// | `MI_NO_DEBUG` | `NDEBUG` | Disable all assertion checks, even in debug builds. |
+/// | `MI_STATS` | `MI_STATS=0..2` | Statistics: `OFF`, `ON`, or `FULL` (also tracks the precise requested bytes). `DEFAULT` is `FULL` in debug builds and `ON` otherwise. See \ref stats. |
+/// | `MI_PROFILE` | `MI_PROFILE=0..2` | Sampled heap profiling: `OFF`, `ON`, or `FULL` (fine-grained sampling). `DEFAULT` is `FULL` in debug builds and `ON` otherwise. See \ref profiling. |
+/// | `MI_GUARDED` | `MI_GUARDED=0..2` | Support guard pages behind sampled allocations: `OFF`, `ON`, or `FULL` (fine-grained sampling). `DEFAULT` is `FULL` in debug builds and `OFF` otherwise. See \ref guarded. |
+/// | `MI_PADDING` | `MI_PADDING=1` | Pad each block to detect heap block overflows. Always enabled in debug builds, with `MI_SECURE=ON`, and with `VALGRIND`, `ASAN`, or `ETW` tracking. |
+/// | `MI_NO_PADDING` | `MI_PADDING=0` | Never pad blocks, even in debug builds. |
+/// | `MI_FREE_IS_CHECKED` | `MI_FREE_IS_CHECKED=1` | Check for invalid pointers in `mi_free`: `OFF`, `ON`, or `SHARED` (only in the shared library with `MI_OVERRIDE`). Implied by `MI_SECURE` (`CHECKED` or higher), `MI_MTE`, and `MI_PAC`. |
+/// | `MI_TRACK` | `MI_TRACK_<tool>=1` | Track allocations with `VALGRIND`, `ASAN` (address sanitizer), `ETW` (Windows event tracing), or `CUSTOM`, where the application defines `mi_track_malloc_hook(p,reqsize,size,zero)` and `mi_track_free_hook(p,size)`. Adds a small overhead. |
+/// | `MI_XMALLOC` | `MI_XMALLOC=1` | Call `abort()` when an allocation fails. |
+/// | `MI_SHOW_ERRORS` | `MI_SHOW_ERRORS=1` | Show error and warning messages by default (as in debug builds). |
+/// | `MI_ENV_PREFIX` | `MI_ENV_PREFIX="<prefix>"` | Read environment options as `<prefix>_MIMALLOC_<option>`. See \ref options. |
+/// | `MI_ALLOW_THP` | `MI_DEFAULT_ALLOW_THP=0..2` | Default for #mi_option_allow_thp on Linux and Android: `OFF`, `ON`, or `FULL`. `DEFAULT` is `FULL` on Linux and `OFF` on Android. |
+/// | `MI_NO_THP` | `MI_DEFAULT_ALLOW_THP=0` | Same as `MI_ALLOW_THP=OFF`. |
+/// | `MI_SKIP_COLLECT_ON_EXIT` | `MI_SKIP_COLLECT_ON_EXIT=1` | Skip collecting memory on program exit. |
+/// | `MI_FREE_USE_PAGEMAP` | `MI_FREE_USE_PAGEMAP=1` | Always use the page map in `mi_free`; only for systems that do not support large aligned OS allocations well. |
+/// | `MI_OPT_FREE_SMALL` | `MI_OPT_FREE_SMALL=0,1` | Use mi_free_small() without a page map lookup; set to `OFF` if mi_free_sized() can be called with a wrong size. Not available in secure or guarded builds. |
+/// | `MI_MTE` | `MI_MTE=1,2` | Memory tagging on arm64 (experimental): `PREFER` (1, if available at runtime) or `ON` (2, required at runtime). See \ref memory_tagging. |
+/// | `MI_PAC` | `MI_PAC=0..2` | Sign internal pointers: `WEAK` (1, software process key) or `ON` (2, arm64 pointer authentication, required at runtime). `DEFAULT` is `ON` with `MI_MTE=ON`. See \ref pointer_authentication. |
+/// | `MI_SECURE_NO_STATIC_GUARD` | `MI_SECURE_NO_STATIC_GUARD=1` | No guard pages around the static process data in secure mode (for example with a conservative garbage collector); the sealed data stays read-only. |
+/// | `MI_OSX_INTERPOSE` | `MI_OSX_INTERPOSE=1` | Use interposing to override `malloc` on macOS (`ON`). |
+/// | `MI_OSX_ZONE` | `MI_OSX_ZONE=1` | Use a malloc zone to override `malloc` on macOS (`ON`). |
+/// | `MI_WIN_REDIRECT` | `MI_WIN_NOREDIRECT` | Use the `mimalloc-redirect` module to override `malloc` with the DLL on Windows (`ON`). See \ref override_on_windows. |
+/// | `MI_WIN_INIT` | `MI_WIN_INIT_USE_<mode>=1` | Windows initialization: `CRT_TLS` (default), `RAW_DLLMAIN`, `TLS_DLLMAIN`, or `FLS` (legacy). |
+/// | `MI_TLS_MODEL` | `MI_TLS_MODEL_<model>=1` | Thread-local storage model: `LOCAL`, `LOCAL_DYNAMIC` (`dlopen` compatible), `PTHREADS`, `WIN32`, or `FIXED`. `DEFAULT` selects the best model for the platform. |
+/// | `MI_TLS_RECURSE_GUARD` | `MI_TLS_RECURSE_GUARD=1` | Check for recursion on thread-local access (with `MI_TLS_MODEL=LOCAL`). |
+/// | `MI_LIBC_MUSL` | `MI_LIBC_MUSL=1` | Enable when linking with musl libc. |
+/// | `MI_OPT_ARCH` | | Architecture specific optimizations in release builds: `ON` (x64: `haswell` with `avx2`, arm64: `armv8.1-a`, riscv: `rv64gcb_zacas`), or one of `avx2`, `armv8.1`, `armv8.3`, `rva22`, `rva23`, `rv64gcb_zacas`, and `rv64gcb_zacas_zalasr`. `DEFAULT` is `ON` on arm64. |
+/// | `MI_OPT_SIMD` | `MI_OPT_SIMD=1` | Use SIMD instructions (requires `MI_OPT_ARCH`). |
+/// | `MI_USE_CXX` | | Compile as C++. `DEFAULT` is `ON` for MSVC, clang-cl, and Intel compilers. |
+/// | `MI_DEBUG_TSAN` | `MI_TSAN=1` | Build with the thread sanitizer (clang). |
+/// | `MI_DEBUG_UBSAN` | `MI_UBSAN=1` | Build with the undefined-behavior sanitizer (clang++, debug builds). |
+/// | `MI_DEBUG_FUZZ` | | Build with fuzzing instrumentation and the libFuzzer test (clang). |
+/// | `MI_EXTRA_CPPDEFS` | | Extra preprocessor definitions, as `-DMI_EXTRA_CPPDEFS="opt1=val1;opt2=val2"`. |
+/// | `MI_SEE_ASM` | | Generate assembly listings. |
+/// | `MI_BUILD_SHARED` | | Build the shared library (`ON`). |
+/// | `MI_BUILD_STATIC` | | Build the static library (`ON`). |
+/// | `MI_BUILD_OBJECT` | | Build the single object file (`ON`). |
+/// | `MI_BUILD_TESTS` | | Build the tests (`ON`). |
+/// | `MI_INSTALL_TOPLEVEL` | | Install the headers, static library, and CMake files directly in the install prefix instead of versioned `mimalloc-<version>` directories. |
+/// | `MI_NO_LIB_SUFFIX` | | Do not add suffixes like `-debug`, `-secure`, or `-mte` to the library name. |
+/// | `MI_NO_USE_CXX`, `MI_NO_OPT_ARCH` | | Negated `MI_USE_CXX` and `MI_OPT_ARCH` (for vcpkg features); these take priority. |
+///
+/// Other options, like `MI_SECURE_FULL` or `MI_TRACK_VALGRIND`, are deprecated and map onto the options above.
+///
+/// Further C preprocessor definitions that can be useful:
+///
+/// | C define | Description |
+/// |----------|-------------|
+/// | `MI_PROCESS_INIT_HOOK=<fun>` | Call `extern "C" void <fun>(void)` at the end of process initialization, before reserving huge OS pages or OS memory. The hook can set options, reserve arenas, and allocate. |
+/// | `MI_DEFAULT_<OPTION>=<n>` | Set the default of a runtime option, for example `MI_DEFAULT_ARENA_RESERVE` (in KiB) or `MI_DEFAULT_VERBOSE`. Supported for a subset of options (see `src/util/options.c`). |
+/// | `mi_decl_export` | Export attribute of the API, for example `__attribute__((visibility("default")))` to export the API from a static library built with `-fvisibility=hidden`. |
+///
+/// These can be passed through CMake with `MI_EXTRA_CPPDEFS`, for example `-DMI_EXTRA_CPPDEFS="MI_PROCESS_INIT_HOOK=my_init"`.
+
 /// \defgroup theap Thread-local heaps
 /// __v3__: Thread local heaps.
 ///
@@ -1839,7 +1916,14 @@ typedef struct mi_theap_s mi_theap_t;
 /// This is never NULL: if the theap could not be created, or if the current
 /// thread has already terminated (after mi_thread_done()), a special empty theap is
 /// returned instead. Allocation through such an empty theap returns NULL
-mi_theap_t* mi_heap_theap(mi_heap_t* heap);
+/// (and mi_theap_get_heap() returns NULL for it).
+mi_theap_t* mi_heap_get_theap(mi_heap_t* heap);
+
+/// @brief Return the heap that owns a theap.
+/// @param theap The thread-local theap.
+/// @return The owning heap, or NULL if `theap` is NULL or an empty theap (see mi_heap_get_theap()).
+/// This can be used to check if mi_heap_get_theap() returned a usable theap.
+mi_heap_t* mi_theap_get_heap(const mi_theap_t* theap);
 
 /// Release outstanding resources in a specific theap.
 void mi_theap_collect(mi_theap_t* theap, bool force);
@@ -1900,15 +1984,13 @@ void* mi_theap_realloc(mi_theap_t* theap, void* p, size_t newsize);
 void* mi_theap_zalloc_aligned(mi_theap_t* theap, size_t size, size_t alignment);
 
 /// As mi_rezalloc(), using a theap belonging to the calling thread.
-/// \a p must be \a NULL or originate from a zero-initialized allocation.
-void* mi_theap_rezalloc(mi_theap_t* theap, void* p, size_t newsize);
+void* mi_theap_rezalloc(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize);
 
 /// As mi_realloc_aligned(), using a theap belonging to the calling thread.
 void* mi_theap_realloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment);
 
 /// As mi_rezalloc_aligned(), using a theap belonging to the calling thread.
-/// \a p must be \a NULL or originate from a zero-initialized allocation.
-void* mi_theap_rezalloc_aligned(mi_theap_t* theap, void* p, size_t newsize, size_t alignment);
+void* mi_theap_rezalloc_aligned(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, size_t alignment);
 
 /// **experimental**: Set guarded-allocation sampling for a theap belonging to the calling thread.
 /// \a sample_rate is measured in bytes: 0 disables sampling, 1 guards every eligible allocation.
@@ -1927,6 +2009,60 @@ bool mi_theap_visit_blocks(const mi_theap_t* theap, bool visit_blocks, mi_block_
 
 /// \}
 
+// ------------------------------------------------------
+// Allocation with usable sizes
+// ------------------------------------------------------
+
+/// \defgroup sized Allocation with Usable Sizes
+/// __v3__: Allocate or free memory while reporting the usable size in bytes.
+/// The reported size always equals mi_usable_size() of the returned (or freed) pointer,
+/// and can be used as the writable capacity. Size output pointers may be \a NULL.
+/// Allocation size outputs are only valid on success; they need not be cleared on failure.
+/// \{
+
+/// Allocate \a size bytes and report the usable size through \a pusable_size.
+/// @return The allocation, or \a NULL on failure.
+/// @see mi_malloc()
+void* mi_umalloc(size_t size, size_t* pusable_size);
+
+/// Allocate \a size zero-initialized bytes and report the usable size through \a pusable_size.
+/// @return The allocation, or \a NULL on failure.
+/// @see mi_zalloc()
+void* mi_uzalloc(size_t size, size_t* pusable_size);
+
+/// Allocate \a count zero-initialized elements of \a size bytes and report the usable size.
+/// @return The allocation, or \a NULL on failure or multiplication overflow.
+/// @see mi_calloc()
+void* mi_ucalloc(size_t count, size_t size, size_t* pusable_size);
+
+/// Reallocate \a p to \a newsize bytes and report the old and new usable sizes.
+/// \a pusable_size_pre is 0 for \a NULL input; \a pusable_size_post is valid on success.
+/// @return The reallocated block, or \a NULL on failure without freeing \a p.
+/// @see mi_realloc()
+void* mi_urealloc(void* p, size_t newsize, size_t* pusable_size_pre, size_t* pusable_size_post);
+
+/// Free \a p and report its usable size, or 0 if \a p is \a NULL.
+/// @see mi_free()
+void mi_ufree(void* p, size_t* pusable_size);
+
+/// As mi_malloc_aligned(), additionally reporting the usable size on success.
+void* mi_umalloc_aligned(size_t size, size_t alignment, size_t* pusable_size);
+
+/// As mi_zalloc_aligned(), additionally reporting the usable size on success.
+void* mi_uzalloc_aligned(size_t size, size_t alignment, size_t* pusable_size);
+
+/// As mi_realloc_aligned(), additionally reporting the old and new usable sizes (as mi_urealloc()).
+void* mi_urealloc_aligned(void* p, size_t newsize, size_t alignment, size_t* pusable_size_pre, size_t* pusable_size_post);
+
+/// As mi_malloc_small(), additionally reporting the usable size on success.
+/// \a size must not exceed #MI_SMALL_SIZE_MAX.
+void* mi_umalloc_small(size_t size, size_t* pusable_size);
+
+/// As mi_zalloc_small(), additionally reporting the usable size on success.
+/// \a size must not exceed #MI_SMALL_SIZE_MAX.
+void* mi_uzalloc_small(size_t size, size_t* pusable_size);
+
+/// \}
 
 /// \defgroup posix Posix
 ///  `mi_` prefixed implementations of various Posix, Unix, and C++ allocation functions.
@@ -1950,12 +2086,8 @@ void* mi_pvalloc(size_t size);
 /// Same as mi_malloc_aligned().
 void* mi_aligned_alloc(size_t alignment, size_t size);
 
-/// Corresponds to C23 [free_sized](https://en.cppreference.com/w/c/memory/free_sized).
-/// Same as mi_free_size().
-void mi_free_sized(void* p, size_t size);
-
 /// Corresponds to C23 [free_aligned_sized](https://en.cppreference.com/w/c/memory/free_aligned_sized).
-/// Same as mi_free_size_aligned() (but note the switched \a alignment and \a size arguments!).
+/// Same as mi_free_sized_aligned() (but note the switched \a alignment and \a size arguments!).
 void mi_free_aligned_sized(void* p, size_t alignment, size_t size);
 
 unsigned short* mi_wcsdup(const unsigned short* s);
@@ -1978,38 +2110,32 @@ void* mi_aligned_offset_recalloc(void* p, size_t newcount, size_t size, size_t a
 /// @param size The size in bytes.
 /// __v3__: this can improve performance for objects with a \a size < MI_SMALL_SIZE_MAX()
 /// as it will use mi_free_small() internally. Always use this if possible.
-/// Note: it is not allowed to use mi_free_size() for aligned allocations,
-/// use mi_free_size_aligned() (mi_free()) instead.
+/// Corresponds to C23 [free_sized](https://en.cppreference.com/w/c/memory/free_sized).
+/// Note: it is not allowed to use mi_free_sized() for aligned allocations,
+/// use mi_free_sized_aligned() (or mi_free()) instead.
 /// @see mi_free_tp()
 /// @see mi_free_csize()
-/// @see mi_free_size_nonnull()
-/// @see mi_free_size_aligned()
-void mi_free_size(void* p, size_t size);
-
-/// @brief Free a non-NULL pointer that was allocated with a known size.
-/// @param p The pointer that was allocated with \a size bytes (cannot be \a NULL !)
-/// @param size The size in bytes.
-/// __v3__: this can improve performance for objects with a \a size < MI_SMALL_SIZE_MAX()
-/// as it will use mi_free_small_nonnull() internally. Always use this if possible.
-/// Note: it is not allowed to use mi_free_size() for aligned allocations,
-/// use mi_free_size_aligned() (or mi_free()) instead.
-/// @see mi_free_tp()
-/// @see mi_free_csize()
-/// @see mi_free_size_aligned()
-void mi_free_size_nonnull(void* p, size_t size);
+/// @see mi_free_sized_aligned()
+void mi_free_sized(void* p, size_t size);
 
 /// @brief Free an object that was allocated aligned.
 /// @param p The pointer to the object (or \a NULL )
 /// @param size The size of the object as allocated.
 /// @param alignment The requested alignment at the allocation.
 /// This can be faster than using mi_free() for aligned allocations.
-void mi_free_size_aligned(void* p, size_t size, size_t alignment);
+void mi_free_sized_aligned(void* p, size_t size, size_t alignment);
 
 /// @brief Free an object that was allocated aligned.
 /// @param p The pointer to the object (or \a NULL )
 /// @param alignment The requested alignment at the allocation.
 /// At this time just defers to mi_free() but it can be optimized in the future for aligned allocations.
 void mi_free_aligned(void* p, size_t alignment);
+
+/// @deprecated Use mi_free_sized().
+void mi_free_size(void* p, size_t size);
+
+/// @deprecated Use mi_free_sized_aligned().
+void mi_free_size_aligned(void* p, size_t size, size_t alignment);
 
 /// \}
 
@@ -2126,7 +2252,7 @@ Finally, you can build a _secure_ version that uses guard pages, encrypted free 
 ```
 
 This will name the shared library as `libmimalloc-secure.so`.
-Use `cmake ../.. -LH` to see all the available build options.
+Use `ccmake ../..` or `cmake ../.. -LH` to see all the available build options (see also \ref build_options).
 
 The examples use the default compiler. If you like to use another, use:
 
@@ -2134,7 +2260,7 @@ The examples use the default compiler. If you like to use another, use:
 > CC=clang CXX=clang++ cmake ../..
 ```
 
-## Cmake with Visual Studio
+## CMake with Visual Studio
 
 You can also use cmake on Windows. Open a Visual Studio 2022 development prompt
 and invoke `cmake` with the right [generator](https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2017%202022.html)
@@ -2183,16 +2309,27 @@ needing `cmake` at all. Make sure to also add the mimalloc `include` directory t
 
 /*! \page using Using the Library
 
-### Build
-
 The preferred usage is including `<mimalloc.h>`, linking with
 the shared- or static library, and using the `mi_malloc` API exclusively for allocation. For example,
 ```
-gcc -o myprogram -lmimalloc myfile.c
+> gcc -o myprogram -lmimalloc myfile.c
+```
+
+Or, if you like a single source build, just include `src/static.c` in the build:
+```
+> gcc -O2 -Imimalloc/include -o myprogram mimalloc/src/static.c myfile.c
 ```
 
 mimalloc uses only safe OS calls (`mmap` and `VirtualAlloc`) and can co-exist
 with other allocators linked to the same program.
+
+The model of using the `mi_` prefixed API is not always possible
+though in existing programs that already use the standard malloc interface,
+and another option is to \ref overrides "override" the standard malloc interface
+completely and redirect all calls to the _mimalloc_ library instead.
+
+## CMake
+
 If you use `cmake`, you can simply use:
 ```
 find_package(mimalloc 1.8 REQUIRED)
@@ -2207,10 +2344,34 @@ target_link_libraries(myapp PUBLIC mimalloc-static)
 ```
 to link with the static library. See the test targets in `CMakeLists.txt` for examples.
 
-### C++
+## Vcpkg
+
+With the [vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started) package manager
+you can add mimalloc to a project with a `vcpkg.json` manifest as:
+
+```
+> vcpkg add port mimalloc
+```
+
+or install it globally with `vcpkg install mimalloc`. Use `mimalloc[override]` to override
+the standard malloc, or `mimalloc[secure]` for \ref security "secure mode". Use it from `cmake` as:
+
+```
+find_package(mimalloc CONFIG REQUIRED)
+target_link_libraries(main PRIVATE $<IF:$<TARGET_EXISTS:mimalloc-static>,mimalloc-static,mimalloc>)
+```
+
+When linking statically, enable C++ in your project (e.g. `project(main C CXX)`) since the port may compile mimalloc as C++.
+The port is maintained in the vcpkg repository; please open an issue or pull request there if it is out of date.
+See [`contrib/vcpkg`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/vcpkg) to build a custom variant of the port.
+
+## C++
+
 For best performance in C++ programs, it is also recommended to override the
 global `new` and `delete` operators. For convenience, mimalloc provides
 [`mimalloc-new-delete.h`](https://github.com/microsoft/mimalloc/blob/dev3/include/mimalloc-new-delete.h) which does this for you -- just include it in a single(!) source file in your project.
+Do not include it when statically overriding (e.g. linking with `mimalloc.o`), as that already defines these operators
+(unless mimalloc is built with `-DMI_OVERRIDE_CXX=OFF`).
 
 In C++, mimalloc also provides the `mi_stl_allocator` struct which implements the `std::allocator`
 interface. For example:
@@ -2219,11 +2380,54 @@ std::vector<some_struct, mi_stl_allocator<some_struct>> vec;
 vec.push_back(some_struct());
 ```
 
-### Statistics
+## Rust
+
+The [`contrib/rust`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust) crate builds mimalloc
+from the sources and can be used as the global allocator:
+
+```
+[dependencies]
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
+```
+```
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+```
+
+Build options are enabled as features (e.g. `features = ["secure_basic"]`), or passed as C defines
+in the `MIMALLOC_DEFINES` environment variable. The crate also provides first-class heaps and arenas.
+See [`contrib/rust/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust/README.md) for details.
+
+## Swift
+
+The `Package.swift` package (Swift 6.2 or later, on Linux or macOS) builds mimalloc from the sources and, by default,
+overrides `malloc` for the whole process. Add the product to an executable target:
+
+```
+dependencies: [ .package(url: "https://github.com/microsoft/mimalloc", from: "3.7.2") ],
+targets: [ .executableTarget(name: "MyServer", dependencies: [.product(name: "mimalloc", package: "mimalloc")]) ]
+```
+
+Build options are selected with traits (e.g. `traits: ["Override", "SecureBasic"]`), or passed as C defines
+in the `MIMALLOC_DEFINES` environment variable. On Windows, use the \ref override_on_windows "dynamic override" instead.
+See [`contrib/swift/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/swift/README.md) for details.
+
+## Debug Mode
+
+When _mimalloc_ is built using debug mode (`-DCMAKE_BUILD_TYPE=Debug`), or with
+`-DMI_DEBUG=ON` explicitly, various checks are done at runtime to catch development errors.
+
+- All objects have padding at the end to detect byte-precise heap block overflows.
+- Double frees and freeing invalid heap pointers are detected.
+- Corrupted free lists and some forms of use-after-free are detected.
+
+*/
+
+/*! \page environment Environment Options
 
 You can pass environment variables to print verbose messages (`MIMALLOC_VERBOSE=1`)
 and statistics (`MIMALLOC_SHOW_STATS=1`). Debug builds provide the most detail.
-Elevated processes ignore these variables; see \ref security_environment "Environment Options".
+Elevated processes ignore these variables; see \ref security_environment "Secure Environment Options".
 ```
 > env MIMALLOC_SHOW_STATS=1 ./cfrac 175451865205073170563711388363
 
@@ -2277,29 +2481,11 @@ subproc 0
   process   : user: 0.557 s, system: 0.013 s, faults: 29, peak rss: 2.1 MiB, peak commit: 4.8 MiB
 ```
 
-The above model of using the `mi_` prefixed API is not always possible
-though in existing programs that already use the standard malloc interface,
-and another option is to override the standard malloc interface
-completely and redirect all calls to the _mimalloc_ library instead.
-
-See \ref overrides for more info.
-
-## Debug Mode
-
-When _mimalloc_ is built using debug mode (`-DCMAKE_BUILD_TYPE=Debug`), or with
-`-DMI_DEBUG=ON` explicitly, various checks are done at runtime to catch development errors.
-
-- All objects have padding at the end to detect byte-precise heap block overflows.
-- Double frees and freeing invalid heap pointers are detected.
-- Corrupted free lists and some forms of use-after-free are detected.
-
-*/
-
-/*! \page environment Environment Options
+## Common Options
 
 You can set further options either programmatically (using mi_option_set(), see \ref options), or via environment variables.
 Elevated processes ignore all environment options. Secure builds also restrict which environment
-options are accepted; see \ref security_environment "Environment Options".
+options are accepted; see \ref security_environment "Secure Environment Options".
 
 Common options:
 
@@ -2360,6 +2546,8 @@ Use caution when using `fork` in combination with either large or huge OS pages:
 for all pages in the original process including the huge OS pages. When any memory is now written in that area, the
 OS will copy the entire 1GiB huge page (or 2MiB large page) which can cause the memory usage to grow in large increments.
 
+See \ref options for the full list of environment options.
+
 [linux-thp]: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/7/html/performance_tuning_guide/sect-red_hat_enterprise_linux-performance_tuning_guide-configuring_transparent_huge_pages
 [linux-huge]: https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/5/html/tuning_and_optimizing_red_hat_enterprise_linux_for_oracle_9i_and_10g_databases/sect-oracle_9i_and_10g_tuning_guide-large_memory_optimization_big_pages_and_huge_pages-configuring_huge_pages_in_red_hat_enterprise_linux_4_or_5
 [windows-huge]: https://docs.microsoft.com/en-us/sql/database-engine/configure-windows/enable-the-lock-pages-in-memory-option-windows?view=sql-server-2017
@@ -2413,12 +2601,12 @@ like:
 ```
 > env MIMALLOC_VERBOSE=1 LD_PRELOAD=/usr/lib/libmimalloc.so myprogram
 ```
-or run with the debug version to get detailed statistics:
+or show statistics when the program terminates:
 ```
-> env MIMALLOC_SHOW_STATS=1 LD_PRELOAD=/usr/lib/libmimalloc-debug.so myprogram
+> env MIMALLOC_SHOW_STATS=1 LD_PRELOAD=/usr/lib/libmimalloc.so myprogram
 ```
 
-### Dynamic Override on MacOS
+### Dynamic Override on macOS
 
 On macOS we can also preload the mimalloc shared
 library so all calls to the standard `malloc` interface are
@@ -2553,7 +2741,7 @@ There are various build options to make mimalloc more secure.
 
 \anchor security_environment
 
-## Environment Options
+## Secure Environment Options
 
 With `-DMI_SECURE_ENV=ON`, only `MIMALLOC_SHOW_STATS`, `MIMALLOC_VERBOSE`, `MIMALLOC_SHOW_ERRORS`,
 and `MIMALLOC_ALLOW_THP` are accepted from the environment -- all other options are ignored.
@@ -2809,7 +2997,7 @@ This can be invaluable to catch buffer-overflow bugs in large programs. However,
 allocated with a guard page takes at least 8 KiB memory for the guard page and its alignment. As such, allocating
 a guard page for every allocation may be too expensive both in terms of memory, and in terms of performance with
 many system calls. Therefore, there are various environment variables (and options) to tune this.
-When environment options are restricted (see \ref security_environment "Environment Options"), use mi_option_set() instead.
+When environment options are restricted (see \ref security_environment "Secure Environment Options"), use mi_option_set() instead.
 
 - `MIMALLOC_GUARDED_SAMPLE_RATE=N`: Set the sample rate to `N` (by default 0). This mode places a guard page
   behind a suitable object about every `N` requested bytes (per thread). Since the performance in guarded mode without placing

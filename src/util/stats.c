@@ -694,7 +694,7 @@ static bool mi_json_buf_expand(mi_json_buf_t* hbuf) {
   }
   if (hbuf->size > SIZE_MAX/2 || !hbuf->can_realloc) return false;
   const size_t newsize = (hbuf->size == 0 ? mi_good_size(12*MI_KiB) : 2*hbuf->size);
-  char* const  newbuf  = (char*)mi_rezalloc(hbuf->buf, newsize);
+  char* const  newbuf  = (char*)mi_rezalloc(hbuf->buf, hbuf->size, newsize);
   if (newbuf == NULL) return false;
   hbuf->buf = newbuf;
   hbuf->size = newsize;

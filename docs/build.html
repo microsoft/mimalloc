@@ -110,10 +110,10 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('build.html',''
 <div class="line">&gt; cd out/secure</div>
 <div class="line">&gt; cmake -DMI_SECURE=ON ../..</div>
 <div class="line">&gt; make</div>
-</div><!-- fragment --><p>This will name the shared library as <span class="tt">libmimalloc-secure.so</span>. Use <span class="tt">cmake ../.. -LH</span> to see all the available build options.</p>
+</div><!-- fragment --><p>This will name the shared library as <span class="tt">libmimalloc-secure.so</span>. Use <span class="tt">ccmake ../..</span> or <span class="tt">cmake ../.. -LH</span> to see all the available build options (see also <a class="el" href="group__build__options.html" title="Build Options">Build Options</a>).</p>
 <p>The examples use the default compiler. If you like to use another, use:</p>
 <div class="fragment"><div class="line">&gt; CC=clang CXX=clang++ cmake ../..</div>
-</div><!-- fragment --><h2>Cmake with Visual Studio</h2>
+</div><!-- fragment --><h2>CMake with Visual Studio</h2>
 <p>You can also use cmake on Windows. Open a Visual Studio 2022 development prompt and invoke <span class="tt">cmake</span> with the right <a href="https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2017%202022.html">generator</a> and architecture, like:</p>
 <div class="fragment"><div class="line">&gt; cmake ..\.. -G <span class="stringliteral">&quot;Visual Studio 17 2022&quot;</span> -A x64 -DMI_OVERRIDE=ON</div>
 </div><!-- fragment --><p>The cmake build type is specified when actually building, for example:</p>

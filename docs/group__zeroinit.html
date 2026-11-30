@@ -89,31 +89,43 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('group__zeroini
 </div><!--header-->
 <div class="contents">
 
-<p>Re-allocation of zero initialized blocks.  
+<p>Re-allocation where the expanded part is initialized to zero.  
 <a href="#details">More...</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:ga23a0fbb452b5dce8e31fab1a1958cacc" id="r_ga23a0fbb452b5dce8e31fab1a1958cacc"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga23a0fbb452b5dce8e31fab1a1958cacc">mi_recalloc</a> (void *p, size_t count, size_t size)</td></tr>
-<tr class="memdesc:ga23a0fbb452b5dce8e31fab1a1958cacc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate memory to <em class="arg">count</em> elements of <em class="arg">size</em> bytes, with extra memory initialized to zero.  <br /></td></tr>
-<tr class="memitem:gadfd34cd7b4f2bbda7ae06367a6360756" id="r_gadfd34cd7b4f2bbda7ae06367a6360756"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gadfd34cd7b4f2bbda7ae06367a6360756">mi_rezalloc</a> (void *p, size_t newsize)</td></tr>
-<tr class="memitem:ga4d02404fe1e7db00beb65f185e012caa" id="r_ga4d02404fe1e7db00beb65f185e012caa"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga4d02404fe1e7db00beb65f185e012caa">mi_rezalloc_aligned</a> (void *p, size_t newsize, size_t alignment)</td></tr>
-<tr class="memitem:ga6843a88285bbfcc3bdfccc60aafd1270" id="r_ga6843a88285bbfcc3bdfccc60aafd1270"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga6843a88285bbfcc3bdfccc60aafd1270">mi_rezalloc_aligned_at</a> (void *p, size_t newsize, size_t alignment, size_t offset)</td></tr>
-<tr class="memitem:ga3e2169b48683aa0ab64f813fd68d839e" id="r_ga3e2169b48683aa0ab64f813fd68d839e"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga3e2169b48683aa0ab64f813fd68d839e">mi_recalloc_aligned</a> (void *p, size_t newcount, size_t size, size_t alignment)</td></tr>
-<tr class="memitem:gaae25e4ddedd4e0fb61b1a8bd5d452750" id="r_gaae25e4ddedd4e0fb61b1a8bd5d452750"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaae25e4ddedd4e0fb61b1a8bd5d452750">mi_recalloc_aligned_at</a> (void *p, size_t newcount, size_t size, size_t alignment, size_t offset)</td></tr>
-<tr class="memitem:ga8d8b7ebb24b513cd84d1a696048da60d" id="r_ga8d8b7ebb24b513cd84d1a696048da60d"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga8d8b7ebb24b513cd84d1a696048da60d">mi_heap_rezalloc</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newsize)</td></tr>
-<tr class="memitem:gad1a0d325d930eeb80f25e3fea37aacde" id="r_gad1a0d325d930eeb80f25e3fea37aacde"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gad1a0d325d930eeb80f25e3fea37aacde">mi_heap_recalloc</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newcount, size_t size)</td></tr>
-<tr class="memitem:ga5129f6dc46ee1613d918820a8a0533a7" id="r_ga5129f6dc46ee1613d918820a8a0533a7"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga5129f6dc46ee1613d918820a8a0533a7">mi_heap_rezalloc_aligned</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newsize, size_t alignment)</td></tr>
-<tr class="memitem:ga2bafa79c3f98ea74882349d44cffa5d9" id="r_ga2bafa79c3f98ea74882349d44cffa5d9"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga2bafa79c3f98ea74882349d44cffa5d9">mi_heap_rezalloc_aligned_at</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newsize, size_t alignment, size_t offset)</td></tr>
-<tr class="memitem:ga87ddd674bf1c67237d780d0b9e0f0f32" id="r_ga87ddd674bf1c67237d780d0b9e0f0f32"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga87ddd674bf1c67237d780d0b9e0f0f32">mi_heap_recalloc_aligned</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newcount, size_t size, size_t alignment)</td></tr>
-<tr class="memitem:ga07b5bcbaf00d0d2e598c232982588496" id="r_ga07b5bcbaf00d0d2e598c232982588496"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga07b5bcbaf00d0d2e598c232982588496">mi_heap_recalloc_aligned_at</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t newcount, size_t size, size_t alignment, size_t offset)</td></tr>
+<tr class="memitem:gaa40ccdf9ab6f10591e3f2d5a15a0a554" id="r_gaa40ccdf9ab6f10591e3f2d5a15a0a554"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554">mi_rezalloc</a> (void *p, size_t oldsize, size_t newsize)</td></tr>
+<tr class="memdesc:gaa40ccdf9ab6f10591e3f2d5a15a0a554"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate memory to <em class="arg">newsize</em> bytes, with the memory from <em class="arg">oldsize</em> initialized to zero.  <br /></td></tr>
+<tr class="memitem:ga132a056fbb425e92859d158149efc80a" id="r_ga132a056fbb425e92859d158149efc80a"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga132a056fbb425e92859d158149efc80a">mi_recalloc</a> (void *p, size_t oldcount, size_t newcount, size_t size)</td></tr>
+<tr class="memdesc:ga132a056fbb425e92859d158149efc80a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Re-allocate memory to <em class="arg">newcount</em> elements of <em class="arg">size</em> bytes, with the elements from <em class="arg">oldcount</em> initialized to zero.  <br /></td></tr>
+<tr class="memitem:ga03d051901672d372d016cd64de299818" id="r_ga03d051901672d372d016cd64de299818"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga03d051901672d372d016cd64de299818">mi_rezalloc_aligned</a> (void *p, size_t oldsize, size_t newsize, size_t alignment)</td></tr>
+<tr class="memdesc:ga03d051901672d372d016cd64de299818"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but the returned block is aligned to <em class="arg">alignment</em>.  <br /></td></tr>
+<tr class="memitem:gac9b180eff076e0e544dbf19e471832e1" id="r_gac9b180eff076e0e544dbf19e471832e1"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gac9b180eff076e0e544dbf19e471832e1">mi_rezalloc_aligned_at</a> (void *p, size_t oldsize, size_t newsize, size_t alignment, size_t offset)</td></tr>
+<tr class="memdesc:gac9b180eff076e0e544dbf19e471832e1"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but the returned block is aligned by <em class="arg">alignment</em> at a specified <em class="arg">offset</em>.  <br /></td></tr>
+<tr class="memitem:ga919ffdf4d23a937c4ccb5039573af42b" id="r_ga919ffdf4d23a937c4ccb5039573af42b"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga919ffdf4d23a937c4ccb5039573af42b">mi_recalloc_aligned</a> (void *p, size_t oldcount, size_t newcount, size_t size, size_t alignment)</td></tr>
+<tr class="memdesc:ga919ffdf4d23a937c4ccb5039573af42b"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but the returned block is aligned to <em class="arg">alignment</em>.  <br /></td></tr>
+<tr class="memitem:gac05f631db9e557aabd2ab411da96f3e1" id="r_gac05f631db9e557aabd2ab411da96f3e1"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gac05f631db9e557aabd2ab411da96f3e1">mi_recalloc_aligned_at</a> (void *p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset)</td></tr>
+<tr class="memdesc:gac05f631db9e557aabd2ab411da96f3e1"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but the returned block is aligned by <em class="arg">alignment</em> at a specified <em class="arg">offset</em>.  <br /></td></tr>
+<tr class="memitem:gaf39b7bdfab689d1d6ed780c098ce5cd7" id="r_gaf39b7bdfab689d1d6ed780c098ce5cd7"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gaf39b7bdfab689d1d6ed780c098ce5cd7">mi_heap_rezalloc</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldsize, size_t newsize)</td></tr>
+<tr class="memdesc:gaf39b7bdfab689d1d6ed780c098ce5cd7"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but allocates in a specific heap.  <br /></td></tr>
+<tr class="memitem:gac4ff09b927ba8a716be742704daf6668" id="r_gac4ff09b927ba8a716be742704daf6668"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#gac4ff09b927ba8a716be742704daf6668">mi_heap_recalloc</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldcount, size_t newcount, size_t size)</td></tr>
+<tr class="memdesc:gac4ff09b927ba8a716be742704daf6668"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but allocates in a specific heap.  <br /></td></tr>
+<tr class="memitem:ga3382fdc0eef088fc34fb57de5c0eb4ff" id="r_ga3382fdc0eef088fc34fb57de5c0eb4ff"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga3382fdc0eef088fc34fb57de5c0eb4ff">mi_heap_rezalloc_aligned</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldsize, size_t newsize, size_t alignment)</td></tr>
+<tr class="memdesc:ga3382fdc0eef088fc34fb57de5c0eb4ff"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#ga03d051901672d372d016cd64de299818" title="As mi_rezalloc() but the returned block is aligned to alignment.">mi_rezalloc_aligned()</a> but allocates in a specific heap.  <br /></td></tr>
+<tr class="memitem:ga57469a8479cef53a196d9a29fca7873b" id="r_ga57469a8479cef53a196d9a29fca7873b"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga57469a8479cef53a196d9a29fca7873b">mi_heap_rezalloc_aligned_at</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldsize, size_t newsize, size_t alignment, size_t offset)</td></tr>
+<tr class="memdesc:ga57469a8479cef53a196d9a29fca7873b"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#gac9b180eff076e0e544dbf19e471832e1" title="As mi_rezalloc() but the returned block is aligned by alignment at a specified offset.">mi_rezalloc_aligned_at()</a> but allocates in a specific heap.  <br /></td></tr>
+<tr class="memitem:ga838f0f12a8b15a62399d17f4693f0201" id="r_ga838f0f12a8b15a62399d17f4693f0201"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga838f0f12a8b15a62399d17f4693f0201">mi_heap_recalloc_aligned</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldcount, size_t newcount, size_t size, size_t alignment)</td></tr>
+<tr class="memdesc:ga838f0f12a8b15a62399d17f4693f0201"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#ga919ffdf4d23a937c4ccb5039573af42b" title="As mi_recalloc() but the returned block is aligned to alignment.">mi_recalloc_aligned()</a> but allocates in a specific heap.  <br /></td></tr>
+<tr class="memitem:ga53a7279f6448b4851d0969c0dea2db7e" id="r_ga53a7279f6448b4851d0969c0dea2db7e"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga53a7279f6448b4851d0969c0dea2db7e">mi_heap_recalloc_aligned_at</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, void *p, size_t oldcount, size_t newcount, size_t size, size_t alignment, size_t offset)</td></tr>
+<tr class="memdesc:ga53a7279f6448b4851d0969c0dea2db7e"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="#gac05f631db9e557aabd2ab411da96f3e1" title="As mi_recalloc() but the returned block is aligned by alignment at a specified offset.">mi_recalloc_aligned_at()</a> but allocates in a specific heap.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Re-allocation of zero initialized blocks. </p>
-<p><b>The zero-initialized re-allocations are only valid on memory that was originally allocated with zero initialization too,</b> e.g. <span class="tt"><a class="el" href="group__malloc.html#ga6686568014b54d1e6c7ac64a076e4f56" title="Allocate zero-initialized count elements of size bytes.">mi_calloc</a></span>, <span class="tt"><a class="el" href="group__malloc.html#gae6e38c4403247a7b40d80419e093bfb8" title="Allocate zero-initialized size bytes.">mi_zalloc</a></span>, <span class="tt"><a class="el" href="group__aligned.html#gaac7d0beb782f9b9ac31f47492b130f82">mi_zalloc_aligned</a></span> etc. see also <a href="https://github.com/microsoft/mimalloc/issues/63#issuecomment-508272992">https://github.com/microsoft/mimalloc/issues/63#issuecomment-508272992</a> </p>
+<div class="textblock"><p>Re-allocation where the expanded part is initialized to zero. </p>
+<p><b>Note</b>: the previous versions of these functions did not take the old size (or count) and could only be used on memory that was originally allocated with zero initialization (e.g. <span class="tt"><a class="el" href="group__malloc.html#ga6686568014b54d1e6c7ac64a076e4f56" title="Allocate zero-initialized count elements of size bytes.">mi_calloc</a></span>, <span class="tt"><a class="el" href="group__malloc.html#gae6e38c4403247a7b40d80419e093bfb8" title="Allocate zero-initialized size bytes.">mi_zalloc</a></span>, etc.). These deprecated functions can still be called by putting parentheses around the function name, e.g. <span class="tt">(<a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc</a>)(p,newsize)</span>.</p>
+<p>The re-allocated block preserves the first <span class="tt">min(oldsize,newsize)</span> bytes of <em class="arg">p</em>, and the rest of the block is initialized to zero (up to its usable size). The block <em class="arg">p</em> does not need to be zero initialized, and the old size is clamped to the usable size of <em class="arg">p</em> (see <a class="el" href="group__malloc.html#ga089c859d9eddc5f9b4bd946cd53cebee" title="Return the available bytes in a memory block.">mi_usable_size()</a>). </p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
-<a id="gad1a0d325d930eeb80f25e3fea37aacde" name="gad1a0d325d930eeb80f25e3fea37aacde"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gad1a0d325d930eeb80f25e3fea37aacde">&#9670;&#160;</a></span>mi_heap_recalloc()</h2>
+<a id="gac4ff09b927ba8a716be742704daf6668" name="gac4ff09b927ba8a716be742704daf6668"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac4ff09b927ba8a716be742704daf6668">&#9670;&#160;</a></span>mi_heap_recalloc()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -131,6 +143,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
@@ -141,10 +158,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga87ddd674bf1c67237d780d0b9e0f0f32" name="ga87ddd674bf1c67237d780d0b9e0f0f32"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga87ddd674bf1c67237d780d0b9e0f0f32">&#9670;&#160;</a></span>mi_heap_recalloc_aligned()</h2>
+<a id="ga838f0f12a8b15a62399d17f4693f0201" name="ga838f0f12a8b15a62399d17f4693f0201"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga838f0f12a8b15a62399d17f4693f0201">&#9670;&#160;</a></span>mi_heap_recalloc_aligned()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -162,6 +181,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
@@ -177,10 +201,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#ga919ffdf4d23a937c4ccb5039573af42b" title="As mi_recalloc() but the returned block is aligned to alignment.">mi_recalloc_aligned()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga07b5bcbaf00d0d2e598c232982588496" name="ga07b5bcbaf00d0d2e598c232982588496"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga07b5bcbaf00d0d2e598c232982588496">&#9670;&#160;</a></span>mi_heap_recalloc_aligned_at()</h2>
+<a id="ga53a7279f6448b4851d0969c0dea2db7e" name="ga53a7279f6448b4851d0969c0dea2db7e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga53a7279f6448b4851d0969c0dea2db7e">&#9670;&#160;</a></span>mi_heap_recalloc_aligned_at()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -198,6 +224,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
@@ -218,10 +249,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#gac05f631db9e557aabd2ab411da96f3e1" title="As mi_recalloc() but the returned block is aligned by alignment at a specified offset.">mi_recalloc_aligned_at()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga8d8b7ebb24b513cd84d1a696048da60d" name="ga8d8b7ebb24b513cd84d1a696048da60d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga8d8b7ebb24b513cd84d1a696048da60d">&#9670;&#160;</a></span>mi_heap_rezalloc()</h2>
+<a id="gaf39b7bdfab689d1d6ed780c098ce5cd7" name="gaf39b7bdfab689d1d6ed780c098ce5cd7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaf39b7bdfab689d1d6ed780c098ce5cd7">&#9670;&#160;</a></span>mi_heap_rezalloc()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -239,15 +272,22 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga5129f6dc46ee1613d918820a8a0533a7" name="ga5129f6dc46ee1613d918820a8a0533a7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga5129f6dc46ee1613d918820a8a0533a7">&#9670;&#160;</a></span>mi_heap_rezalloc_aligned()</h2>
+<a id="ga3382fdc0eef088fc34fb57de5c0eb4ff" name="ga3382fdc0eef088fc34fb57de5c0eb4ff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga3382fdc0eef088fc34fb57de5c0eb4ff">&#9670;&#160;</a></span>mi_heap_rezalloc_aligned()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -265,6 +305,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>, </td>
         </tr>
         <tr>
@@ -275,10 +320,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#ga03d051901672d372d016cd64de299818" title="As mi_rezalloc() but the returned block is aligned to alignment.">mi_rezalloc_aligned()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga2bafa79c3f98ea74882349d44cffa5d9" name="ga2bafa79c3f98ea74882349d44cffa5d9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga2bafa79c3f98ea74882349d44cffa5d9">&#9670;&#160;</a></span>mi_heap_rezalloc_aligned_at()</h2>
+<a id="ga57469a8479cef53a196d9a29fca7873b" name="ga57469a8479cef53a196d9a29fca7873b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga57469a8479cef53a196d9a29fca7873b">&#9670;&#160;</a></span>mi_heap_rezalloc_aligned_at()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -296,6 +343,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>, </td>
         </tr>
         <tr>
@@ -311,10 +363,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#gac9b180eff076e0e544dbf19e471832e1" title="As mi_rezalloc() but the returned block is aligned by alignment at a specified offset.">mi_rezalloc_aligned_at()</a> but allocates in a specific heap. </p>
+
 </div>
 </div>
-<a id="ga23a0fbb452b5dce8e31fab1a1958cacc" name="ga23a0fbb452b5dce8e31fab1a1958cacc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga23a0fbb452b5dce8e31fab1a1958cacc">&#9670;&#160;</a></span>mi_recalloc()</h2>
+<a id="ga132a056fbb425e92859d158149efc80a" name="ga132a056fbb425e92859d158149efc80a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga132a056fbb425e92859d158149efc80a">&#9670;&#160;</a></span>mi_recalloc()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -327,7 +381,12 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>count</em></span>, </td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -337,24 +396,25 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Re-allocate memory to <em class="arg">count</em> elements of <em class="arg">size</em> bytes, with extra memory initialized to zero. </p>
+<p>Re-allocate memory to <em class="arg">newcount</em> elements of <em class="arg">size</em> bytes, with the elements from <em class="arg">oldcount</em> initialized to zero. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">p</td><td>Pointer to a previously allocated block (or <em class="arg">NULL</em>). </td></tr>
-    <tr><td class="paramname">count</td><td>The number of elements. </td></tr>
+    <tr><td class="paramname">oldcount</td><td>The old number of elements in <em class="arg">p</em> (ignored if <em class="arg">p</em> is <em class="arg">NULL</em>). </td></tr>
+    <tr><td class="paramname">newcount</td><td>The new number of elements. </td></tr>
     <tr><td class="paramname">size</td><td>The size of each element. </td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>A pointer to a re-allocated block of <em class="arg">count</em> * <em class="arg">size</em> bytes, or <em class="arg">NULL</em> if out of memory or if <em class="arg">count</em> * <em class="arg">size</em> overflows.</dd></dl>
-<p>If there is no overflow, it behaves exactly like <span class="tt">mi_rezalloc(p,count*size)</span>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__malloc.html#ga8bddfb4a1270a0854bbcf44cb3980467" title="Re-allocate memory to count elements of size bytes.">mi_reallocn()</a> </dd>
+<dl class="section return"><dt>Returns</dt><dd>A pointer to a re-allocated block of <em class="arg">newcount</em> * <em class="arg">size</em> bytes, or <em class="arg">NULL</em> if out of memory or if <em class="arg">newcount</em> * <em class="arg">size</em> overflows.</dd></dl>
+<p>If there is no overflow, it behaves exactly like <span class="tt">mi_rezalloc(p,oldcount*size,newcount*size)</span>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__malloc.html#ga8bddfb4a1270a0854bbcf44cb3980467" title="Re-allocate memory to count elements of size bytes.">mi_reallocn()</a> </dd>
 <dd>
 <a href="http://man.openbsd.org/reallocarray">recallocarray()</a> (on BSD). </dd></dl>
 
 </div>
 </div>
-<a id="ga3e2169b48683aa0ab64f813fd68d839e" name="ga3e2169b48683aa0ab64f813fd68d839e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga3e2169b48683aa0ab64f813fd68d839e">&#9670;&#160;</a></span>mi_recalloc_aligned()</h2>
+<a id="ga919ffdf4d23a937c4ccb5039573af42b" name="ga919ffdf4d23a937c4ccb5039573af42b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga919ffdf4d23a937c4ccb5039573af42b">&#9670;&#160;</a></span>mi_recalloc_aligned()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -367,6 +427,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
@@ -382,10 +447,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but the returned block is aligned to <em class="arg">alignment</em>. </p>
+
 </div>
 </div>
-<a id="gaae25e4ddedd4e0fb61b1a8bd5d452750" name="gaae25e4ddedd4e0fb61b1a8bd5d452750"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gaae25e4ddedd4e0fb61b1a8bd5d452750">&#9670;&#160;</a></span>mi_recalloc_aligned_at()</h2>
+<a id="gac05f631db9e557aabd2ab411da96f3e1" name="gac05f631db9e557aabd2ab411da96f3e1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac05f631db9e557aabd2ab411da96f3e1">&#9670;&#160;</a></span>mi_recalloc_aligned_at()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -398,6 +465,11 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldcount</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newcount</em></span>, </td>
         </tr>
         <tr>
@@ -418,10 +490,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#ga132a056fbb425e92859d158149efc80a" title="Re-allocate memory to newcount elements of size bytes, with the elements from oldcount initialized to...">mi_recalloc()</a> but the returned block is aligned by <em class="arg">alignment</em> at a specified <em class="arg">offset</em>. </p>
+
 </div>
 </div>
-<a id="gadfd34cd7b4f2bbda7ae06367a6360756" name="gadfd34cd7b4f2bbda7ae06367a6360756"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gadfd34cd7b4f2bbda7ae06367a6360756">&#9670;&#160;</a></span>mi_rezalloc()</h2>
+<a id="gaa40ccdf9ab6f10591e3f2d5a15a0a554" name="gaa40ccdf9ab6f10591e3f2d5a15a0a554"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554">&#9670;&#160;</a></span>mi_rezalloc()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -434,15 +508,32 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
+<p>Re-allocate memory to <em class="arg">newsize</em> bytes, with the memory from <em class="arg">oldsize</em> initialized to zero. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">p</td><td>Pointer to a previously allocated block (or <em class="arg">NULL</em>). </td></tr>
+    <tr><td class="paramname">oldsize</td><td>The old size of <em class="arg">p</em> (ignored if <em class="arg">p</em> is <em class="arg">NULL</em>). </td></tr>
+    <tr><td class="paramname">newsize</td><td>The new size in bytes. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>A pointer to a re-allocated block of <em class="arg">newsize</em> bytes, or <em class="arg">NULL</em> if out of memory (in which case <em class="arg">p</em> is not freed).</dd></dl>
+<p>If <em class="arg">p</em> is <em class="arg">NULL</em>, it behaves as <span class="tt">mi_zalloc(newsize)</span>. </p><dl class="section see"><dt>See also</dt><dd><a class="el" href="group__malloc.html#ga0621af6a5e3aa384e6a1b548958bf583" title="Re-allocate memory to newsize bytes.">mi_realloc()</a> </dd></dl>
+
 </div>
 </div>
-<a id="ga4d02404fe1e7db00beb65f185e012caa" name="ga4d02404fe1e7db00beb65f185e012caa"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga4d02404fe1e7db00beb65f185e012caa">&#9670;&#160;</a></span>mi_rezalloc_aligned()</h2>
+<a id="ga03d051901672d372d016cd64de299818" name="ga03d051901672d372d016cd64de299818"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga03d051901672d372d016cd64de299818">&#9670;&#160;</a></span>mi_rezalloc_aligned()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -451,6 +542,11 @@ Functions</h2></td></tr>
           <td class="memname">void * mi_rezalloc_aligned </td>
           <td>(</td>
           <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -465,10 +561,12 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
+<p>As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but the returned block is aligned to <em class="arg">alignment</em>. </p>
+
 </div>
 </div>
-<a id="ga6843a88285bbfcc3bdfccc60aafd1270" name="ga6843a88285bbfcc3bdfccc60aafd1270"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ga6843a88285bbfcc3bdfccc60aafd1270">&#9670;&#160;</a></span>mi_rezalloc_aligned_at()</h2>
+<a id="gac9b180eff076e0e544dbf19e471832e1" name="gac9b180eff076e0e544dbf19e471832e1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gac9b180eff076e0e544dbf19e471832e1">&#9670;&#160;</a></span>mi_rezalloc_aligned_at()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -477,6 +575,11 @@ Functions</h2></td></tr>
           <td class="memname">void * mi_rezalloc_aligned_at </td>
           <td>(</td>
           <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>oldsize</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -495,6 +598,8 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
+
+<p>As <a class="el" href="#gaa40ccdf9ab6f10591e3f2d5a15a0a554" title="Re-allocate memory to newsize bytes, with the memory from oldsize initialized to zero.">mi_rezalloc()</a> but the returned block is aligned by <em class="arg">alignment</em> at a specified <em class="arg">offset</em>. </p>
 
 </div>
 </div>
