@@ -346,6 +346,8 @@ mi_decl_nodiscard mi_decl_export bool mi_unsafe_heap_page_is_under_utilized(mi_h
 // deprecated
 mi_decl_export int mi_reserve_huge_os_pages(size_t pages, double max_secs, size_t* pages_reserved) mi_attr_noexcept;
 mi_decl_export void mi_collect_reduce(size_t target_thread_owned) mi_attr_noexcept;
+mi_decl_export void mi_free_size(void* p, size_t size) mi_attr_noexcept; // use mi_free_sized instead
+mi_decl_export void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept; // use mi_free_sized_aligned instead
 
 
 
@@ -477,10 +479,10 @@ mi_decl_nodiscard mi_decl_export int   mi_reallocarr(void* ptrp, size_t count, s
 mi_decl_nodiscard mi_decl_export void* mi_aligned_recalloc(void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept;
 mi_decl_nodiscard mi_decl_export void* mi_aligned_offset_recalloc(void* p, size_t newcount, size_t size, size_t alignment, size_t offset) mi_attr_noexcept;
 
-mi_decl_export void mi_free_size(void* p, size_t size)                           mi_attr_noexcept;
-mi_decl_export void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept;
-mi_decl_export void mi_free_aligned(void* p, size_t alignment)                   mi_attr_noexcept;
-mi_decl_export int  mi_dupenv_s(char** buf, size_t* size, const char* name)      mi_attr_noexcept;
+mi_decl_export void mi_free_sized(void* p, size_t size)                           mi_attr_noexcept;
+mi_decl_export void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept;
+mi_decl_export void mi_free_aligned(void* p, size_t alignment)                    mi_attr_noexcept;
+mi_decl_export int  mi_dupenv_s(char** buf, size_t* size, const char* name)       mi_attr_noexcept;
 
 // wide characters
 mi_decl_export int mi_wdupenv_s(wchar_t** buf, size_t* size, const wchar_t* name)       mi_attr_noexcept;
