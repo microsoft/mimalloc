@@ -341,10 +341,10 @@ void mi_subproc_add_current_thread(mi_subproc_id_t subproc_id) {
   if (subproc==NULL) return;
   mi_assert_internal(subproc->heap_main!=NULL);
   if (subproc->heap_main==NULL) return;
-  mi_theap_t* theap = _mi_theap_default_or_main();
-  if (mi_theap_is_initialized(theap)) {
-    if (theap->tld!=NULL && theap->tld->subproc != subproc) {
-      _mi_warning_message("unable to add thread to the subprocess as it was already in another subprocess (at %p)\n", theap->tld->subproc);
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld!=NULL) {
+    if (tld->subproc != subproc) {
+      _mi_warning_message("unable to add thread to the subprocess as it was already in another subprocess (at %p)\n", tld->subproc);
     }
     return;
   }
@@ -495,8 +495,8 @@ void _mi_fork_child_zone(void) {
   _mi_process.fork.suspended_heap = heap;
 
   // drop the thread free lists of the pages of the forking thread
-  mi_tld_t* const tld = theap_default->tld;
-  if (!mi_lock_try_acquire(&tld->theaps_lock)) return;
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld==NULL || !mi_lock_try_acquire(&tld->theaps_lock)) return;
   for (mi_theap_t* theap = tld->theaps; theap != NULL; theap = theap->tnext) {
     for (size_t bin = 0; bin <= MI_BIN_FULL; bin++) {
       for (mi_page_t* page = theap->pages[bin].first; page != NULL; page = page->next) {
@@ -525,8 +525,8 @@ void _mi_fork_child(void) {
   mi_fork_child_resume_reclaim();
   #endif
   _mi_process.fork.epoch++;
-  mi_theap_t* const theap = _mi_theap_default_or_main();  // the default theap may be detached
-  if (mi_theap_is_initialized(theap)) { theap->tld->fork_epoch = _mi_process.fork.epoch; }  // the forking thread survives
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld!=NULL) { tld->fork_epoch = _mi_process.fork.epoch; }  // the forking thread survives
   mi_atomic_store_release(&_mi_process.fork.pending, 1);
 }
 

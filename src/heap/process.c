@@ -759,8 +759,9 @@ void _mi_thread_done(mi_ptr_signed(mi_theap_t) signed_theap_main)
 }
 
 void mi_thread_set_in_threadpool(void) mi_attr_noexcept {
-  mi_theap_t* theap = mi_theap_get_default();
-  theap->tld->is_in_threadpool = true;
+  mi_thread_init();
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld!=NULL) { tld->is_in_threadpool = true; }
 }
 
 
