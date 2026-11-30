@@ -347,6 +347,49 @@ static bool test_os_reject_huge_pages(void) {
 }
 #endif
 
+// Large alignments are allocated in an exclusive arena as OS allocation is not possible (issue #1406)
+static bool test_arena_huge_aligned_block(mi_arena_id_t arena_id, void* p, size_t alignment) {
+  if (p == NULL || !mi_is_aligned(p, alignment) || !mi_arena_contains(arena_id, p)) return false;
+  const mi_page_t* page = mi_ptr_page(p);
+  return (page != NULL && page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page));
+}
+
+static bool test_arena_huge_aligned(void) {
+  const size_t arena_size = 64 * MI_MiB;
+  mi_arena_id_t arena_id;
+  if (mi_reserve_os_memory_ex(arena_size, false, false, true, &arena_id) != 0) return false;
+  mi_heap_t* heap = mi_heap_new_in_arena(arena_id);
+  if (heap == NULL) return false;
+  bool result = true;
+  // repeat to ensure that the unaligned slices are released again
+  for (size_t iter = 0; result && iter < 32; iter++) {
+    for (size_t alignment = 2*MI_PAGE_MAX_OVERALLOC_ALIGN; result && alignment <= 4*MI_MiB; alignment *= 2) {
+      uint8_t* p = (uint8_t*)mi_heap_malloc_aligned(heap, 100, alignment);
+      uint8_t* q = (uint8_t*)mi_heap_zalloc_aligned(heap, MI_MiB, alignment);
+      result = test_arena_huge_aligned_block(arena_id, p, alignment) && test_arena_huge_aligned_block(arena_id, q, alignment);
+      if (result) {
+        result = (q[0] == 0 && q[MI_MiB-1] == 0);
+        memset(p, 0xA5, 100);
+        p = (uint8_t*)mi_heap_realloc_aligned(heap, p, 2*MI_MiB, alignment);
+        result = result && test_arena_huge_aligned_block(arena_id, p, alignment) && p[0] == 0xA5 && p[99] == 0xA5;
+      }
+      mi_free(p);
+      mi_free(q);
+    }
+  }
+  // an alignment larger than the arena fails
+  if (result) {
+    const long show_errors = mi_option_get(mi_option_show_errors);
+    mi_option_disable(mi_option_show_errors);
+    void* p = mi_heap_malloc_aligned(heap, 100, 2*arena_size);
+    mi_option_set(mi_option_show_errors, show_errors);
+    result = (p == NULL);
+    mi_free(p);
+  }
+  mi_heap_destroy(heap);
+  return result;
+}
+
 static mi_heap_t* visit_heap;
 
 static bool allocate_pages(void) {
@@ -1088,6 +1131,7 @@ int main(void) {
   #if MI_PAGE_META_IS_ALIGNED
   CHECK("arena-oversized-alloc", test_arena_oversized_alloc());
   #endif
+  CHECK("arena-huge-aligned", test_arena_huge_aligned());
   #if MI_PAGE_META_IS_SEPARATED && !MI_PAGE_META_IS_ALIGNED
   CHECK("arena-page-meta-permutation", test_arena_page_meta_permutation());
   #endif

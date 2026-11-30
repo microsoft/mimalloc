@@ -62,7 +62,7 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
   size_t oversize;
   mi_page_t* page;
   if mi_unlikely(alignment > MI_PAGE_MAX_OVERALLOC_ALIGN) {
-    // use OS allocation for large alignments and allocate inside a singleton page (not in an arena)
+    // use OS allocation for large alignments (or an arena if OS allocation is not allowed) and allocate inside a singleton page
     // This can support alignments >= MI_PAGE_ALIGN by ensuring the object can be aligned
     // in the first (and single) page such that the page info is `MI_PAGE_ALIGN` bytes before it (and can be found in the page map).
     if mi_unlikely(offset != 0) {

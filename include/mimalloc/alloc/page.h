@@ -311,9 +311,7 @@ static inline bool mi_page_is_small(const mi_page_t* page) {
 }
 
 static inline bool mi_page_is_huge(const mi_page_t* page) {
-  return (mi_page_is_singleton(page) &&
-          (page->block_size > MI_LARGE_MAX_OBJ_SIZE ||
-           (mi_memkind_is_os(page->memid.memkind) && page->memid.mem.os.base < (void*)page)));
+  return page->memid.is_huge;
 }
 
 static inline size_t mi_page_min_commit_size(void) {
