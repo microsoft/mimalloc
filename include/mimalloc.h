@@ -36,14 +36,24 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_decl_nodiscard
 #endif
 
-#if defined(_MSC_VER) || defined(__MINGW32__)
-  #if !defined(MI_SHARED_LIB) || !MI_SHARED_LIB
-    #define mi_decl_export
-  #elif defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
-    #define mi_decl_export              __declspec(dllexport)
+// mi_decl_export can be predefined, e.g. to export the API from a static library built with -fvisibility=hidden
+#if !defined(mi_decl_export)
+  #if defined(_MSC_VER) || defined(__MINGW32__)
+    #if !defined(MI_SHARED_LIB) || !MI_SHARED_LIB
+      #define mi_decl_export
+    #elif defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
+      #define mi_decl_export            __declspec(dllexport)
+    #else
+      #define mi_decl_export            __declspec(dllimport)
+    #endif
+  #elif defined(__GNUC__) && defined(MI_SHARED_LIB) && MI_SHARED_LIB && defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
+    #define mi_decl_export              __attribute__((visibility("default")))
   #else
-    #define mi_decl_export              __declspec(dllimport)
+    #define mi_decl_export
   #endif
+#endif
+
+#if defined(_MSC_VER) || defined(__MINGW32__)
   #if defined(__MINGW32__)
     #define mi_decl_restrict
     #define mi_attr_malloc              __attribute__((malloc))
@@ -61,11 +71,6 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_attr_alloc_size2(s1,s2)
   #define mi_attr_alloc_align(p)
 #elif defined(__GNUC__)                 // includes clang and icc
-  #if defined(MI_SHARED_LIB) && MI_SHARED_LIB && defined(MI_SHARED_LIB_EXPORT) && MI_SHARED_LIB_EXPORT
-    #define mi_decl_export              __attribute__((visibility("default")))
-  #else
-    #define mi_decl_export
-  #endif
   #define mi_cdecl                      // leads to warnings... __attribute__((cdecl))
   #define mi_decl_restrict
   #define mi_attr_malloc                __attribute__((malloc))
@@ -85,7 +90,6 @@ terms of the MIT license. A copy of the license can be found in the file
   #endif
 #else
   #define mi_cdecl
-  #define mi_decl_export
   #define mi_decl_restrict
   #define mi_attr_malloc
   #define mi_attr_pure
@@ -336,7 +340,8 @@ typedef struct mi_heap_area_s {
 typedef bool (mi_cdecl mi_block_visit_fun)(const mi_heap_t* heap, const mi_heap_area_t* area, void* block, size_t block_size, void* arg);
 
 // Heap visitors assume no concurrent heap access (except thread exit): no other thread may allocate in the heap,
-// or free blocks that belong to it, during the visit.
+// or free blocks that belong to it, during the visit. The visitor itself may allocate and free (but not delete the heap):
+// freed blocks are never visited, and blocks allocated during the visit may or may not be visited.
 mi_decl_export bool   mi_heap_visit_blocks(mi_heap_t* heap, bool visit_blocks, mi_block_visit_fun* visitor, void* arg);
 mi_decl_export bool   mi_heap_visit_abandoned_blocks(mi_heap_t* heap, bool visit_blocks, mi_block_visit_fun* visitor, void* arg);
 
@@ -458,10 +463,10 @@ mi_decl_nodiscard mi_decl_export size_t mi_thread_id_of(const void* p) mi_attr_n
 // Deprecated
 // ------------------------------------------------------
 
-mi_decl_export bool mi_check_owned(const void* p);
+mi_decl_nodiscard mi_decl_export bool mi_check_owned(const void* p);                        // use mi_any_heap_contains instead
+mi_decl_nodiscard mi_decl_export bool mi_is_in_heap_region(const void* p) mi_attr_noexcept; // use mi_any_heap_contains instead
 
 mi_decl_export void mi_thread_stats_print_out(mi_output_fun* out, void* arg) mi_attr_noexcept;
-mi_decl_nodiscard mi_decl_export bool mi_is_in_heap_region(const void* p) mi_attr_noexcept;
 mi_decl_export bool mi_theap_visit_blocks(const mi_theap_t* theap, bool visit_blocks, mi_block_visit_fun* visitor, void* arg);
 
 mi_decl_export int  mi_reserve_huge_os_pages(size_t pages, double max_secs, size_t* pages_reserved) mi_attr_noexcept;

@@ -62,7 +62,7 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
   size_t oversize;
   mi_page_t* page;
   if mi_unlikely(alignment > MI_PAGE_MAX_OVERALLOC_ALIGN) {
-    // use OS allocation for large alignments and allocate inside a singleton page (not in an arena)
+    // use OS allocation for large alignments (or an arena if OS allocation is not allowed) and allocate inside a singleton page
     // This can support alignments >= MI_PAGE_ALIGN by ensuring the object can be aligned
     // in the first (and single) page such that the page info is `MI_PAGE_ALIGN` bytes before it (and can be found in the page map).
     if mi_unlikely(offset != 0) {
@@ -188,7 +188,7 @@ static mi_decl_cold mi_decl_noinline void* mi_error_bad_alignment(size_t size, s
 }
 
 // Primitive aligned allocation
-static inline void* mi_theap_malloc_zero_aligned_at(mi_theap_t* const theap, size_t size, const size_t alignment, const size_t offset, const bool zero, mi_page_t** ppage) mi_attr_noexcept
+static mi_decl_forceinline void* mi_theap_malloc_zero_aligned_at(mi_theap_t* const theap, size_t size, const size_t alignment, const size_t offset, const bool zero, mi_page_t** ppage) mi_attr_noexcept
 {
   // note: we don't require `size > offset`, we just guarantee that the address at offset is aligned regardless of the allocated size.
   if mi_unlikely(!mi_alignment_is_valid(alignment)) { // require power-of-two and multiple of void* (see <https://en.cppreference.com/w/c/memory/aligned_alloc#Notes>)
@@ -247,7 +247,7 @@ static inline void* mi_theap_malloc_zero_aligned_at(mi_theap_t* const theap, siz
 // Internal mi_theap_malloc_aligned / mi_malloc_aligned
 // ------------------------------------------------------
 
-static mi_decl_restrict void* mi_theap_malloc_aligned_at(mi_theap_t* theap, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
+static mi_decl_forceinline mi_decl_restrict void* mi_theap_malloc_aligned_at(mi_theap_t* theap, size_t size, size_t alignment, size_t offset) mi_attr_noexcept {
   return mi_theap_malloc_zero_aligned_at(theap, size, alignment, offset, false, NULL);
 }
 
@@ -297,8 +297,8 @@ static void* mi_umalloc_zero_aligned(size_t size, size_t alignment, bool zero, s
   return p;
 }
 
-mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_malloc_aligned(size_t size, size_t alignment) mi_attr_noexcept {
-  return mi_theap_malloc_aligned(_mi_theap_default(), size, alignment);
+mi_decl_nodiscard extern mi_decl_forceinline mi_decl_func_align mi_decl_restrict void* mi_malloc_aligned(size_t size, size_t alignment) mi_attr_noexcept {
+  return mi_theap_malloc_aligned_at(_mi_theap_default(), size, alignment, 0);
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_umalloc_aligned(size_t size, size_t alignment, size_t* pusable_size) mi_attr_noexcept {
@@ -425,7 +425,6 @@ static void* mi_theap_recalloc_aligned(mi_theap_t* theap, void* p, size_t newcou
   return mi_theap_rezalloc_aligned(theap, p, total, alignment);
 }
 
-
 mi_decl_nodiscard void* mi_realloc_aligned_at(void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
   return mi_theap_realloc_aligned_at(_mi_theap_default(), p, newsize, alignment, offset);
 }
@@ -457,7 +456,6 @@ mi_decl_nodiscard void* mi_recalloc_aligned(void* p, size_t newcount, size_t siz
   return mi_theap_recalloc_aligned(_mi_theap_default(), p, newcount, size, alignment);
 }
 
-
 mi_decl_nodiscard void* mi_heap_realloc_aligned_at(mi_heap_t* heap, void* p, size_t newsize, size_t alignment, size_t offset) mi_attr_noexcept {
   return mi_theap_realloc_aligned_at(_mi_heap_theap(heap), p, newsize, alignment, offset);
 }
@@ -481,3 +479,10 @@ mi_decl_nodiscard void* mi_heap_recalloc_aligned_at(mi_heap_t* heap, void* p, si
 mi_decl_nodiscard void* mi_heap_recalloc_aligned(mi_heap_t* heap, void* p, size_t newcount, size_t size, size_t alignment) mi_attr_noexcept {
   return mi_theap_recalloc_aligned(_mi_heap_theap(heap), p, newcount, size, alignment);
 }
+
+#if defined(__cplusplus) || defined(_MSC_VER)
+// ensure the external inline definition is emitted
+void* _mi_aligned_externs[] = {
+  (void*)&mi_malloc_aligned
+};
+#endif

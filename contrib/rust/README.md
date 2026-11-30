@@ -65,6 +65,7 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2", feat
 | `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only (where macOS also needs the MTE entitlement); as `-DMI_MTE=ON`, which also enables PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
 | `pac`               | Sign internal pointers with pointer authentication; requires PAC support at runtime (aarch64 Linux, Android, and Apple only; as `-DMI_PAC=ON`) |
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
+| `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
 All features except `nightly` are build options of the C library in `mimalloc-sys`
 (and are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
@@ -83,6 +84,9 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2", feat
 Other build options can be passed as C defines in the `MIMALLOC_DEFINES` environment
 variable (separated by spaces or commas); these take precedence over the defines set by features.
 For example: `MIMALLOC_DEFINES="MI_DEBUG=3 MI_SKIP_COLLECT_ON_EXIT=1" cargo build`.
+
+On 32-bit arm and riscv Linux, `libatomic` is linked; set `MIMALLOC_ATOMIC_LIB` to link
+another library instead (e.g. `atomic_ops` or `clang_rt.builtins-arm`), or to an empty value to link none.
 
 
 ### Runtime options

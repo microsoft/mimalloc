@@ -1,6 +1,6 @@
 {
   "name": "mimalloc",
-  "version": "3.7.2",
+  "version": "3.7.1",
   "port-version": 0,
   "description": "Compact general purpose allocator with excellent performance",
   "homepage": "https://github.com/microsoft/mimalloc",
@@ -20,11 +20,15 @@
     "c": {
       "description": "Use C11 compilation (this can still override new/delete)"
     },
+    "cxx": {
+      "description": "Use C++ compilation (so out-of-memory in 'new' throws 'std::bad_alloc' instead of calling abort())"
+    },
     "override": {
-      "description": "Override the standard malloc/free interface"
+      "description": "Override the standard malloc interface (i.e. define entry points for 'malloc', 'free', etc)",
+      "supports": "!windows | !static"
     },
     "secure": {
-      "description": "Use full security mitigations (like guard pages and randomization)"
+      "description": "Use full security mitigations (like guard pages, allocation randomization, double-free mitigation, and free-list corruption detection)"
     },
     "secure-basic": {
       "description": "Use cheap security mitigations: guard pages, randomization, encoded free lists, and double free detection"
@@ -46,6 +50,17 @@
     },
     "optsimd": {
       "description": "Allow use of SIMD instructions (avx2 or neon) (requires 'optarch' to be enabled)"
+    },
+    "mte": {
+      "description": "Use memory tagging (MTE) and require it at runtime; this also enables pointer authentication (PAC)",
+      "supports": "arm64 & (linux | android | osx)"
+    },
+    "pac": {
+      "description": "Sign internal pointers with pointer authentication (PAC) and require it at runtime",
+      "supports": "arm64 & (linux | android | osx)"
+    },
+    "no-thp": {
+      "description": "Disable transparent huge pages for the mimalloc process on Linux and Android"
     },
     "asm": {
       "description": "Generate assembly files"

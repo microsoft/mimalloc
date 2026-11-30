@@ -600,6 +600,8 @@ mi_decl_export void mi_process_info(size_t* elapsed_msecs, size_t* user_msecs, s
   pinfo.page_faults    = 0;
 
   _mi_prim_process_info(&pinfo);
+  if (pinfo.peak_rss < pinfo.current_rss) { pinfo.peak_rss = pinfo.current_rss; }        // peaks may be updated lazily by the OS
+  if (pinfo.peak_commit < pinfo.current_commit) { pinfo.peak_commit = pinfo.current_commit; }
 
   if (elapsed_msecs!=NULL)  *elapsed_msecs  = (pinfo.elapsed < 0 ? 0 : (pinfo.elapsed < (mi_msecs_t)PTRDIFF_MAX ? (size_t)pinfo.elapsed : PTRDIFF_MAX));
   if (user_msecs!=NULL)     *user_msecs     = (pinfo.utime < 0 ? 0 : (pinfo.utime < (mi_msecs_t)PTRDIFF_MAX ? (size_t)pinfo.utime : PTRDIFF_MAX));

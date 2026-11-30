@@ -244,6 +244,14 @@ static size_t unix_detect_large_page_size(void) {
       }
     }
   }
+  #elif defined(__FreeBSD__)
+  // the smallest superpage size of at least 1MiB (skipping the 64KiB contiguous pages on arm64)
+  size_t sizes[4];
+  int count = getpagesizes(sizes, 4);
+  if (count > 4) { count = 4; }
+  for (int i = 1; i < count; i++) {
+    if (sizes[i] >= MI_MiB) { large_page_size = sizes[i]; break; }
+  }
   #endif
   return large_page_size;
 }
@@ -726,6 +734,16 @@ static void unix_mprotect_hint(int err) {
 
 
 
+// Reuse memory released with `MADV_FREE_REUSABLE` (for correct footprint accounting on macOS)
+static int unix_madvise_reuse(void* start, size_t size) {
+  #if defined(__APPLE__) && defined(MADV_FREE_REUSE)
+  return unix_madvise(start, size, MADV_FREE_REUSE);
+  #else
+  MI_UNUSED(start); MI_UNUSED(size);
+  return 0;
+  #endif
+}
+
 int _mi_prim_commit(void* start, size_t size, bool* is_zero) {
   // commit: ensure we can access the area
   // note: we may think that *is_zero can be true since the memory
@@ -738,15 +756,10 @@ int _mi_prim_commit(void* start, size_t size, bool* is_zero) {
     err = errno;
     unix_mprotect_hint(err);
   }
+  else {
+    unix_madvise_reuse(start, size);  // best effort
+  }
   return err;
-}
-
-int _mi_prim_reuse(void* start, size_t size) {
-  MI_UNUSED(start); MI_UNUSED(size);
-  #if defined(__APPLE__) && defined(MADV_FREE_REUSE)
-  return unix_madvise(start, size, MADV_FREE_REUSE);
-  #endif
-  return 0;
 }
 
 // Release the physical memory of a range (while keeping it mapped)
@@ -754,51 +767,44 @@ static int unix_madvise_release(void* start, size_t size) {
   #if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
   // use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
   int err = unix_madvise(start, size, MADV_FREE_REUSABLE);
-  if (err) { err = unix_madvise(start, size, MADV_DONTNEED); }
+  if (err) { err = unix_madvise(start, size, MADV_FREE); }  // on macOS, MADV_DONTNEED does not release memory
   return err;
+  #elif (defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__sun) || defined(__HAIKU__)) && defined(MADV_FREE)
+  // on BSD's and Solaris, MADV_DONTNEED only deactivates the pages (or even pages them out on Solaris), while MADV_FREE
+  // releases the pages immediately (on OpenBSD, NetBSD, and Solaris) or lazily without paging out (on FreeBSD and DragonFly).
+  // On Haiku, MADV_DONTNEED is a no-op while MADV_FREE releases the pages immediately.
+  return unix_madvise(start, size, MADV_FREE);
   #else
-  // use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
+  // on Linux like systems, use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
   return unix_madvise(start, size, MADV_DONTNEED);
   #endif
 }
 
 int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
-  int err = 0;
-  #if 1
-    err = unix_madvise_release(start, size);
-    #if MI_DEBUG || MI_SECURE>=4
-      *needs_recommit = true;
-      mprotect(start, size, PROT_NONE);
-    #else
-      *needs_recommit = false;
-    #endif
-  #else
-    // decommit: use mmap with MAP_FIXED and PROT_NONE to discard the existing memory (and reduce rss)
+  int err = unix_madvise_release(start, size);
+  #if MI_DEBUG || MI_SECURE>=4
     *needs_recommit = true;
-    const int fd = unix_mmap_fd();
-    void* p = mmap(start, size, PROT_NONE, (MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE), fd, 0);
-    if (p != start) { err = errno; }
+    if (mprotect(start, size, PROT_NONE) != 0 && err == 0) { err = errno; }
+  #elif defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
+    *needs_recommit = true;  // so the commit calls `MADV_FREE_REUSE`
+  #else
+    *needs_recommit = false;
   #endif
   return err;
 }
 
 int _mi_prim_reset(void* start, size_t size, bool eager) {
-  MI_UNUSED(eager);
+  // if eager, release the memory immediately where possible. On macOS this uses MADV_FREE_REUSABLE (which is slower in
+  // general); the range is not marked with MADV_FREE_REUSE on reuse but that is safe (the kernel treats written reusable pages as reused).
+  if (eager) { return unix_madvise_release(start, size); }
+
   int err = 0;
-
-  // on macOS can use MADV_FREE_REUSABLE (but we disable this for now as it seems slower)
-  #if 0 && defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
-  err = unix_madvise(start, size, MADV_FREE_REUSABLE);
-  if (err==0) return 0;
-  // fall through
-  #endif
-
   #if defined(MADV_FREE)
   // Otherwise, we try to use `MADV_FREE` as that is the fastest. A drawback though is that it
   // will not reduce the `rss` stats in tools like `top` even though the memory is available
   // to other processes. With the default `MIMALLOC_PURGE_DECOMMITS=1` we ensure that by
-  // default `MADV_DONTNEED` is used though. If `eager`, we use `MADV_DONTNEED` directly.
-  const bool lazy = (!eager && mi_atomic_load_relaxed(&_mi_process.os.lazy_reset_unavailable) == 0);
+  // default the memory is released though (see `unix_madvise_release`).
+  const bool lazy = (mi_atomic_load_relaxed(&_mi_process.os.lazy_reset_unavailable) == 0);
   while ((err = unix_madvise(start, size, (lazy ? MADV_FREE : MADV_DONTNEED))) != 0 && err == EAGAIN) { /* try again */ };
   if (err == EINVAL && lazy) {
     // if MADV_FREE is not supported, fall back to MADV_DONTNEED from now on
@@ -843,7 +849,7 @@ int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) 
   }
   else if (is_committed) {
     const int err = _mi_prim_protect(start, size, MI_PROTECT_READWRITE);
-    return (err != 0 ? err : _mi_prim_reuse(start, size));
+    return (err != 0 ? err : unix_madvise_reuse(start, size));
   }
   else {
     return 0;  // stays inaccessible until committed
@@ -1058,8 +1064,7 @@ void _mi_prim_process_info(mi_process_info_t* pinfo)
   }
 
   #if defined(__HAIKU__)
-    // Haiku does not have (yet?) a way to
-    // get these stats per process
+    // Haiku does not have (yet?) a way to get these stats per process
     thread_info tid;
     if (get_thread_info(find_thread(0), &tid) == B_OK) {
       area_info mem;
@@ -1069,8 +1074,34 @@ void _mi_prim_process_info(mi_process_info_t* pinfo)
       }
     }
     pinfo->page_faults = 0;
+  #elif defined(__linux__)
+    // current rss from `/proc/self/statm`: size resident shared text lib data dt (in pages)
+    const int fd = mi_prim_open("/proc/self/statm", O_RDONLY);
+    if (fd >= 0) {
+      char buf[128];
+      const ssize_t nread = mi_prim_read(fd, buf, sizeof(buf));
+      mi_prim_close(fd);
+      const char* end = buf;
+      long resident = 0;
+      if (nread > 0 && _mi_strntol(buf, (size_t)nread, &end, NULL) &&
+          _mi_strntol(end, (size_t)(buf + nread - end), NULL, &resident) && resident >= 0) {
+        pinfo->current_rss = (size_t)resident * _mi_os_page_size();
+      }
+    }
   #elif defined(__APPLE__)
-    #ifdef MACH_TASK_BASIC_INFO
+    #if defined(TASK_VM_INFO_REV3_COUNT)
+    // use the physical footprint as the commit (as used by the Activity Monitor and the OOM killer (jetsam))
+    task_vm_info_data_t info;
+    mach_msg_type_number_t infoCount = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &infoCount) == KERN_SUCCESS) {
+      pinfo->current_rss = (size_t)info.resident_size;
+      pinfo->peak_rss = (size_t)info.resident_size_peak;
+      if (infoCount >= TASK_VM_INFO_REV3_COUNT) {
+        pinfo->current_commit = (size_t)info.phys_footprint;
+        pinfo->peak_commit = (size_t)info.ledger_phys_footprint_peak;
+      }
+    }
+    #elif defined(MACH_TASK_BASIC_INFO)
     struct mach_task_basic_info info;
     mach_msg_type_number_t infoCount = MACH_TASK_BASIC_INFO_COUNT;
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &infoCount) == KERN_SUCCESS) {

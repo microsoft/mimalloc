@@ -137,7 +137,7 @@ static mi_decl_cache_align const mi_tld_t mi_tld_empty = {
   MI_LOCK_INITIALIZER,    // theaps lock
   NULL,                   // theap_default
   NULL,                   // theap_cached
-  false,                  // recurse
+  0,                      // recurse
   false,                  // in_profiler
   false,                  // is_in_threadpool
   true,                   // free_batch_disabled
@@ -205,7 +205,9 @@ mi_process_sealed_t* _mi_process_unseal(void) {
 // Make the sealed process data read-only again and release the sealed lock.
 void _mi_process_seal(void) {
   mi_process_sealed_t* const sealed = (mi_process_sealed_t*)mi_process_get_sealed();
-  const int err = (mi_process_get_sealed_once()->is_protected ? _mi_prim_protect(sealed, MI_OS_PROBABLE_PAGE_SIZE, MI_PROTECT_READ) : 0);
+  // only the outermost seal protects again (as the lock is re-entrant)
+  const bool protect = (mi_process_get_sealed_once()->is_protected && !mi_lock_is_reentered(&mi_sealed_lock));
+  const int err = (protect ? _mi_prim_protect(sealed, MI_OS_PROBABLE_PAGE_SIZE, MI_PROTECT_READ) : 0);
   mi_lock_release(&mi_sealed_lock);
   if (err != 0) {
     _mi_error_message(EINVAL, "unable to seal the process data (error: %d)\n", err);
@@ -440,6 +442,16 @@ mi_theap_t* _mi_theap_default_or_main(void) {
   return _mi_theap_main();
 }
 
+// The default theap may be (transiently) detached from its tld by a concurrent heap delete; main theaps are never detached.
+mi_tld_t* _mi_thread_tld(void) {
+  mi_theap_t* const theap = _mi_theap_default();
+  if (theap==NULL || _mi_is_empty_theap(theap)) return NULL;
+  mi_tld_t* const tld = (mi_theap_is_initialized(theap) ? theap->tld : NULL);
+  if (tld!=NULL) return tld;
+  mi_theap_t* const theap_main = _mi_theap_main();
+  return (mi_theap_is_initialized(theap_main) ? theap_main->tld : NULL);
+}
+
 static mi_tld_t* mi_tld_init(mi_tld_t* tld, size_t tseq, mi_subproc_t* subproc) {
   tld->subproc = subproc;
   tld->theaps = NULL;
@@ -485,9 +497,9 @@ static mi_tld_t* mi_tld_create(mi_subproc_t* subproc) {
 
 mi_decl_noinline static void mi_tld_free(mi_tld_t* tld) {
   if (tld==NULL) return;
-  mi_atomic_decrement_relaxed(&tld->subproc->thread_count);
   tld->thread_id = (mi_thread_id_t)(~0);          // it is best to set an invalid tid for tld_main as sometimes the same thread-id
                                                  // is reused by the OS after a thread has terminated. (see issue #1287)
+  mi_atomic_decrement_acq_rel(&tld->subproc->thread_count);  // release: pairs with the acquire loads at process done
   mi_lock_done(&tld->theaps_lock);
   _mi_meta_free(tld->subproc, tld, tld->memid);  // note: safe for static tld
 }
@@ -639,7 +651,7 @@ static void mi_thread_theaps_done(mi_tld_t* tld)
       theap->tld = NULL;
       theap->tnext = NULL;
       theap->tprev = NULL;
-      mi_assert_internal(mi_atomic_load_relaxed(&theap->refcount) == 1);
+      mi_assert_internal(mi_atomic_load_relaxed(&theap->refcount) >= 1);  // a theap visit may hold a reference
       _mi_theap_decref(theap);
       theap = next;
     }
@@ -678,7 +690,23 @@ static void mi_process_setup_auto_thread_done(void) {
   }
 }
 
+// The theaps of a thread may still be in use by an operation interrupted by a callback, or by a heap visit
+static bool mi_thread_can_call_done(void) {
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld==NULL) return true;
+  bool in_use = _mi_thread_in_callback();
+  mi_lock(&tld->theaps_lock) {
+    for (mi_theap_t* t = tld->theaps; t != NULL && !in_use; t = t->tnext) {
+      mi_heap_t* const heap = mi_theap_heap_peek(t);
+      in_use = (heap != NULL && mi_lock_is_owned(&heap->theaps_lock));
+    }
+  }
+  if (in_use) { _mi_error_message(EINVAL, "cannot call mi_thread_done from within a callback or heap visit\n"); }
+  return !in_use;
+}
+
 void mi_thread_done(void) mi_attr_noexcept {
+  if (!mi_thread_can_call_done()) return;
   _mi_thread_done(mi_ptr_signed_null(mi_theap_t));
 }
 
@@ -934,7 +962,7 @@ static void mi_process_done_once(void) {
   const size_t thread_count = mi_atomic_load_acquire(&_mi_subproc_main()->thread_count);
   if (thread_count == 1 || !_mi_prim_process_is_killed()) {  // can we safely take locks?
     mi_process_unwind_once();
-    _mi_verbose_message("process done: 0x%zx\n", mi_process_metadata_field(mi_tld_t, tld_main)->thread_id);
+    _mi_verbose_message("process done\n");
   }
 
   _mi_subproc_main_done();

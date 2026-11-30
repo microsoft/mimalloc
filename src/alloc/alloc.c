@@ -45,6 +45,7 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
     for (size_t i = 0; i < maxpad; i++) { fill[i] = MI_DEBUG_PADDING; }
   }
   #endif
+  mi_track_mem_noaccess((uint8_t*)padding - delta, (size_t)delta + sizeof(mi_padding_t));  // so overflows are caught on access
 }
 #endif
 
@@ -180,7 +181,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
 }
 
 // extra entries for improved efficiency in `alloc/alloc-aligned.c` (and in `alloc/alloc-generic.c:mi_malloc_generic`.
-extern mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept {
+extern mi_decl_forceinline mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept {
   return mi_page_malloc_zero(theap, page, size, theap->sample_countdown, zero, false, NULL);
 }
 
@@ -1117,7 +1118,7 @@ mi_decl_nodiscard void* mi_new_reallocn(void* p, size_t newcount, size_t size) {
 // ensure explicit external inline definitions are emitted!
 // ------------------------------------------------------
 
-#ifdef __cplusplus
+#if defined(__cplusplus) || defined(_MSC_VER)
 void* _mi_externs[] = {
   (void*)&_mi_page_malloc_zero,
   (void*)&_mi_theap_malloc_zero,
@@ -1131,8 +1132,7 @@ void* _mi_externs[] = {
   (void*)&mi_zalloc,
   (void*)&mi_zalloc_small,
   (void*)&mi_heap_malloc,
-  (void*)&mi_heap_malloc_small,
-  (void*)&mi_malloc_aligned
+  (void*)&mi_heap_malloc_small
   // (void*)&mi_theap_alloc_new,
   // (void*)&mi_theap_alloc_new_n
 };

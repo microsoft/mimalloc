@@ -126,9 +126,10 @@ typedef struct mi_memid_s {
   bool          is_memtag : 1;      // `true` if the memory supports memory tagging (MTE)
   bool          guard_front : 1;    // `true` if a page has a guard page in front of its blocks (see `arena/arena-page-alloc.c:mi_theap_page_guards`)
   bool          guard_end : 1;      // `true` if a page has a guard page right after its blocks
+  bool          is_huge : 1;        // `true` if a page is a singleton for a huge block or a block with a large alignment (see `mi_page_is_huge`)
 } mi_memid_t;
 
-#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false, false /* guard front and end */ }
+#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false, false /* guard front and end */, false /* huge */ }
 #define MI_MEMID_STATIC       MI_MEMID_INIT(MI_MEM_STATIC)
 
 
@@ -560,7 +561,7 @@ struct mi_tld_s {
   mi_lock_t             theaps_lock;          // lock as the theaps list is sometimes accessed from another thread (on `mi_heap_free`)
   mi_theap_t*           theap_default;        // owns the reference of the default theap (so it stays valid if another thread deletes its heap)
   mi_theap_t*           theap_cached;         // owns the reference of the cached theap (as the platform may reset the TLS slot before thread done)
-  bool                  recurse;              // true if deferred was called; used to prevent infinite recursion.
+  uint8_t               recurse;              // nesting depth of user callbacks (bounded by `MI_MAX_REENTRY`)
   bool                  in_profiler;          // true while in a profiler `on_alloc` callback; nested allocations are not sampled
   bool                  is_in_threadpool;     // true if this thread is part of a threadpool (and can run arbitrary tasks)
   bool                  free_batch_disabled; // suppress lazy theap creation during initialization and shutdown
