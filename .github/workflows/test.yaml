@@ -274,7 +274,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup
-        uses: vmactions/freebsd-vm@c46abacb49f09938ca4e1702d15d836285d694cc # v1.5.9
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           arch: x86_64
           usesh: true
@@ -576,7 +576,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup
-        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: ${{ matrix.msystem }}
           suppress-deprecation-warnings: msystem-mingw64   # keep testing gcc + msvcrt
