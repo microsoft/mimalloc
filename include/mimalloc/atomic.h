@@ -184,6 +184,15 @@ typedef enum mi_memory_order_e {
   mi_memory_order_seq_cst
 } mi_memory_order;
 
+// On x86/x64 any load is acquire and any store is release, but we still need to prevent
+// the compiler from reordering other accesses around them (issue #1126)
+static inline void mi_msc_compiler_barrier(mi_memory_order mo) {
+  if (mo != mi_memory_order_relaxed) {
+    #pragma warning(suppress:4996)  // deprecated
+    _ReadWriteBarrier();
+  }
+}
+
 static inline uintptr_t mi_atomic_fetch_add_explicit(_Atomic(uintptr_t)*p, uintptr_t add, mi_memory_order mo) {
   (void)(mo);
   return (uintptr_t)MI_MSC_64(_InterlockedExchangeAdd)((volatile msc_intptr_t*)p, (msc_intptr_t)add);
@@ -223,7 +232,9 @@ static inline uintptr_t mi_atomic_load_explicit(_Atomic(uintptr_t) const* p, mi_
   (void)(mo);
   // assert(mo<=mi_memory_order_acquire); // others are not used by mimalloc
   #if defined(_M_IX86) || defined(_M_X64)
-    return (uintptr_t)MI_MSC_XX(__iso_volatile_load)((volatile const intptr_t*)p);
+    const uintptr_t u = (uintptr_t)MI_MSC_XX(__iso_volatile_load)((volatile const intptr_t*)p);
+    mi_msc_compiler_barrier(mo);
+    return u;
   #elif defined(_M_ARM) || defined(_M_ARM64)
     if (mo == mi_memory_order_relaxed) {
       return (uintptr_t)MI_MSC_XX(__iso_volatile_load)((volatile const intptr_t*)p);
@@ -247,6 +258,7 @@ static inline void mi_atomic_store_explicit(_Atomic(uintptr_t)*p, uintptr_t x, m
   (void)(mo);
   // assert(mo<=mi_memory_order_release); // others are not used by mimalloc
   #if defined(_M_IX86) || defined(_M_X64)
+    mi_msc_compiler_barrier(mo);
     MI_MSC_XX(__iso_volatile_store)((volatile intptr_t*)p, x);
   #elif defined(_M_ARM) || defined(_M_ARM64)
     if (mo == mi_memory_order_relaxed) {
@@ -269,7 +281,9 @@ static inline int64_t mi_atomic_loadi64_explicit(_Atomic(int64_t)*p, mi_memory_o
   (void)(mo);
   // assert(mo<=mi_memory_order_acquire); // others are not used by mimalloc
   #if defined(_M_IX86) || defined(_M_X64)
-    return __iso_volatile_load64((volatile const int64_t*)p);
+    const int64_t i = __iso_volatile_load64((volatile const int64_t*)p);
+    mi_msc_compiler_barrier(mo);
+    return i;
   #elif defined(_M_ARM) || defined(_M_ARM64)
     if (mo == mi_memory_order_relaxed) {
       return __iso_volatile_load64((volatile const int64_t*)p);
@@ -294,6 +308,7 @@ static inline void mi_atomic_storei64_explicit(_Atomic(int64_t)*p, int64_t x, mi
   (void)(mo);
   // assert(mo<=mi_memory_order_release); // others are not used by mimalloc
   #if defined(_M_IX86) || defined(_M_X64)
+    mi_msc_compiler_barrier(mo);
     __iso_volatile_store64((volatile int64_t*)p,x);
   #elif defined(_M_ARM) || defined(_M_ARM64)
     if (mo == mi_memory_order_relaxed) {
