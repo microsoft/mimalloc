@@ -635,6 +635,8 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   Allocate page (`_mi_arenas_page_alloc`)
 ----------------------------------------------------------- */
 
+static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards);
+
 // Allocate a regular small/medium/large page.
 static mi_page_t* mi_arenas_page_regular_alloc(mi_theap_t* theap, size_t slice_count, size_t block_size)
 {
@@ -650,7 +652,7 @@ static mi_page_t* mi_arenas_page_regular_alloc(mi_theap_t* theap, size_t slice_c
   const bool commit = (mi_page_min_commit_size() >= slice_count * MI_ARENA_SLICE_SIZE ||           // always commit small pages
                        (slice_count >= _mi_slice_count_of_size(UINT16_MAX * _mi_os_page_size())) ||   // always commit pages too large to hold a 32-bit slice_committed
                         (commit_on_demand == 2 && _mi_os_has_overcommit()) || (commit_on_demand == 0));
-  page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, 1, commit, guards);
+  page = mi_arenas_page_alloc_fresh_charged(theap, slice_count, block_size, 1, commit, guards);
   if (page == NULL) return NULL;
 
   mi_assert_internal(page->memid.memkind != MI_MEM_ARENA || page->memid.mem.arena.slice_count == slice_count);
@@ -685,7 +687,7 @@ static mi_page_t* mi_arenas_page_singleton_alloc(mi_theap_t* theap, size_t block
   #endif
   const size_t slice_count = _mi_slice_count_of_size(mi_page_guard_front_block_start(guards.front, block_size) + size + memtag_slack + guards.end);
 
-  mi_page_t* page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, true /* commit singletons always */, guards);
+  mi_page_t* page = mi_arenas_page_alloc_fresh_charged(theap, slice_count, block_size, block_alignment, true /* commit singletons always */, guards);
   if (page == NULL) return NULL;
 
   mi_assert(page->reserved == 1);
@@ -736,7 +738,7 @@ mi_page_t* _mi_arenas_page_alloc(mi_theap_t* theap, size_t block_size, size_t bl
   Free a page
 ----------------------------------------------------------- */
 
-static size_t mi_page_full_size(mi_page_t* page) {
+size_t _mi_page_full_size(mi_page_t* page) {
   if (page->memid.memkind == MI_MEM_ARENA) {
     return page->memid.mem.arena.slice_count * MI_ARENA_SLICE_SIZE;
   }
@@ -808,7 +810,7 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
   if (arena != NULL) {
     if (slice_committed > 0) {
       // if committed on-demand, set the commit bits to account commit properly
-      mi_assert_internal(mi_page_full_size(page) >= slice_committed);
+      mi_assert_internal(_mi_page_full_size(page) >= slice_committed);
       const size_t total_slices = slice_committed / MI_ARENA_SLICE_SIZE;  // conservative
       //mi_assert_internal(mi_bitmap_is_clearN(arena->slices_committed, slice_index, total_slices));
       mi_assert_internal(slice_count >= total_slices);
@@ -832,13 +834,14 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
     if (slice_committed > 0) { mi_memid_os_set_committed(&memid, slice_committed); }  // committed on-demand
   }
   if (mi_page_meta_is_separated(page)) { page->block_size = 0; }  // for assertion checking
-  const size_t full_size = mi_page_full_size(page);
+  const size_t full_size = _mi_page_full_size(page);
   mi_page_meta_memtag_done(page, memid);  // the page meta data cannot be accessed anymore
   _mi_arenas_free(subproc, slice_start, full_size, memid);
 }
 
 // Physically release an empty page whose QSBR state has already been cleared.
-void _mi_arenas_page_free_direct(mi_page_t* page, mi_theap_t* current_theapx) {
+// `notify` reports the release to the page profilers of its heap.
+static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_theapx, bool notify) {
   mi_assert_internal(_mi_page_qsbr_is_clear(page));
   mi_assert_internal(mi_is_aligned(mi_page_slice_start(page), MI_PAGE_ALIGN));
   mi_assert_internal(mi_ptr_page(mi_page_start(page))==page);
@@ -853,7 +856,42 @@ void _mi_arenas_page_free_direct(mi_page_t* page, mi_theap_t* current_theapx) {
   mi_theapx_stat_decrease(heap, current_theapx, pages, 1);
   _mi_page_free_collect(page,false);  // update used count for cross-thread free's
   _mi_page_update_stats(page);        // and update the stats
+  // report the release while the page still belongs to the heap: `mi_heap_delete` waits for pages owned by a concurrent free
+  if (notify && mi_heap_has_page_profiler(heap)) {
+    mi_heap_page_notify(heap, false, false, _mi_page_full_size(page), page->block_size);
+  }
   _mi_arenas_page_free_prim(page);
+}
+
+void _mi_arenas_page_free_direct(mi_page_t* page, mi_theap_t* current_theapx) {
+  mi_arenas_page_free_direct_ex(page, current_theapx, true);
+}
+
+// Allocate a fresh page and charge it to the page profilers of the heap. The requested slices are charged
+// before the allocation; if an OS mapping is larger, the extra bytes are charged after the allocation.
+// A rejected charge fails like out-of-memory (and an allocated page is freed again).
+static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards)
+{
+  mi_heap_t* const heap = mi_theap_heap(theap);
+  if mi_likely(!mi_heap_has_page_profiler(heap)) {
+    return mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, commit, guards);
+  }
+  const size_t charge = _mi_size_of_slices(slice_count);
+  if (!mi_heap_page_notify(heap, true, true, charge, block_size)) return NULL;
+  mi_page_t* const page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, commit, guards);
+  if (page == NULL) {
+    mi_heap_page_notify(heap, false, false, charge, block_size);
+    return NULL;
+  }
+  const size_t full_size = _mi_page_full_size(page);
+  mi_assert_internal(full_size >= charge);
+  if (full_size > charge && !mi_heap_page_notify(heap, true, true, full_size - charge, block_size)) {
+    mi_page_set_theap(page, NULL);
+    mi_arenas_page_free_direct_ex(page, theap, false);
+    mi_heap_page_notify(heap, false, false, charge, block_size);
+    return NULL;
+  }
+  return page;
 }
 
 // Free an empty page that was removed from the abandoned registries, or retain it if it is delayed by QSBR:

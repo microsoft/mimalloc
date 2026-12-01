@@ -19,6 +19,38 @@ typedef struct mi_page_guards_s {
   size_t end;     // size of the guard page right after the blocks (or 0)
 } mi_page_guards_t;
 
+// The profiler in slot `i` of `heap` if it has an `on_page` callback (or NULL)
+static inline mi_profiler_t* mi_heap_page_profiler_at(mi_heap_t* heap, size_t i) {
+  mi_profiler_t* const profiler = mi_atomic_load_ptr_acquire(mi_profiler_t, &heap->profilers[i]);
+  return (profiler != NULL && profiler->on_page != NULL ? profiler : NULL);
+}
+
+static inline bool mi_heap_has_page_profiler(mi_heap_t* heap) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    if (mi_heap_page_profiler_at(heap, i) != NULL) return true;
+  }
+  return false;
+}
+
+// Report a page of `size` bytes that is acquired (`alloc`) or released to the page profilers of `heap`, in slot order.
+// If `can_veto` and a profiler rejects the acquisition, the profilers that accepted it are released again and we return `false`.
+// Otherwise the return values of the callbacks are ignored.
+static inline bool mi_heap_page_notify(mi_heap_t* heap, bool alloc, bool can_veto, size_t size, size_t block_size) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* const profiler = mi_heap_page_profiler_at(heap, i);
+    if (profiler == NULL) continue;
+    if (!profiler->on_page(profiler, heap, alloc, size, block_size) && alloc && can_veto) {
+      while (i > 0) {
+        i--;
+        mi_profiler_t* const accepted = mi_heap_page_profiler_at(heap, i);
+        if (accepted != NULL) { accepted->on_page(accepted, heap, false, size, block_size); }
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
 
 /* -----------------------------------------------------------
   Arena pages and page meta data
@@ -45,6 +77,7 @@ mi_arena_pages_t* _mi_heap_ensure_arena_pages(mi_heap_t* heap, mi_arena_t* arena
 bool              _mi_abandoned_page_unown(mi_page_t* page, mi_theap_t* current_theapx);
 
 // defined in `arena-page-alloc.c`
+size_t            _mi_page_full_size(mi_page_t* page);
 void              _mi_arenas_page_free_prim(mi_page_t* page);  // free a page without modifying page_bin stats
 
 #endif
