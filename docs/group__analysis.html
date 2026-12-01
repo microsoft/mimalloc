@@ -321,7 +321,13 @@ bytes in use by allocated blocks </td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> if all areas and blocks were visited.</dd></dl>
-<p>Visits all areas and blocks in the heap. Other threads must not access this heap during the visit: they may not allocate in it, nor free blocks that belong to it (but thread termination is synchronized internally). The visitor runs under the heap's lock and must not re-enter the heap (through allocating or free-ing). </p>
+<p>Visits all areas and blocks in the heap. Other threads must not access this heap during the visit: they may not allocate in it, nor free blocks that belong to it (but thread termination is synchronized internally). The visitor itself may allocate and free:</p><ul>
+<li>Allocating and freeing in other heaps does not affect the visit: all blocks are visited exactly once.</li>
+<li>Allocating in <em class="arg">heap:</em> all existing blocks are still visited, but blocks allocated during the visit may or may not be visited.</li>
+<li>Freeing existing blocks in <em class="arg">heap:</em> these may or may not have been visited already, but a block is never visited after it is freed. All other blocks are still visited.</li>
+<li>The visitor cannot delete or destroy <em class="arg">heap</em> during the visit (these fail with <span class="tt">EINVAL</span>).</li>
+</ul>
+<p>When small pages are allocated directly from the OS (with <span class="tt">MIMALLOC_DISALLOW_ARENA_ALLOC</span>, or when reserving arena memory fails), allocating or freeing in <em class="arg">heap</em> during the visit may cause blocks to be missed or visited twice. </p>
 
 </div>
 </div>

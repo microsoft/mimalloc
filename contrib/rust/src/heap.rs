@@ -145,6 +145,23 @@ pub(crate) unsafe fn realloc_in(
     .cast()
 }
 
+#[inline(always)]
+pub(crate) unsafe fn rezalloc_in(
+    heap: *mut sys::mi_heap_t,
+    ptr: *mut u8,
+    align: usize,
+    old_size: usize,
+    new_size: usize,
+) -> *mut u8 {
+    unsafe {
+        match malloc_aligned_size(new_size, align) {
+            Some(size) => sys::mi_heap_rezalloc(heap, ptr.cast(), old_size, size),
+            None => sys::mi_heap_rezalloc_aligned(heap, ptr.cast(), old_size, new_size, align),
+        }
+    }
+    .cast()
+}
+
 impl Default for Heap {
     fn default() -> Self {
         Self::new()

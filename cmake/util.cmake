@@ -2,7 +2,6 @@
 # Utility functions for CMakeLists.txt
 # ----------------------------------------------------------------------------
 include(CheckCCompilerFlag)
-include(CheckCSourceRuns)
 include(CheckCSourceCompiles)
 include(CheckIncludeFiles)
 include(CheckSymbolExists)
@@ -56,10 +55,6 @@ function(check_symbol_exists_with_libs symbol headers libs outvar)
   list(APPEND CMAKE_REQUIRED_LIBRARIES ${libs})
   check_symbol_exists(${symbol} "${headers}" ${outvar})
   cmake_pop_check_state()
-endfunction()
-
-function(check_big_endian outvar)
-  check_c_source_runs("int main(void) { const unsigned int n = 1; return *(const unsigned char*)&n; }" ${outvar})
 endfunction()
 
 # determine if `libatomic` is needed for 64-bit and pointer-sized atomics (on some 32-bit platforms);

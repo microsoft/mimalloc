@@ -1,71 +1,99 @@
 vcpkg_from_github(
-  OUT_SOURCE_PATH SOURCE_PATH
-  REPO microsoft/mimalloc
-  HEAD_REF master
+    OUT_SOURCE_PATH SOURCE_PATH
+    REPO microsoft/mimalloc
+    HEAD_REF dev3
 
-  # The "REF" can be a commit hash, branch name (dev3), or a version (v3.5.1).
-  REF "v${VERSION}"
+    # The "REF" can be a commit hash, branch name (dev3), or a version (v3.5.1).
+    REF "v${VERSION}"
 
-  # The sha512 is the hash of the tar.gz bundle.
-  # (To get the sha512, run `vcpkg install "mimalloc[override]" --overlay-ports=<dir of this file>` and copy the sha from the error message.)
-  # (and maybe `vcpkg remove mimalloc` first to remove any previous install)
-  SHA512 8a8013ee856fa57e9620929542ffd24c114439365a4d06a41a25fad7aed27a77c5a0e2104fde3d2f67990190644de88d6b7fed964a574d6913977ff5edbe4839
+    # The sha512 is the hash of the tar.gz bundle.
+    # (To get the sha512, run `vcpkg install "mimalloc[override]" --overlay-ports=<dir of this file>` and copy the sha from the error message.)
+    # (and maybe `vcpkg remove mimalloc` first to remove any previous install)
+    SHA512 f0e2e33ef03dadbd02bdf1e9be8ad423748aaa2fc552911b8008d166c9dc35cb7fdeec98d7563fe38c69a5225ad1aaeb8bba3e27eb81d9760e337fa6ce87a265
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
-  FEATURES
-    c           MI_NO_USE_CXX
-    guarded     MI_GUARDED
-    override    MI_OVERRIDE
-    optarch     MI_OPT_ARCH
-    nooptarch   MI_NO_OPT_ARCH
-    optsimd     MI_OPT_SIMD
-    xmalloc     MI_XMALLOC
-    asm         MI_SEE_ASM
+    FEATURES
+        c           MI_NO_USE_CXX
+        guarded     MI_GUARDED
+        override    MI_OVERRIDE
+        optarch     MI_OPT_ARCH
+        nooptarch   MI_NO_OPT_ARCH
+        optsimd     MI_OPT_SIMD
+        xmalloc     MI_XMALLOC
+        mte         MI_MTE
+        no-thp      MI_NO_THP
+        asm         MI_SEE_ASM
 )
 # use the highest enabled security level (as features are additive)
 if("secure" IN_LIST FEATURES)
-  set(MI_SECURE ON)
+    set(MI_SECURE ON)
 elseif("secure-checked" IN_LIST FEATURES)
-  set(MI_SECURE CHECKED)
+    set(MI_SECURE CHECKED)
 elseif("secure-basic" IN_LIST FEATURES)
-  set(MI_SECURE BASIC)
+    set(MI_SECURE BASIC)
 else()
-  set(MI_SECURE OFF)
+    set(MI_SECURE DEFAULT)   # CHECKED with MTE or PAC
+endif()
+# only pass MI_USE_CXX if enabled (so msvc still compiles as C++ by default)
+if("cxx" IN_LIST FEATURES)
+    set(MI_USE_CXX ON)
+else()
+    set(MI_USE_CXX DEFAULT)
+endif()
+# only pass MI_PAC if enabled (so it is still enabled by default with MTE)
+if("pac" IN_LIST FEATURES)
+    set(MI_PAC ON)
+else()
+    set(MI_PAC DEFAULT)
 endif()
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" MI_BUILD_STATIC)
 string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "dynamic" MI_BUILD_SHARED)
 
 vcpkg_cmake_configure(
-  SOURCE_PATH "${SOURCE_PATH}"
-  OPTIONS
-    -DMI_USE_CXX=ON
-    -DMI_BUILD_TESTS=OFF
-    -DMI_BUILD_OBJECT=ON
-    -DMI_BUILD_STATIC=${MI_BUILD_STATIC}
-    -DMI_BUILD_SHARED=${MI_BUILD_SHARED}
-    -DMI_INSTALL_TOPLEVEL=ON
-    -DMI_SECURE=${MI_SECURE}
-    ${FEATURE_OPTIONS}
+    SOURCE_PATH "${SOURCE_PATH}"
+    OPTIONS
+        -DMI_USE_CXX=${MI_USE_CXX}
+        -DMI_BUILD_TESTS=OFF
+        -DMI_BUILD_OBJECT=OFF
+        -DMI_BUILD_STATIC=${MI_BUILD_STATIC}
+        -DMI_BUILD_SHARED=${MI_BUILD_SHARED}
+        -DMI_INSTALL_TOPLEVEL=ON
+        -DMI_SECURE=${MI_SECURE}
+        -DMI_PAC=${MI_PAC}
+        ${FEATURE_OPTIONS}
+    OPTIONS_DEBUG
+        -DMI_DEBUG=INTERNAL
+    OPTIONS_RELEASE
+        -DMI_DEBUG=OFF
 )
 
 vcpkg_cmake_install()
 vcpkg_copy_pdbs()
 
 file(COPY
-  "${CMAKE_CURRENT_LIST_DIR}/vcpkg-cmake-wrapper.cmake"
-  "${CMAKE_CURRENT_LIST_DIR}/usage"
-  DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}"
+    "${CMAKE_CURRENT_LIST_DIR}/vcpkg-cmake-wrapper.cmake"
+    "${CMAKE_CURRENT_LIST_DIR}/usage"
+    DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}"
 )
 vcpkg_cmake_config_fixup(CONFIG_PATH lib/cmake/mimalloc)
 
+if(VCPKG_TARGET_IS_WINDOWS)
+    file(INSTALL
+        "${SOURCE_PATH}/bin/minject.exe"
+        "${SOURCE_PATH}/bin/minject32.exe"
+        "${SOURCE_PATH}/bin/minject-arm64.exe"
+        DESTINATION "${CURRENT_PACKAGES_DIR}/tools/${PORT}/"
+    )
+endif()
+
 if(VCPKG_LIBRARY_LINKAGE STREQUAL "dynamic")
-  # todo: why is this needed?
-  vcpkg_replace_string(
-    "${CURRENT_PACKAGES_DIR}/include/mimalloc.h"
-    "!defined(MI_SHARED_LIB) || !MI_SHARED_LIB"
-    "0 // !defined(MI_SHARED_LIB) || !MI_SHARED_LIB"
-  )
+    # users of the dynamic library do not define MI_SHARED_LIB, so always use the dll import declarations
+    vcpkg_replace_string(
+        "${CURRENT_PACKAGES_DIR}/include/mimalloc.h"
+        "!defined(MI_SHARED_LIB) || !MI_SHARED_LIB"
+        "0 // !defined(MI_SHARED_LIB) || !MI_SHARED_LIB"
+    )
 endif()
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include")
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/share")

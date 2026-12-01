@@ -275,7 +275,7 @@ int main(void) {
       ok = ok && (p[i] != NULL) && ((uintptr_t)p[i] % alignment == 0);
     }
     for (size_t i = 0; i < 200; i++) {
-      mi_free_size_aligned(p[i], size, alignment);
+      mi_free_sized_aligned(p[i], size, alignment);
     }
     result = ok;
   };
@@ -405,7 +405,7 @@ int main(void) {
           ok = (p[i] != NULL && ((uintptr_t)(p[i]) % align) == 0);
         }
         for(int i = 0; i < 10 && ok; i++) {
-          mi_free_size_aligned(p[i],size,align);
+          mi_free_sized_aligned(p[i],size,align);
         }
       }
     }
@@ -472,8 +472,8 @@ int main(void) {
     size_t zalloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_zalloc_aligned(zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = mem_is_zero(p, zalloc_size);
+    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, 3*zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     zalloc_size *= 3;
-    p = (uint8_t*)mi_rezalloc_aligned(p, zalloc_size, MI_MAX_ALIGN_SIZE * 2);
     result = result && mem_is_zero(p, zalloc_size);
     mi_free(p);
   };
@@ -485,10 +485,10 @@ int main(void) {
     assert(mem_is_zero(ptr,n));
     memset(ptr,123,n/2);
 
-    ptr = mi_rezalloc_aligned(ptr, n/2, alignment);
+    ptr = mi_rezalloc_aligned(ptr, n, n/2, alignment);
     assert(mem_has_vals((uint8_t*)ptr,n/2,123));
 
-    ptr = mi_rezalloc_aligned(ptr, n, alignment);
+    ptr = mi_rezalloc_aligned(ptr, n/2, n, alignment);
     assert(mem_has_vals((uint8_t*)ptr,n/2,123));
     result = mem_is_zero((uint8_t*)ptr + n/2, n/2);
     mi_free(ptr);
@@ -659,7 +659,7 @@ int main(void) {
   // ---------------------------------------------------
   CHECK_BODY("guarded-api-small-free") {
     mi_heap_t* heap = mi_heap_new();
-    mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_theap(heap));
+    mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
     if (theap == NULL) { result = false; }
     else {
       void* blocks[128];
@@ -673,7 +673,7 @@ int main(void) {
       mi_theap_guarded_set_sample_rate(theap, 0, 0);
       for (size_t i = 0; i < 128; i++) {
         if (i % 2 == 0) { mi_free_small(blocks[i]); }
-        else { mi_free_size(blocks[i], MI_SMALL_SIZE_MAX); }
+        else { mi_free_sized(blocks[i], MI_SMALL_SIZE_MAX); }
       }
     }
     if (heap != NULL) { mi_heap_delete(heap); }
@@ -684,7 +684,7 @@ int main(void) {
       const size_t size = n*sizeof(int);
       int* p = (int*)mi_zalloc(size);
       p[n-1] = 42;
-      mi_free_size(p,size);
+      mi_free_sized(p,size);
     }
   }
 
@@ -693,8 +693,8 @@ int main(void) {
       const size_t size = n*sizeof(int);
       int* p = (int*)mi_zalloc(size);
       p[n-1] = 42;
-      p = (int*)mi_rezalloc(p, size + MI_SMALL_SIZE_MAX);
-      mi_free_size(p,size + MI_SMALL_SIZE_MAX);
+      p = (int*)mi_rezalloc(p, size, size + MI_SMALL_SIZE_MAX);
+      mi_free_sized(p,size + MI_SMALL_SIZE_MAX);
     }
   }
 
@@ -765,7 +765,7 @@ int main(void) {
   }
   CHECK_BODY("good-size") {
     mi_heap_t* heap = mi_heap_new();
-    mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_theap(heap));
+    mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
     if (theap == NULL) { result = false; }
     else {
       mi_theap_guarded_set_sample_rate(theap, 0, 0);  // guarded blocks have a different block size
@@ -944,21 +944,28 @@ int main(void) {
 
   CHECK_BODY("subproc-destroy-keeps-thread-locals") {  // destroying another subproc must not release the caller's thread locals or the fast key
     mi_heap_t* const h2 = mi_heap_new();
-    mi_theap_t* const t2 = mi_heap_theap(h2);
-    mi_theap_t* const tmain = mi_heap_theap(mi_heap_main());
+    mi_theap_t* const t2 = mi_heap_get_theap(h2);
+    mi_theap_t* const tmain = mi_heap_get_theap(mi_heap_main());
     mi_subproc_destroy(mi_subproc_new());
     mi_heap_t* const h3 = mi_heap_new();
-    mi_theap_t* const t3 = mi_heap_theap(h3);
+    mi_theap_t* const t3 = mi_heap_get_theap(h3);
     mi_subproc_destroy(mi_subproc_new());
     mi_heap_t* const h4 = mi_heap_new();
-    mi_theap_t* const t4 = mi_heap_theap(h4);
+    mi_theap_t* const t4 = mi_heap_get_theap(h4);
     result = (t2!=NULL && t3!=NULL && t4!=NULL && t2!=t3 && t3!=t4);
     for (int i = 0; i < 100 && result; i++) {
-      result = (mi_heap_theap(h2)==t2 && mi_heap_theap(h3)==t3 && mi_heap_theap(h4)==t4 && mi_heap_theap(mi_heap_main())==tmain);
+      result = (mi_heap_get_theap(h2)==t2 && mi_heap_get_theap(h3)==t3 && mi_heap_get_theap(h4)==t4 && mi_heap_get_theap(mi_heap_main())==tmain);
     }
     mi_heap_delete(h4);
     mi_heap_delete(h3);
     mi_heap_delete(h2);
+  }
+  CHECK_BODY("theap-get-heap") {
+    mi_heap_t* const heap = mi_heap_new();
+    result = (mi_theap_get_heap(mi_heap_get_theap(heap)) == heap &&
+              mi_theap_get_heap(mi_theap_get_default()) == mi_heap_main() &&
+              mi_theap_get_heap(NULL) == NULL);
+    mi_heap_delete(heap);
   }
   CHECK_THREADS_BODY("heap-destroy-xthread-free") {   // destroy a heap with live blocks and pending cross-thread frees
     result = test_heap_destroy_xthread_free();

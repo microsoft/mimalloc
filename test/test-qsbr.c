@@ -119,7 +119,7 @@ static bool test_unprotected_heap(void) {
   require(p != NULL);
   mi_free(p);
   mi_heap_collect(heap, true);
-  require(page_count(heap) == 0 && qsbr_count(mi_heap_theap(heap)) == 0);
+  require(page_count(heap) == 0 && qsbr_count(mi_heap_get_theap(heap)) == 0);
   mi_heap_delete(heap);
   require(heap_init_count == init_count);
   return true;
@@ -161,7 +161,7 @@ static bool test_delayed_prefix(void) {
   require(pages == 6);
   for (size_t i = 0; i < count; i++) { mi_free(blocks[i]); }
   mi_heap_collect(heap, true);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   require(page_count(heap) == 6 && qsbr_count(theap) == 6);
   mi_page_t* second = theap->qsbr_delayed->qsbr_next;
   mi_atomic_store_release(&domain.completed, second->qsbr.goal);
@@ -177,7 +177,7 @@ static bool test_delayed_prefix(void) {
 static bool test_abandon_queued_page(void) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   mi_page_t* pages[3];
   for (size_t i = 0; i < 3; i++) {
     void* p = mi_heap_malloc(heap, (size_t)64 << i);
@@ -218,8 +218,8 @@ static bool test_separate_delayed_lists(void) {
   mi_free(q);
   mi_heap_collect(first, true);
   mi_heap_collect(second, true);
-  mi_theap_t* first_theap = mi_heap_theap(first);
-  mi_theap_t* second_theap = mi_heap_theap(second);
+  mi_theap_t* first_theap = mi_heap_get_theap(first);
+  mi_theap_t* second_theap = mi_heap_get_theap(second);
   require(page_count(first) == 1 && page_count(second) == 1);
   require(qsbr_count(first_theap) == 1 && qsbr_count(second_theap) == 1);
 
@@ -263,7 +263,7 @@ static bool remote_free_released(void) {
   mi_page_t* page = mi_ptr_page(remote_block);
   require(mi_page_is_abandoned(page));
   mi_heap_t* heap = mi_page_heap(page);
-  require(mi_heap_theap(heap) != NULL && _mi_thread_is_initialized());
+  require(mi_heap_get_theap(heap) != NULL && _mi_thread_is_initialized());
   mi_thread_heap_release(heap);
   mi_free(remote_block);
   return check_delayed_empty(page);
@@ -283,7 +283,7 @@ static bool test_page_free(size_t size, bool abandon) {
   require(heap != NULL);
   const long previous = mi_option_get(mi_option_page_full_retain);
   mi_option_set(mi_option_page_full_retain, abandon ? 0 : -1);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   mi_option_set(mi_option_page_full_retain, previous);
   require(theap != NULL && theap->allow_page_abandon == abandon);
   full_page_blocks[0] = mi_heap_malloc(heap, size);
@@ -333,7 +333,7 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
   require(heap != NULL);
   const long previous = mi_option_get(mi_option_page_full_retain);
   mi_option_set(mi_option_page_full_retain, 0);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   mi_option_set(mi_option_page_full_retain, previous);
   require(theap != NULL && theap->allow_page_abandon);
 
@@ -435,7 +435,7 @@ static bool allocate_and_exit(void) {
   }
   worker_goal = worker_page->qsbr.goal;
   if (worker_delete) {
-    mi_theap_delete(mi_heap_theap(worker_heap));
+    mi_theap_delete(mi_heap_get_theap(worker_heap));
     require(!mi_page_qsbr_is_in_queue(worker_page) && worker_page->qsbr_next == NULL && worker_page->qsbr_prev == NULL);
   }
   return true;
@@ -444,7 +444,7 @@ static bool allocate_and_exit(void) {
 static bool test_reclaim(void) {
   worker_heap = mi_heap_new_qsbr();
   require(worker_heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(worker_heap);
+  mi_theap_t* theap = mi_heap_get_theap(worker_heap);
   worker_size = 64;
   worker_empty = true;
   worker_delete = true;
@@ -478,7 +478,7 @@ static bool test_reclaim_delayed_empty(size_t size, bool os, bool origin) {
   worker_heap = mi_heap_new_qsbr();
   mi_option_set(mi_option_page_reclaim_on_free, previous);
   require(worker_heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(worker_heap);
+  mi_theap_t* theap = mi_heap_get_theap(worker_heap);
   worker_size = size;
   worker_empty = false;
   worker_delete = false;
@@ -544,7 +544,7 @@ static bool test_reclaim_delayed_empty(size_t size, bool os, bool origin) {
 static bool test_reclaim_ready_pages(void) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   void* blocks[128];
   size_t count = 0;
   size_t pages = 0;
@@ -571,7 +571,7 @@ static bool test_orphan(size_t size, bool os, bool empty, bool released) {
   worker_heap = mi_heap_new_qsbr();
   require(worker_heap != NULL);
   // Establish a distinct receiving theap before the originating theap can be freed.
-  mi_theap_t* theap = mi_heap_theap(worker_heap);
+  mi_theap_t* theap = mi_heap_get_theap(worker_heap);
   mi_option_set(mi_option_disallow_arena_alloc, os ? 1 : 0);
   worker_size = size;
   worker_empty = empty;
@@ -614,7 +614,7 @@ static bool test_terminal_destroy(bool remote) {
   require(p != NULL);
   mi_free(p);
   mi_heap_collect(heap, true);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   require(qsbr_count(theap) == 1);
   mi_heap_delete(heap);
   require(page_count(heap) == 1 && qsbr_count(theap) == 1);
@@ -663,7 +663,7 @@ static bool test_free_during_unown(bool from_free, bool singleton) {
 static bool test_full_page_free_during_unown(void) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   const size_t size = 8192;
   full_page_blocks[0] = mi_heap_malloc(heap, size);
   require(full_page_blocks[0] != NULL);
@@ -728,7 +728,7 @@ static bool collect_heap_delayed_on_thread(void) {
 static bool test_arenas_page_free(size_t size, bool os) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
-  mi_theap_t* theap = mi_heap_theap(heap);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
   mi_option_set(mi_option_disallow_arena_alloc, os ? 1 : 0);
   void* p = mi_heap_malloc(heap, size);
   mi_option_set(mi_option_disallow_arena_alloc, 0);
@@ -881,7 +881,7 @@ static size_t owner_full_count;
 static void* owner_partial;
 
 static bool allocate_full_and_partial(void) {
-  owner_tid = mi_heap_theap(worker_heap)->tld->thread_id;
+  owner_tid = mi_heap_get_theap(worker_heap)->tld->thread_id;
   owner_full[0] = mi_heap_malloc(worker_heap, 1024);
   require(owner_full[0] != NULL);
   mi_page_t* page = mi_ptr_page(owner_full[0]);
@@ -918,8 +918,8 @@ static bool test_thread_id_of_owner_done(void) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
   void* p = mi_heap_malloc(heap, 1024);
-  require(p != NULL && mi_thread_id_of(p) == mi_heap_theap(heap)->tld->thread_id);
-  mi_theap_quiescent_abandon(mi_heap_theap(heap));
+  require(p != NULL && mi_thread_id_of(p) == mi_heap_get_theap(heap)->tld->thread_id);
+  mi_theap_quiescent_abandon(mi_heap_get_theap(heap));
   require(mi_page_is_abandoned(mi_ptr_page(p)) && mi_thread_id_of(p) == 0);
   mi_free(p);
   mi_heap_destroy(heap);

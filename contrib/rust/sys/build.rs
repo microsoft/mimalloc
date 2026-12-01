@@ -64,12 +64,30 @@ fn user_defines() -> Vec<(String, Option<String>)> {
         .collect()
 }
 
+// Custom environment option prefix from `MIMALLOC_ENV_PREFIX` (as cmake `-DMI_ENV_PREFIX=MYAPP`)
+fn env_prefix() -> Option<String> {
+    println!("cargo:rerun-if-env-changed=MIMALLOC_ENV_PREFIX");
+    let prefix = env::var("MIMALLOC_ENV_PREFIX").unwrap_or_default();
+    if prefix.is_empty() {
+        return None;
+    }
+    let mut chars = prefix.chars();
+    let valid = matches!(chars.next(), Some(c) if c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && prefix.len() <= 16;
+    if !valid {
+        panic!("MIMALLOC_ENV_PREFIX must be an identifier of at most 16 characters (found \"{prefix}\")");
+    }
+    Some(format!("\"{prefix}\""))
+}
+
 fn main() {
     let dir = mimalloc_dir();
     let include = dir.join("include");
     println!("cargo:rerun-if-changed={}", include.display());
     println!("cargo:rerun-if-changed={}", dir.join("src").display());
     println!("cargo:include={}", include.display());
+    println!("cargo:INCLUDE_DIR={}", include.display()); // compatibility
 
     let var = |name: &str| env::var(name).unwrap_or_default();
     let target_os = var("CARGO_CFG_TARGET_OS");
@@ -146,11 +164,17 @@ fn main() {
     if feature("no_thp") && (target_os == "linux" || target_os == "android") {
         define("MI_DEFAULT_ALLOW_THP", "0");
     }
+    if feature("win_direct_tls") && is_windows {
+        define("MI_WIN_DIRECT_TLS", "1");
+    }
     if is_musl {
         define("MI_LIBC_MUSL", "1");
     }
     // Rust never uses the C++ `new` API, so don't define or reference `std::get_new_handler`
     define("MI_NO_CXX_NEW_HANDLER", "1");
+    if let Some(prefix) = env_prefix() {
+        define("MI_ENV_PREFIX", &prefix);
+    }
     for (name, value) in &user {
         build.define(name, value.as_deref());
     }
@@ -221,8 +245,20 @@ fn main() {
             println!("cargo:rustc-link-lib={lib}");
         }
     } else if target_os == "linux" && (target_arch == "arm" || target_arch.starts_with("riscv32")) {
-        println!("cargo:rustc-link-lib=atomic");
+        let lib = atomic_lib();
+        if !lib.is_empty() {
+            println!("cargo:rustc-link-lib={lib}");
+        }
     }
+}
+
+// The atomics library from `MIMALLOC_ATOMIC_LIB` (or `DEP_ATOMIC`), e.g. `atomic_ops` or `clang_rt.builtins-arm`
+fn atomic_lib() -> String {
+    println!("cargo:rerun-if-env-changed=MIMALLOC_ATOMIC_LIB");
+    println!("cargo:rerun-if-env-changed=DEP_ATOMIC");
+    env::var("MIMALLOC_ATOMIC_LIB")
+        .or_else(|_| env::var("DEP_ATOMIC"))
+        .unwrap_or_else(|_| "atomic".to_string())
 }
 
 fn is_apple_clang(compiler: &cc::Tool) -> bool {

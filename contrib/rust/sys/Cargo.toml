@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 [package]
 name = "mimalloc-sys"
-version = "3.7.1"
+version = "3.7.2"
 edition = "2021"
 rust-version = "1.65"
 license = "MIT"
@@ -36,6 +36,8 @@ debug_in_debug = []
 local_dynamic_tls = []
 # disable transparent huge pages by default on Linux
 no_thp = []
+# use only the direct TLS slots on Windows (as cmake `-DMI_WIN_DIRECT_TLS=ON`); this only works if the program uses less than 64 TLS slots in total
+win_direct_tls = []
 # use architecture specific optimizations (as cmake `-DMI_OPT_ARCH=ON`)
 opt_arch = []
 # use memory tagging (MTE) and require it at runtime (aarch64 Linux, Android, and macOS only; as cmake `-DMI_MTE=ON`);

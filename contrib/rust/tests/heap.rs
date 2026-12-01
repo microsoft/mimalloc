@@ -117,3 +117,27 @@ fn heap_stats() {
     assert!(json.contains("\"mimalloc_version\""));
     unsafe { heap.dealloc(p, Layout::new::<[u8; 100]>()) };
 }
+
+#[test]
+fn rezalloc_sized() {
+    let zero =
+        |p: *mut u8, from: usize, to: usize| (from..to).all(|i| unsafe { p.add(i).read() } == 0);
+    unsafe {
+        let p = sys::mi_malloc(10).cast::<u8>();
+        p.write_bytes(0xFF, 10);
+        let p = sys::mi_rezalloc(p.cast(), 10, 1000).cast::<u8>();
+        assert!((0..10).all(|i| p.add(i).read() == 0xFF) && zero(p, 10, 1000));
+        let p =
+            sys::mi_theap_rezalloc(sys::mi_theap_get_default(), p.cast(), 500, 2000).cast::<u8>();
+        assert!(zero(p, 500, 2000));
+        sys::mi_free(p.cast());
+
+        let heap = Heap::new();
+        let q = sys::mi_heap_malloc(heap.as_ptr(), 40).cast::<u8>();
+        q.write_bytes(0xFF, 40);
+        let q = sys::mi_heap_recalloc_aligned(heap.as_ptr(), q.cast(), 5, 50, 8, 64).cast::<u8>();
+        assert_eq!(q as usize % 64, 0);
+        assert!((0..40).all(|i| q.add(i).read() == 0xFF) && zero(q, 40, 400));
+        sys::mi_free(q.cast());
+    }
+}

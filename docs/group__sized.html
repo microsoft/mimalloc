@@ -108,10 +108,12 @@ Functions</h2></td></tr>
 <tr class="memdesc:gafc0908cfb88170015bacbb46f5474701"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__aligned.html#ga69578ff1a98ca16e1dcd02c0995cd65c" title="Allocate size bytes aligned by alignment.">mi_malloc_aligned()</a>, additionally reporting the usable size on success.  <br /></td></tr>
 <tr class="memitem:ga7f775084057899a42eabab3107090914" id="r_ga7f775084057899a42eabab3107090914"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga7f775084057899a42eabab3107090914">mi_uzalloc_aligned</a> (size_t size, size_t alignment, size_t *pusable_size)</td></tr>
 <tr class="memdesc:ga7f775084057899a42eabab3107090914"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__aligned.html#gaac7d0beb782f9b9ac31f47492b130f82">mi_zalloc_aligned()</a>, additionally reporting the usable size on success.  <br /></td></tr>
+<tr class="memitem:ga1d6552696dd2724d103cb341e679c34e" id="r_ga1d6552696dd2724d103cb341e679c34e"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga1d6552696dd2724d103cb341e679c34e">mi_urealloc_aligned</a> (void *p, size_t newsize, size_t alignment, size_t *pusable_size_pre, size_t *pusable_size_post)</td></tr>
+<tr class="memdesc:ga1d6552696dd2724d103cb341e679c34e"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__aligned.html#ga5d7a46d054b4d7abe9d8d2474add2edf">mi_realloc_aligned()</a>, additionally reporting the old and new usable sizes (as <a class="el" href="#gafd944360da6e25cfe3f3fd33721a9c02" title="Reallocate p to newsize bytes and report the old and new usable sizes.">mi_urealloc()</a>).  <br /></td></tr>
 <tr class="memitem:ga18763092b9db9d4a9e1df288550dffaa" id="r_ga18763092b9db9d4a9e1df288550dffaa"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga18763092b9db9d4a9e1df288550dffaa">mi_umalloc_small</a> (size_t size, size_t *pusable_size)</td></tr>
-<tr class="memdesc:ga18763092b9db9d4a9e1df288550dffaa"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__extended.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a>, additionally reporting the usable size on success.  <br /></td></tr>
+<tr class="memdesc:ga18763092b9db9d4a9e1df288550dffaa"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__small.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a>, additionally reporting the usable size on success.  <br /></td></tr>
 <tr class="memitem:ga74bb02733f74aaec21f749749133b944" id="r_ga74bb02733f74aaec21f749749133b944"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga74bb02733f74aaec21f749749133b944">mi_uzalloc_small</a> (size_t size, size_t *pusable_size)</td></tr>
-<tr class="memdesc:ga74bb02733f74aaec21f749749133b944"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__extended.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a>, additionally reporting the usable size on success.  <br /></td></tr>
+<tr class="memdesc:ga74bb02733f74aaec21f749749133b944"><td class="mdescLeft">&#160;</td><td class="mdescRight">As <a class="el" href="group__small.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a>, additionally reporting the usable size on success.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p><b>v3</b>: Allocate or free memory while reporting the usable size in bytes. </p>
@@ -243,8 +245,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__extended.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a>, additionally reporting the usable size on success. </p>
-<p><em class="arg">size</em> must not exceed <a class="el" href="group__extended.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX</a>. </p>
+<p>As <a class="el" href="group__small.html#ga7f050bc6b897da82692174f5fce59cde" title="Allocate a small object.">mi_malloc_small()</a>, additionally reporting the usable size on success. </p>
+<p><em class="arg">size</em> must not exceed <a class="el" href="group__small.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX</a>. </p>
 
 </div>
 </div>
@@ -280,6 +282,44 @@ Functions</h2></td></tr>
 <p>Reallocate <em class="arg">p</em> to <em class="arg">newsize</em> bytes and report the old and new usable sizes. </p>
 <p><em class="arg">pusable_size_pre</em> is 0 for <em class="arg">NULL</em> input; <em class="arg">pusable_size_post</em> is valid on success. </p><dl class="section return"><dt>Returns</dt><dd>The reallocated block, or <em class="arg">NULL</em> on failure without freeing <em class="arg">p</em>. </dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="group__malloc.html#ga0621af6a5e3aa384e6a1b548958bf583" title="Re-allocate memory to newsize bytes.">mi_realloc()</a> </dd></dl>
+
+</div>
+</div>
+<a id="ga1d6552696dd2724d103cb341e679c34e" name="ga1d6552696dd2724d103cb341e679c34e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga1d6552696dd2724d103cb341e679c34e">&#9670;&#160;</a></span>mi_urealloc_aligned()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void * mi_urealloc_aligned </td>
+          <td>(</td>
+          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>p</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>newsize</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>alignment</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t *</td>          <td class="paramname"><span class="paramname"><em>pusable_size_pre</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">size_t *</td>          <td class="paramname"><span class="paramname"><em>pusable_size_post</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>As <a class="el" href="group__aligned.html#ga5d7a46d054b4d7abe9d8d2474add2edf">mi_realloc_aligned()</a>, additionally reporting the old and new usable sizes (as <a class="el" href="#gafd944360da6e25cfe3f3fd33721a9c02" title="Reallocate p to newsize bytes and report the old and new usable sizes.">mi_urealloc()</a>). </p>
 
 </div>
 </div>
@@ -355,8 +395,8 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>As <a class="el" href="group__extended.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a>, additionally reporting the usable size on success. </p>
-<p><em class="arg">size</em> must not exceed <a class="el" href="group__extended.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX</a>. </p>
+<p>As <a class="el" href="group__small.html#ga51c47637e81df0e2f13a2d7a2dec123e" title="Allocate a zero initialized small object.">mi_zalloc_small()</a>, additionally reporting the usable size on success. </p>
+<p><em class="arg">size</em> must not exceed <a class="el" href="group__small.html#ga1ea64283508718d9d645c38efc2f4305" title="Maximum size in bytes allowed for small allocations in mi_malloc_small, mi_zalloc_small,...">MI_SMALL_SIZE_MAX</a>. </p>
 
 </div>
 </div>

@@ -9,7 +9,7 @@ Add the dependency to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.1" }
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
 ```
 
 and use it as the global allocator:
@@ -26,7 +26,7 @@ To use the basic security mitigations as well, enable a feature:
 
 ```toml
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.1", features = ["secure_basic"] }
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2", features = ["secure_basic"] }
 ```
 
 ## Performance tips
@@ -65,6 +65,7 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.1", feat
 | `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only (where macOS also needs the MTE entitlement); as `-DMI_MTE=ON`, which also enables PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
 | `pac`               | Sign internal pointers with pointer authentication; requires PAC support at runtime (aarch64 Linux, Android, and Apple only; as `-DMI_PAC=ON`) |
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
+| `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
 All features except `nightly` are build options of the C library in `mimalloc-sys`
 (and are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
@@ -77,12 +78,16 @@ Features can be enabled per target, e.g. to only override `malloc` on Linux:
 
 ```toml
 [target.'cfg(target_os = "linux")'.dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.1", features = ["override"] }
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2", features = ["override"] }
 ```
 
 Other build options can be passed as C defines in the `MIMALLOC_DEFINES` environment
 variable (separated by spaces or commas); these take precedence over the defines set by features.
 For example: `MIMALLOC_DEFINES="MI_DEBUG=3 MI_SKIP_COLLECT_ON_EXIT=1" cargo build`.
+
+On 32-bit arm and riscv Linux, `libatomic` is linked; set `MIMALLOC_ATOMIC_LIB` to link
+another library instead (e.g. `atomic_ops` or `clang_rt.builtins-arm`), or to an empty value to link none.
+
 
 ### Runtime options
 
@@ -204,3 +209,24 @@ cargo +nightly test --features nightly
 
 The tests also run as `test-rust` with `ctest` in a CMake build (if `cargo` is found),
 using features that match the CMake configuration.
+
+## Custom environment prefix
+
+When multiple instances of mimalloc are loaded in the same process, the runtime options of
+this instance can be isolated by building with a custom prefix: options are then read as
+`<PREFIX>_MIMALLOC_<option>` (and plain `MIMALLOC_<option>` variables are ignored).
+Set the prefix with the `MIMALLOC_ENV_PREFIX` environment variable when building
+(an identifier of at most 16 characters):
+
+```sh
+MIMALLOC_ENV_PREFIX=MYAPP cargo build
+MYAPP_MIMALLOC_VERBOSE=1 cargo run
+```
+
+or, to use it for every build of a project, in `.cargo/config.toml`:
+
+```toml
+[env]
+MIMALLOC_ENV_PREFIX = "MYAPP"
+```
+

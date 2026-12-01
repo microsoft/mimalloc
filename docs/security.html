@@ -89,22 +89,25 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('security.html'
 </div><!--header-->
 <div class="contents">
 <div class="textblock"><p>There are various build options to make mimalloc more secure.</p>
-<p><a class="anchor" id="security_environment"></a> </p><h2>Environment Options</h2>
-<p>With <span class="tt">-DMI_SECURE_ENV=ON</span>, only <span class="tt">MIMALLOC_SHOW_STATS</span>, <span class="tt">MIMALLOC_VERBOSE</span>, and <span class="tt">MIMALLOC_ALLOW_THP</span> are accepted from the environment &ndash; all other options are ignored.</p>
+<p><a class="anchor" id="security_environment"></a> </p><h2>Secure Environment Options</h2>
+<p>With <span class="tt">-DMI_SECURE_ENV=ON</span>, only <span class="tt">MIMALLOC_SHOW_STATS</span>, <span class="tt">MIMALLOC_VERBOSE</span>, <span class="tt">MIMALLOC_SHOW_ERRORS</span>, and <span class="tt">MIMALLOC_ALLOW_THP</span> are accepted from the environment &ndash; all other options are ignored.</p>
 <p>This is by default enabled for <a class="el" href="#secure_mode" title="secure_mode">secure mode</a>, <a class="el" href="#memory_tagging" title="memory_tagging">MTE</a>, and <a class="el" href="#pointer_authentication" title="pointer_authentication">PAC</a>. This can be overridden by explicitly building with <span class="tt">-DMI_SECURE_ENV=OFF</span>. Note: even with <span class="tt">OFF</span>, an elevated process ignores all environment options. Moreover, on platforms with guard pages, a program built with secure mode always ignores settings for large or huge OS pages (as pinned memory cannot be guarded). You can still set options programmatically for trusted programs.</p>
 <p><a class="anchor" id="secure_mode"></a> </p><h2>Secure Mode</h2>
-<p><em>mimalloc</em> can be built in secure mode using <span class="tt">-DMI_SECURE=OFF|MINIMAL|CHECKED|ON|FULL</span> with CMake. These modes enable software mitigations to make mimalloc more robust against exploits.</p>
-<p>With <span class="tt">MINIMAL</span>, only mitigations with a small performance impact are added (usually 1-3%):</p>
+<p><em>mimalloc</em> can be built in secure mode using <span class="tt">-DMI_SECURE=OFF|BASIC|CHECKED|ON|FULL</span> with CMake. These modes enable software mitigations to make mimalloc more robust against exploits.</p>
+<p>With <span class="tt">BASIC</span>, only mitigations with a small performance impact are added (usually less than 5%):</p>
 <ul>
-<li>Internal metadata, including the page map and static data, is surrounded by guard pages so that a buffer overflow or underflow cannot reach allocator metadata. Static pointers into metadata are kept in a sealed read-only area. Free list entries are not encoded at this level and can still be corrupted through a heap block buffer overflow.</li>
+<li>Internal metadata, including the page map and static data, is surrounded by guard pages so that a buffer overflow or underflow cannot reach allocator metadata. Static pointers into metadata are kept in a sealed read-only area.</li>
+<li>Free list pointers are encoded with per-page keys so that free list corruption, through a heap block overflow or a use-after-free write, is detected with high probability.</li>
+<li>Double frees are detected: immediately when a block is freed twice in a row, and otherwise (with high probability) when the block would be allocated a second time, or when its page is freed. Heap block overflows into a free block are detected the same way.</li>
 <li>OS allocation addresses are randomized where possible, and detected metadata corruption aborts the process.</li>
 <li>Large blocks (over 512 KiB) are followed by a guard page.</li>
 <li>Pinned memory, including large and huge OS pages, is neither allocated nor accepted as arena memory on platforms with guard pages.</li>
 <li><span class="tt">MI_SECURE_ENV</span> is enabled by default.</li>
+<li>Addresses in error and warning messages are redacted to their low 16 bits (for example <span class="tt">0x...13c0</span>) so the output does not reveal the address space layout. Elevated processes always redact addresses.</li>
 </ul>
 <p>With <span class="tt">CHECKED</span> (the default with <span class="tt">-DMI_MTE</span> or <span class="tt">-DMI_PAC</span>), the performance and memory impact is still relatively small (usually less than 10%, but can be 2x slower):</p>
 <ul>
-<li>Free list pointers are encoded with per-page keys to prevent overwrites with a known pointer and detect corruption. With <a class="el" href="#pointer_authentication" title="pointer_authentication">PAC</a>, hardware keys can be used.</li>
+<li>Free list pointers use a slightly stronger encoding. With <a class="el" href="#pointer_authentication" title="pointer_authentication">PAC</a>, the encoding uses hardware keys.</li>
 <li>Pointers passed to <a class="el" href="group__malloc.html#gaf2c7b89c327d1f60f59e68b9ea644d95" title="Free previously allocated memory.">mi_free()</a> and related functions are validated. Pointers that do not originate from mimalloc are ignored, and interior pointers are adjusted to the start of their block.</li>
 <li>Free lists are initialized in random order, and allocation randomly chooses between extension and reuse within a page to make allocation order less predictable.</li>
 <li>Reuse of freed blocks is delayed until one eighth of a page is free, and a random number of recently freed blocks is held back to make reclaiming a just-freed block harder.</li>

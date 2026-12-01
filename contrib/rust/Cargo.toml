@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 [package]
 name = "mimalloc"
-version = "3.7.1"
+version = "3.7.2"
 edition = "2021"
 rust-version = "1.65"
 license = "MIT"
@@ -30,6 +30,7 @@ debug = ["mimalloc-sys/debug"]
 debug_in_debug = ["mimalloc-sys/debug_in_debug"]
 local_dynamic_tls = ["mimalloc-sys/local_dynamic_tls"]
 no_thp = ["mimalloc-sys/no_thp"]
+win_direct_tls = ["mimalloc-sys/win_direct_tls"]
 opt_arch = ["mimalloc-sys/opt_arch"]
 mte = ["mimalloc-sys/mte"]
 pac = ["mimalloc-sys/pac"]
@@ -38,11 +39,12 @@ nightly = []
 # for compatibility with the `mimalloc` crate of mimalloc_rust (the full API is always available)
 extended = []
 arena = []
+v2 = []
 nightly_allocator_api = ["nightly"]
 
 [dependencies]
 # the exact version as the fast paths depend on `MI_SMALL_SIZE_MAX` and internal entry points
-mimalloc-sys = { version = "=3.7.1", path = "sys" }
+mimalloc-sys = { version = "=3.7.2", path = "sys" }
 
 [build-dependencies]
 rustversion = "1"
