@@ -67,13 +67,17 @@ static void mi_cdecl on_free(mi_profiler_t* profiler, mi_profiler_sample_data_t*
 
 static my_profiler_t my_profiler = {
   { // profiler_t
+    MI_PROFILE_VERSION,
+    "test",          // name
     NULL,            // reserved
     sizeof(void*),   // needed sample data size
     0,               // initial sample rate (default)
+    true,            // fixed sample rate (deterministic)
     &on_alloc,
     &on_free,
     NULL,            // on_realloc
     NULL,            // on_snapshot
+    NULL, NULL,      // reserved
   },
   0, 0, 0, 0, NULL
 };
@@ -201,7 +205,7 @@ bool test_profiler_free_count_le_alloc_count(void) {
 }
 
 static my_profiler_t my_profiler2 = {
-  { NULL, sizeof(void*), 0, &on_alloc, &on_free, NULL, NULL },
+  { MI_PROFILE_VERSION, "test2", NULL, sizeof(void*), 0, true, &on_alloc, &on_free, NULL, NULL, NULL, NULL },
   0, 0, 0, 0, NULL
 };
 
@@ -292,6 +296,14 @@ static void test_profiler_disabled_heap(void) {
   }
 }
 
+static void test_profiler_version(void) {
+  CHECK_BODY("profiler: a profiler with another version is not attached") {
+    static my_profiler_t old_profiler = { { 0 /* version */, NULL, NULL, sizeof(void*), 0, true, &on_alloc, &on_free, NULL, NULL, NULL, NULL }, 0, 0, 0, 0, NULL };
+    result = !mi_profile(&old_profiler.profiler) && mi_profile(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+}
+
 int main(void) {
   mi_profile(&my_profiler.profiler);
   mi_profiler_start(&my_profiler.profiler);
@@ -306,6 +318,7 @@ int main(void) {
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
   test_profiler_disabled_heap();
+  test_profiler_version();
 
   return print_test_summary();
 }

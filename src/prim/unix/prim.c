@@ -780,8 +780,13 @@ static int unix_madvise_release(void* start, size_t size) {
   #endif
 }
 
-int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
+int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit, bool* is_zero) {
   int err = unix_madvise_release(start, size);
+  #if defined(__linux__)
+    *is_zero = (err == 0);  // MADV_DONTNEED on private anonymous memory reads as zero afterwards
+  #else
+    *is_zero = false;
+  #endif
   #if MI_DEBUG || MI_SECURE>=4
     *needs_recommit = true;
     if (mprotect(start, size, PROT_NONE) != 0 && err == 0) { err = errno; }

@@ -108,6 +108,8 @@ typedef struct mi_process_sealed_s {
   mi_bitmap_t*        thread_locals_free;       // bitmap of free thread local slots (1=free, 0=in-use) without memory tag (written under `_mi_process.thread_locals_lock`)
   mi_memid_t          thread_locals_memid;      // provenance of `thread_locals_free` (a malloc base is stored without memory tag)
   mi_profiler_t*      profile_env_profiler;     // the pprof profiler if `MIMALLOC_PROFILE` was set, without memory tag (see `profile/pprof.c`)
+  mi_profiler_t*      profile_auto_profiler;    // the profiler for auto activation, without memory tag (allocated on demand and released at process termination, see `profile/usdt.c`)
+  bool                profile_auto_disabled;    // set once a profiler is used explicitly instead (see `mi_usdt_profiler_new`)
 } mi_process_sealed_t;
 
 
@@ -192,6 +194,7 @@ typedef struct mi_process_s {
   mi_fork_state_t     fork;                     // fork state (see `heap/subproc.c`)
   mi_lock_t           subprocs_lock;            // initialized in `_mi_subproc_main_init` (as a zero lock is invalid on some platforms)
   mi_atomic_guard_t   profile_snapshot_guard;   // allow only one thread at a time to take a profile snapshot
+  mi_atomic_guard_t   profile_auto_guard;       // allow only one thread at a time to auto (de)activate a profiler
   mi_atomic_guard_t   arena_purge_guard;        // allow only one thread at a time to purge arenas
 
   // arrays last

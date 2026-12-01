@@ -898,9 +898,9 @@ static void mi_process_unwind_once(void)
   if (mi_theap_is_initialized(theap)) {
     _mi_tld_free_batch_collect(theap->tld, true);
   }
-
-  // stop the profiler
+  // stop the profilers
   _mi_pprof_profiler_done();
+  _mi_usdt_profiler_done();
 
   // decref any cached theap (through the main theap as the default theap may be deleted)
   mi_theap_t* const theap_main = _mi_theap_main();

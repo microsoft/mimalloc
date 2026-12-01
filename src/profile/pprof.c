@@ -27,7 +27,6 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/profile/pprof.h"
 #include "mimalloc/profile/sample-profile.h"  // MI_SAMPLE_RATE_MAX
 #include "mimalloc/heap/process.h"  // mi_process_get_sealed()->profile_env_profiler
-#include "mimalloc/prim/os.h"       // _mi_os_is_elevated
 #include "pprof.h"
 
 // ---------------------------------------------------------------------------
@@ -59,9 +58,9 @@ void _mi_pprof_profiler_init(void) {
   #if MI_PROFILE
   char fname[1024];
   if (_mi_getenv(MI_ENV_OPTION_PREFIX "PROFILE", fname, sizeof(fname)) != 0 || fname[0] == 0) return;  // `MIMALLOC_PROFILE` not set
-  if (MI_SECURE_ENV || MI_SECURE > 0 || _mi_os_is_elevated()) {
-    _mi_warning_message(MI_ENV_OPTION_PREFIX "PROFILE is ignored in %s\n",
-                        (MI_SECURE_ENV ? "secure environment mode" : (MI_SECURE > 0 ? "secure mode" : "an elevated process")));
+  const char* const disallowed = _mi_profile_auto_disallowed();
+  if (disallowed != NULL) {
+    _mi_warning_message(MI_ENV_OPTION_PREFIX "PROFILE is ignored in %s\n", disallowed);
     return;
   }
   const size_t sample_rate   = mi_option_get_size(mi_option_profile_sample_rate);           // 512 KiB by default
@@ -123,27 +122,6 @@ static mi_decl_noinline mi_location_t* mi_location_get(mi_pprof_profiler_t* prof
 // ---------------------------------------------------------------------------
 // Profiler callbacks and initialization
 // ---------------------------------------------------------------------------
-
-// Draws an integer approximating Exp(scale) to give a poisson distribution,
-// instead of a fixed period, which avoids sampling bias from allocation
-// patterns that happen to align with a constant period
-static size_t mi_exp_sample(mi_theap_t* theap, size_t scale) {
-  if (scale == 0) return 0;                                     // keep 0
-  #if MI_PROFILE==2
-  if (scale == 1) return 1;                                     // keep 1 as is (to allow sampling every allocation)
-  #endif
-  const size_t r  = _mi_theap_random_next(theap) | 1;
-  const size_t lz = mi_clz(r);
-  // with `r = 2^(MI_SIZE_BITS-1-lz) * m` (for `1 <= m < 2`), we have `-log2(U) = lz + 1 - log2(m)` (for `U = r/2^MI_SIZE_BITS`)
-  const size_t frac_q8  = (lz >= MI_SIZE_BITS - 1 ? 0 : (r << (lz + 1)) >> (MI_SIZE_BITS - 8));  // `m-1` in Q8
-  const size_t log2m_q8 = frac_q8 + ((frac_q8 * (256 - frac_q8) * 89) >> 16);  // `log2(1+x) ~ x + 0.347*x*(1-x)`
-  const size_t bits_q8  = ((lz + 1) << 8) - log2m_q8;  // -log2(U) in Q8
-  size_t ln_q8 = (bits_q8 * 45426) >> 16;             // -ln(U) = -log2(U)*ln(2)
-  if (ln_q8 > (32 << 8)) { ln_q8 = (32 << 8); }       // clamp the (rare) long tail at 32 times the mean
-  size_t next;
-  if (mi_mul_overflow(scale >> 8, ln_q8, &next) || next > MI_SAMPLE_RATE_MAX) return MI_SAMPLE_RATE_MAX;
-  return next + (((scale & 0xFF) * ln_q8) >> 8) + 1;  // `scale*ln_q8/256`; +1 avoids a zero threshold
-}
 
 // Check if the sampled bytes accumulated so far (batched per-thread) should trigger a shared
 // countdown decrement, and if so, whether that decrement crosses zero (triggering a snapshot and
@@ -213,7 +191,6 @@ static size_t mi_cdecl on_alloc(mi_profiler_t* profiler, mi_profiler_sample_data
   mi_pprof_profiler_t* prof = downcast(profiler);
   mi_theap_t* theap = _mi_heap_theap(heap);
   mi_location_t* loc = mi_location_get(prof);  // nested allocations (e.g. by `backtrace`) are not sampled (see `mi_profiler_on_alloc`)
-  const size_t new_threshold = mi_exp_sample(theap, prof->sample_threshold);  // randomized (Poisson) next sample threshold
   const size_t alloc_size = requested_size;            // or mi_heap_usable_size(heap,ptr) ?
 
   if (data!=NULL) {
@@ -250,7 +227,7 @@ static size_t mi_cdecl on_alloc(mi_profiler_t* profiler, mi_profiler_sample_data
       mi_profiler_snapshot(profiler);
     }
   }
-  return new_threshold;
+  return prof->sample_threshold;
 }
 
 // Sample free event and update profiling data accordingly
@@ -326,6 +303,8 @@ mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_
     mi_heap_destroy(heap);
     return NULL;
   }
+  prof->profiler.version = MI_PROFILE_VERSION;
+  prof->profiler.name = "pprof";
   prof->profiler.initial_sample_rate = initial_threshold;
   prof->profiler.sample_data_size = 2*sizeof(void*);  // we store the location and the allocation size in the sample data
   prof->profiler.on_alloc = &on_alloc;
@@ -336,6 +315,10 @@ mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_
 
 void mi_pprof_profiler_delete(mi_profiler_t* profiler) {
   if (profiler == NULL) return;
+  if (profiler->on_alloc != &on_alloc) {
+    _mi_warning_message("mi_pprof_profiler_delete: cannot delete a profiler that is not a pprof profiler\n");
+    return;
+  }
   mi_pprof_profiler_t* prof = downcast(profiler);
   mi_heap_t* heap = prof->profile_heap;
   mi_locations_done(heap, &prof->locations);

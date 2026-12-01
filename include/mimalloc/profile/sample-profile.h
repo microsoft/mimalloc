@@ -16,6 +16,15 @@ size_t        _mi_theap_update_sample_rate(mi_theap_t* theap);
 mi_decl_restrict void* _mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, uint64_t requested_since_last_sample, bool zero, mi_page_t** ppage) mi_attr_noexcept;
 void          _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p);
 size_t        _mi_theap_set_profile_sample_rate(mi_theap_t* theap, size_t sample_rate);
+size_t        _mi_profiler_next_sample_rate(mi_theap_t* theap, const mi_profiler_t* prof, size_t sample_rate);  // randomized (Poisson) with mean `sample_rate` unless `prof->use_fixed_sample_rate`
+
+const char*   _mi_profile_auto_disallowed(void);  // Returns the reason why automatic profiling is not allowed (in secure mode or elevated processes), or NULL if allowed
+mi_profiler_t* _mi_profiler_auto(void);           // The profiler for auto activation (or NULL), see `mi_process_sealed_t.profile_auto_profiler`
+void          _mi_profiler_auto_activate(bool enable);  // Attach and start (or stop and detach) the auto profiler on the main sub-process (if not already in that state and allowed)
+void          _mi_profiler_auto_disable(void);    // Permanently disable auto activation (and end an auto activated session)
+mi_profiler_t* _mi_profiler_auto_done(void);      // Disable auto activation and clear the auto profiler; returns it if it can be released (if it was not attached)
+void          _mi_profiler_auto_check(void);      // Called periodically from the generic malloc to automatically (de)activate a profiler, e.g. when a USDT tracer attaches (see `profile/usdt.c`)
+void          _mi_usdt_profiler_done(void);       // Called at process termination to release the auto USDT profiler (see `profile/usdt.c`)
 
 // permanently exclude a theap from profiling (mirrors `mi_heap_profile_disable` but at the theap level);
 // used for detached/meta theaps used to bootstrap thread/theap metadata, since sampling those can call

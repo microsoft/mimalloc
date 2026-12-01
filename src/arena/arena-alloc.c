@@ -70,6 +70,17 @@ static bool mi_arena_try_claim(mi_arena_t* arena, size_t slice_count, size_t ali
   return true;
 }
 
+// with overcommit, committed memory is only counted once it is first touched (see `mi_arena_reserve`)
+static bool mi_arena_counts_touched(mi_arena_t* arena) {
+  return (_mi_os_has_overcommit() && !arena->memid.is_pinned /* huge pages, issue #1236 */);
+}
+
+static void mi_arena_stat_touched(mi_arena_t* arena, size_t touched_slices) {
+  if (touched_slices > 0 && mi_arena_counts_touched(arena)) {
+    mi_subproc_stat_increase(arena->subproc, committed, _mi_size_of_slices(touched_slices));
+  }
+}
+
 static mi_decl_noinline void* mi_arena_try_alloc_at(
   mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
 {
@@ -87,7 +98,7 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
   // set the dirty bits and track which slices become accessible
   size_t touched_slices = 0;  // todo: properly count touched pages for non-zero arenas with a separate bitmap?
   if (arena->memid.initially_zero) {
-    // dirty bits are never cleared, so check first to avoid writing to the shared bitmap
+    // dirty bits are only cleared by a purge, so check first to avoid writing to the shared bitmap
     size_t already_dirty = slice_count;
     if (mi_bitmap_is_setN(arena->slices_dirty, slice_index, slice_count)) {
       memid->initially_zero = false;
@@ -131,11 +142,7 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
     }
     else {
       // already fully committed.
-      // if the OS has overcommit, and this is the first time we access these pages, then
-      // count the commit now (as at arena reserve we didn't count those commits as these are on-demand)
-      if (_mi_os_has_overcommit() && touched_slices > 0 && !arena->memid.is_pinned /* huge pages, issue #1236 */) {
-        mi_subproc_stat_increase( arena->subproc, committed, _mi_size_of_slices(touched_slices));
-      }
+      mi_arena_stat_touched(arena, touched_slices);
     }
 
     mi_assert_internal(mi_bitmap_is_setN(arena->slices_committed, slice_index, slice_count));
@@ -153,7 +160,10 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
     // no need to commit, but check if it is already fully committed
     const size_t already_committed = mi_bitmap_popcountN(arena->slices_committed, slice_index, slice_count);
     memid->initially_committed = (already_committed == slice_count);
-    if (!memid->initially_committed) {
+    if (memid->initially_committed) {
+      mi_arena_stat_touched(arena, touched_slices);
+    }
+    else {
       // partly committed.. adjust stats
       mi_bitmap_clearN(arena->slices_committed, slice_index, slice_count);
       mi_subproc_stat_decrease(arena->subproc, committed, _mi_size_of_slices(already_committed));
@@ -410,11 +420,21 @@ static bool mi_arena_purge(mi_arena_t* arena, size_t slice_index, size_t slice_c
   void* const p = mi_arena_slice_start(arena, slice_index);
   const size_t already_committed = mi_bitmap_popcountN(arena->slices_committed, slice_index, slice_count);
   const bool all_committed = (already_committed == slice_count);
-  const bool needs_recommit = _mi_os_purge_ex(arena->subproc, p, size, all_committed /* allow reset? */, _mi_size_of_slices(already_committed), mi_fun_auth_at(mi_commit_fun_t, &arena->commit_fun), arena->commit_fun_arg);
+  bool is_zero = false;
+  const bool needs_recommit = _mi_os_purge_ex(arena->subproc, p, size, all_committed /* allow reset? */, _mi_size_of_slices(already_committed), mi_fun_auth_at(mi_commit_fun_t, &arena->commit_fun), arena->commit_fun_arg, &is_zero);
 
   if (needs_recommit || !all_committed) {
     // Discard partial commitment tracking so the range will be recommitted on reuse.
     mi_bitmap_clearN(arena->slices_committed, slice_index, slice_count);
+  }
+  else if (is_zero && arena->memid.initially_zero && mi_arena_counts_touched(arena)) {
+    // still committed but no longer touched (e.g. `MADV_DONTNEED` on Linux): the commit is counted again on the next touch
+    const size_t dirty = mi_bitmap_popcountN(arena->slices_dirty, slice_index, slice_count);
+    mi_subproc_stat_decrease(arena->subproc, committed, _mi_size_of_slices(dirty));
+  }
+  if (is_zero && arena->memid.initially_zero) {
+    // the range reads as zero again
+    mi_bitmap_clearN(arena->slices_dirty, slice_index, slice_count);
   }
 
   return needs_recommit;

@@ -140,9 +140,10 @@ int _mi_prim_commit(void* addr, size_t size, bool* is_zero) {
   return 0;
 }
 
-int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit) {
+int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit, bool* is_zero) {
   MI_UNUSED(addr); MI_UNUSED(size);
   *needs_recommit = false;
+  *is_zero = false;
   return 0;
 }
 

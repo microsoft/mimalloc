@@ -17,18 +17,20 @@ terms of the MIT license. A copy of the license can be found in the file
 //---------------------------------------------------------------------------
 
 #define MI_PROFILE_SAMPLE_DATA_MAX_SIZE  (1024)
+#define MI_PROFILE_VERSION   2  // increased on every backward incompatible change
 
 // User defined profiler; see `test_profile.c` for an example.
 typedef struct mi_profiler_s mi_profiler_t;
 
 // Profiler data is stored together with each sampled allocation (unless the `on_free` field in the profiler is NULL.)
 typedef struct mi_profiler_sample_data_s {
-  size_t user_data_size;      // size of the user_data (should be the `mi_profiler_t.sample_data_size`)
-  void*  user_data[1];        // default, but can be less or more (up to 1KiB), depending on `sample_data_size`
+  size_t user_data_size;        // size of the user_data (should be the `mi_profiler_t.sample_data_size`)
+  void*  user_data[1];          // default, but can be less or more (up to 1KiB), depending on `sample_data_size`
 } mi_profiler_sample_data_t;
 
 // Profiling callback invoked on each sampled allocation.
 // If `profiler_data!=NULL` (i.e. when `on_free` is not NULL), then `profiler_data->requested_size == requested_size`.
+// Returns the (mean) sample rate in bytes for the next sample (or 0 to keep the current one).
 typedef size_t (mi_cdecl mi_profiler_on_alloc_fun)(mi_profiler_t* profiler, mi_profiler_sample_data_t* profiler_data, void* ptr, size_t requested_size, size_t bytes_sample_rate, uint64_t bytes_since_last_sample, mi_heap_t* heap);
 
 // Profiling callback invoked on each sampled in-place re-allocation.
@@ -41,15 +43,22 @@ typedef void   (mi_cdecl mi_profiler_on_free_fun)(mi_profiler_t* profiler, mi_pr
 typedef void   (mi_cdecl mi_profiler_on_snapshot_fun)(mi_profiler_t* profiler);
 
 // A profiler
-// All fields are considered immutable such that they can be copied and accessed concurrently. All fields can be NULL/0.
+// All fields are considered immutable such that they can be copied and accessed concurrently. All fields except `version` can be NULL/0.
 struct mi_profiler_s {
-  void*                         reserved;           // opaque; reserved by mimalloc
-  size_t                        sample_data_size;   // size of required profiler data for each sampled allocation (or zero for no data)
-  size_t                        initial_sample_rate;// initial sample rate in bytes (set to at least 1 or higher) (can be adjusted by `on_alloc`)
-  mi_profiler_on_alloc_fun*     on_alloc;           // called on a sampled allocation (may be called concurrently)
-  mi_profiler_on_free_fun*      on_free;            // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently)
-  mi_profiler_on_realloc_inplace_fun* on_realloc_inplace;  // (as yet unused) called on in-place reallocation of a previous sampled allocation (may be called concurrently)
-  mi_profiler_on_snapshot_fun*  on_snapshot;        // called on mi_profiler_snapshot() (only one thread at a time)
+  size_t                              version;               // must be `MI_PROFILE_VERSION` (or the profiler cannot be attached)
+  const char*                         name;                  // name of the profiler (used in messages)
+  void*                               reserved;              // opaque; reserved by mimalloc
+
+  size_t                              sample_data_size;      // size of required profiler data for each sampled allocation (or zero for no data)
+  size_t                              initial_sample_rate;   // initial sample rate in bytes (set to at least 1 or higher) (can be adjusted by `on_alloc`)
+  bool                                use_fixed_sample_rate; // use the sample rate as is instead of a randomized (Poisson) rate with that mean (except for a rate of 1 which is always fixed)
+
+  mi_profiler_on_alloc_fun*           on_alloc;              // called on a sampled allocation (may be called concurrently)
+  mi_profiler_on_free_fun*            on_free;               // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently)
+  mi_profiler_on_realloc_inplace_fun* on_realloc_inplace;    // (as yet unused) called on in-place reallocation of a previous sampled allocation (may be called concurrently)
+  mi_profiler_on_snapshot_fun*        on_snapshot;           // called on mi_profiler_snapshot() (only one thread at a time)
+  void*                               reserved2;             // reserved by mimalloc
+  void*                               reserved3;             // reserved by mimalloc
   // ... more user fields allowed
 };
 
@@ -125,6 +134,39 @@ mi_decl_export void mi_profiler_snapshot(mi_profiler_t* profiler);
 // `time_interval_secs`, if >0, automatically snapshots every that many seconds (checked from allocation events).
 mi_decl_export mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_file_name, size_t alloc_interval_size, size_t inuse_interval_size, size_t time_interval_secs);
 mi_decl_export void mi_pprof_profiler_delete(mi_profiler_t* profiler);
+
+// builtin USDT profiler (on Linux x64 and arm64)
+//
+// Fires the `mimalloc:sample_alloc(ptr,size,weight)` and `mimalloc:sample_free(ptr,size,weight)` USDT probes on
+// sampled allocations for tracers like `bpftrace`. Sampling starts automatically when a tracer attaches to one of the
+// probes (and stops when it detaches), except in secure mode or elevated processes.
+//
+// Calling `mi_usdt_profiler_new` creates a new USDT profiler (with a mean `sample_rate` in bytes, or 0 to use the
+// `MIMALLOC_PROFILE_SAMPLE_RATE` option) and disables automatic activation (ending an automatically started session)
+// such that the profiler can be attached to the process (or a specific heap using `mi_heap_profile`) and started explicitly:
+// ```c
+// #include <mimalloc.h>
+// #include <mimalloc-profile.h>
+//
+// int main(void) {
+//   mi_profiler_t* prof = mi_usdt_profiler_new(0);  // 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)
+//   if (prof == NULL) return 1;                     // USDT probes are not supported
+//   if (!mi_profile(prof)) {                        // fails if another profiler is attached
+//     mi_usdt_profiler_delete(prof);
+//     return 1;
+//   }
+//   mi_profiler_start(prof);
+//
+//   // Run your workload here; join worker threads before cleanup.
+//
+//   mi_profiler_stop(prof);
+//   mi_profile(NULL);                               // detach before deleting
+//   mi_usdt_profiler_delete(prof);
+//   return 0;
+// }
+// ```
+mi_decl_export mi_profiler_t* mi_usdt_profiler_new(size_t sample_rate);
+mi_decl_export void mi_usdt_profiler_delete(mi_profiler_t* profiler);
 
 
 #ifdef __cplusplus

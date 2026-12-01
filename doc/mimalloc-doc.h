@@ -1656,7 +1656,47 @@ mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_
 /// **experimental**: Delete a built-in profiler created by mi_pprof_profiler_new().
 /// First detach the profiler and ensure no other thread can still invoke its callbacks.
 /// Deleting a profiler does not take a final snapshot; use mi_profiler_snapshot() explicitly.
+/// Other profilers are not deleted (and a warning is emitted).
 void mi_pprof_profiler_delete(mi_profiler_t* profiler);
+
+/// **experimental**: Create a new USDT profiler (on Linux x64 and arm64).
+/// It fires the `mimalloc:sample_alloc(ptr,size,weight)` and `mimalloc:sample_free(ptr,size,weight)`
+/// USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches
+/// to one of the probes (and stops when it detaches), except in secure mode or elevated processes.
+/// Calling this function disables automatic activation (ending an automatically started session) such that
+/// the profiler can be attached to the process (or a specific heap using mi_heap_profile()) and started explicitly:
+/// ```c
+/// #include <mimalloc.h>
+/// #include <mimalloc-profile.h>
+///
+/// int main(void) {
+///   mi_profiler_t* prof = mi_usdt_profiler_new(0);  // 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)
+///   if (prof == NULL) return 1;                     // USDT probes are not supported
+///   if (!mi_profile(prof)) {                        // fails if another profiler is attached
+///     mi_usdt_profiler_delete(prof);
+///     return 1;
+///   }
+///   mi_profiler_start(prof);
+///
+///   // Run your workload here; join worker threads before cleanup.
+///
+///   mi_profiler_stop(prof);
+///   mi_profile(NULL);                               // detach before deleting
+///   mi_usdt_profiler_delete(prof);
+///   return 0;
+/// }
+/// ```
+/// @param sample_rate The mean sample rate in bytes, or 0 to use the `MIMALLOC_PROFILE_SAMPLE_RATE` option (512 KiB by default).
+/// @return The USDT profiler, or \a NULL if USDT probes are not supported (or out of memory).
+/// @see \ref profiling_guide
+mi_profiler_t* mi_usdt_profiler_new(size_t sample_rate);
+
+/// **experimental**: Delete a USDT profiler.
+/// @param profiler The profiler returned by mi_usdt_profiler_new() (or \a NULL).
+/// Detach the profiler first (using mi_profile() or mi_heap_profile() with \a NULL),
+/// and ensure no other threads are still allocating with it.
+/// Other profilers are not deleted (and a warning is emitted).
+void mi_usdt_profiler_delete(mi_profiler_t* profiler);
 
 /// **experimental**: Attach a profiler to the current and future heaps of the main subprocess.
 /// Heaps excluded by mi_heap_profile_disable() remain excluded.
@@ -3018,7 +3058,7 @@ When environment options are restricted (see \ref security_environment "Secure E
 Profiling support is experimental and may still change. It is enabled by default,
 including in release builds, and adds overhead only when activated.
 The \ref profiling "profiling API" in `<mimalloc-profile.h>` supports both custom
-profiling hooks and the built-in pprof-compatible profiler.
+profiling hooks, the built-in pprof-compatible profiler, and USDT probes for tracers like `bpftrace`.
 
 ## Programmatic Profiling
 
@@ -3078,6 +3118,25 @@ it can also be activated through the environment:
   checked on allocation events (default: `0`, disabled).
 - `MIMALLOC_PROFILE_SAMPLE_RATE=N` sets the average number of allocated bytes between
   samples, using a Poisson distribution (default: `512KiB`).
+
+## USDT Profiling
+
+On Linux (x64 and arm64), mimalloc also has USDT (user statically-defined tracing) probes on
+sampled allocations. Sampling starts automatically once a tracer attaches to one of the probes
+(and stops when it detaches), except in secure mode or in elevated (setuid/setgid) processes.
+This allows external tools, like `bpftrace` or eBPF based profilers, to capture stack traces of
+a running program with little overhead. There are two probes, where `weight` is the number of
+bytes allocated since the previous sample (using the `MIMALLOC_PROFILE_SAMPLE_RATE`):
+
+- `mimalloc:sample_alloc(ptr, size, weight)`: a sampled allocation.
+- `mimalloc:sample_free(ptr, size, weight)`: a sampled allocation is freed.
+
+For example (where `arg2` is the weight):
+```
+> sudo bpftrace -p <pid> -e 'usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }'
+```
+
+The USDT profiler can also be attached (to the process or a specific heap) and started programmatically using mi_usdt_profiler_new(), which disables automatic activation.
 
 */
 

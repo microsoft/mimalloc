@@ -88,6 +88,15 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_PROFILE  1
 #endif
 
+// Enable USDT probes for sampled allocations; sampling starts once a tracer attaches (see `src/profile/usdt.c`)
+#ifndef MI_USDT
+#if MI_PROFILE && defined(__linux__) && defined(__GNUC__) && defined(__LP64__) && (defined(__x86_64__) || defined(__aarch64__))
+#define MI_USDT  1
+#else
+#define MI_USDT  0
+#endif
+#endif
+
 // Enable guard pages behind objects of a certain size (set by the MIMALLOC_GUARDED_MIN/MAX/SAMPLE_RATE options)
 #if !defined(MI_GUARDED) && MI_DEBUG && !defined(NDEBUG) && !MI_OPT_FREE_SMALL
 #define MI_GUARDED  1
