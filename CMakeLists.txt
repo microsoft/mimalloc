@@ -1120,7 +1120,7 @@ if (CMAKE_CONFIGURATION_TYPES)
 else()
   # single-config builds
   string(TOLOWER "${CMAKE_BUILD_TYPE}" CMAKE_BUILD_TYPE_LC)
-  list(APPEND mi_defines "MI_CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE_LC}")  #todo: multi-config project needs $<CONFIG> ?
+  list(APPEND mi_defines "MI_CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE_LC}")
   if(CMAKE_BUILD_TYPE_LC MATCHES "^(release|relwithdebinfo|minsizerel|none)$")
     list(APPEND mi_defines MI_BUILD_RELEASE)
   elseif(NOT MI_NO_LIB_SUFFIX)
@@ -1165,7 +1165,11 @@ message(STATUS "")
 # -----------------------------------------------------------------------------
 
 # for better codegen, we prefer the static.c single source for release builds
-set(mi_static_sources "$<IF:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>,src/static.c,${mi_sources}>")
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+  set(mi_static_sources src/static.c)  # Xcode does not support sources that vary per configuration (issue #1131)
+else()
+  set(mi_static_sources "$<IF:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>,src/static.c,${mi_sources}>")
+endif()
 
 # shared library
 if(MI_BUILD_SHARED)
