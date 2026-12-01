@@ -505,6 +505,7 @@ static inline bool mi_count_size_overflow(size_t count, size_t size, size_t* tot
     #if MI_DEBUG > 0
     _mi_error_message(EOVERFLOW, "allocation request is too large (%zu * %zu bytes)\n", count, size);
     #endif
+    errno = ENOMEM;
     *total = SIZE_MAX;
     return true;
   }
