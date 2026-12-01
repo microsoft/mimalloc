@@ -65,8 +65,10 @@ int _mi_prim_commit(void* addr, size_t size, bool* is_zero);
 // if the memory would need to be re-committed. For example, on Windows this is always true,
 // but on Linux we could use MADV_DONTNEED to decommit which does not need a recommit
 // (while on macOS we use MADV_FREE_REUSABLE which needs MADV_FREE_REUSE on recommit).
-// pre: needs_recommit != NULL
-int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit);
+// The `is_zero` result is true if the memory is guaranteed to read as zero afterwards (after a recommit
+// if `needs_recommit`), for example on Windows, or with MADV_DONTNEED on Linux.
+// pre: needs_recommit != NULL && is_zero != NULL
+int _mi_prim_decommit(void* addr, size_t size, bool* needs_recommit, bool* is_zero);
 
 // Reset memory. The range keeps being accessible but the content might be reset to zero at any moment.
 // If `eager`, the memory should be released immediately (e.g. `MADV_DONTNEED` instead of `MADV_FREE`).

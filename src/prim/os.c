@@ -684,7 +684,7 @@ void _mi_os_free_with_guards(mi_subproc_t* subproc, mi_memid_t memid) {
   to use the actual start of the memory region.
 ----------------------------------------------------------- */
 
-static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bool* needs_recommit, size_t stat_size);
+static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bool* needs_recommit, bool* is_zero, size_t stat_size);
 
 void* _mi_os_alloc_aligned_at_offset(mi_subproc_t* subproc, size_t size, size_t alignment, size_t offset, bool commit, bool allow_large, mi_memid_t* memid) {
   mi_assert(offset <= size);
@@ -709,7 +709,8 @@ void* _mi_os_alloc_aligned_at_offset(mi_subproc_t* subproc, size_t size, size_t 
     if (commit && extra >= _mi_os_page_size()) {
       const size_t decommit_size = mi_align_down(extra, _mi_os_page_size());
       bool needs_recommit = false;
-      if (mi_os_decommit_ex(subproc, start, decommit_size, &needs_recommit, decommit_size) && needs_recommit) {
+      bool is_zero = false;
+      if (mi_os_decommit_ex(subproc, start, decommit_size, &needs_recommit, &is_zero, decommit_size) && needs_recommit) {
         mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) - decommit_size);
       }
     }
@@ -779,8 +780,9 @@ bool _mi_os_commit(mi_subproc_t* subproc, void* addr, size_t size, bool* is_zero
   return _mi_os_commit_ex(subproc, addr, size, is_zero, 0);
 }
 
-static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bool* needs_recommit, size_t stat_size) {
-  mi_assert_internal(needs_recommit!=NULL);
+static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bool* needs_recommit, bool* is_zero, size_t stat_size) {
+  mi_assert_internal(needs_recommit!=NULL && is_zero!=NULL);
+  *is_zero = false;
 
   // page align
   size_t csize;
@@ -789,20 +791,22 @@ static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bo
 
   // decommit
   *needs_recommit = true;
-  int err = _mi_prim_decommit(start,csize,needs_recommit);
+  bool os_is_zero = false;
+  int err = _mi_prim_decommit(start,csize,needs_recommit,&os_is_zero);
   if (err != 0) {
     _mi_warning_message("cannot decommit OS memory (error: %d (0x%x), address: %p, size: 0x%zx bytes)\n", err, err, start, csize);
   }
-  else if (*needs_recommit) {
-    mi_os_stat_decrease(subproc, committed, stat_size);
+  else {
+    *is_zero = (os_is_zero && start == addr && csize == size);  // only if the full range was decommitted
+    if (*needs_recommit) { mi_os_stat_decrease(subproc, committed, stat_size); }
   }
   mi_assert_internal(err == 0);
   return (err == 0);
 }
 
 bool _mi_os_decommit(mi_subproc_t* subproc, void* addr, size_t size) {
-  bool needs_recommit;
-  return mi_os_decommit_ex(subproc, addr, size, &needs_recommit, size);
+  bool needs_recommit, is_zero;
+  return mi_os_decommit_ex(subproc, addr, size, &needs_recommit, &is_zero, size);
 }
 
 
@@ -833,8 +837,10 @@ bool _mi_os_reset(mi_subproc_t* subproc, void* addr, size_t size, bool eager) {
 
 // either resets or decommits memory, returns true if the memory needs
 // to be recommitted if it is to be re-used later on.
-bool _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_reset, size_t stat_size, mi_commit_fun_t* commit_fun, void* commit_fun_arg)
+// `is_zero` (if not NULL) is set if the full range reads as zero afterwards (after a recommit if needed).
+bool _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_reset, size_t stat_size, mi_commit_fun_t* commit_fun, void* commit_fun_arg, bool* is_zero)
 {
+  if (is_zero != NULL) { *is_zero = false; }
   if (mi_option_get(mi_option_purge_delay) < 0) return false;  // is purging allowed?
   mi_os_stat_counter_increase(subproc, purge_calls, 1);
   mi_os_stat_counter_increase(subproc, purged, size);
@@ -847,7 +853,9 @@ bool _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_res
            !_mi_preloading())                                   // don't decommit during preloading (unsafe)
   {
     bool needs_recommit = true;
-    mi_os_decommit_ex(subproc, p, size, &needs_recommit, stat_size);
+    bool os_is_zero = false;
+    mi_os_decommit_ex(subproc, p, size, &needs_recommit, &os_is_zero, stat_size);
+    if (is_zero != NULL) { *is_zero = os_is_zero; }
     return needs_recommit;
   }
   else {
@@ -861,7 +869,7 @@ bool _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_res
 // either resets or decommits memory, returns true if the memory needs
 // to be recommitted if it is to be re-used later on.
 bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
-  return _mi_os_purge_ex(subproc, p, size, true, size, NULL, NULL);
+  return _mi_os_purge_ex(subproc, p, size, true, size, NULL, NULL, NULL);
 }
 
 
