@@ -886,8 +886,9 @@ void mi_process_init(void) mi_attr_noexcept {
 // Called once on process exit (when the process/dll is exiting gracefully)
 static void mi_process_unwind_once(void)
 {
-  // stop the profiler
+  // stop the profilers
   _mi_pprof_profiler_done();
+  _mi_usdt_profiler_done();
 
   // decref any cached theap (through the main theap as the default theap may be deleted)
   mi_theap_t* const theap_main = _mi_theap_main();

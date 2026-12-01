@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
   <div class="headertitle"><div class="title">Profiling </div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><p>Profiling support is experimental and may still change. It is enabled by default, including in release builds, and adds overhead only when activated. The <a class="el" href="group__profiling.html" title="Heap Profiling">profiling API</a> in <span class="tt">&lt;mimalloc-profile.h&gt;</span> supports both custom profiling hooks and the built-in pprof-compatible profiler.</p>
+<div class="textblock"><p>Profiling support is experimental and may still change. It is enabled by default, including in release builds, and adds overhead only when activated. The <a class="el" href="group__profiling.html" title="Heap Profiling">profiling API</a> in <span class="tt">&lt;mimalloc-profile.h&gt;</span> supports both custom profiling hooks, the built-in pprof-compatible profiler, and USDT probes for tracers like <span class="tt">bpftrace</span>.</p>
 <h2>Programmatic Profiling</h2>
 <p>Explicit profiler APIs remain available in secure builds and when environment activation is disabled. Build with profiling support (<span class="tt">-DMI_PROFILE=ON</span>), then create a profiler, attach it, and start sampling:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
@@ -131,8 +131,16 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
 <li><span class="tt">MIMALLOC_PROFILE_ALLOC_INTERVAL=N</span> sets the approximate number of allocated bytes between automatic snapshots (default: <span class="tt">1GiB</span>; <span class="tt">0</span> disables).</li>
 <li><span class="tt">MIMALLOC_PROFILE_INUSE_INTERVAL=N</span> takes a snapshot when in-use bytes grow by that amount (default: <span class="tt">0</span>, disabled).</li>
 <li><span class="tt">MIMALLOC_PROFILE_TIME_INTERVAL=N</span> sets seconds between automatic snapshots, checked on allocation events (default: <span class="tt">0</span>, disabled).</li>
-<li><span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE=N</span> sets the average number of allocated bytes between samples, using a Poisson distribution (default: <span class="tt">512KiB</span>). </li>
+<li><span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE=N</span> sets the average number of allocated bytes between samples, using a Poisson distribution (default: <span class="tt">512KiB</span>).</li>
 </ul>
+<h2>USDT Profiling</h2>
+<p>On Linux (x64 and arm64), mimalloc also has USDT (user statically-defined tracing) probes on sampled allocations. Sampling starts automatically once a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or in elevated (setuid/setgid) processes. This allows external tools, like <span class="tt">bpftrace</span> or eBPF based profilers, to capture stack traces of a running program with little overhead. There are two probes, where <span class="tt">weight</span> is the number of bytes allocated since the previous sample (using the <span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE</span>):</p>
+<ul>
+<li><span class="tt">mimalloc:sample_alloc(ptr, size, weight)</span>: a sampled allocation.</li>
+<li><span class="tt">mimalloc:sample_free(ptr, size, weight)</span>: a sampled allocation is freed.</li>
+</ul>
+<p>For example (where <span class="tt">arg2</span> is the weight): </p><div class="fragment"><div class="line">&gt; sudo bpftrace -p &lt;pid&gt; -e <span class="stringliteral">&#39;usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }&#39;</span></div>
+</div><!-- fragment --><p>The USDT profiler can also be started programmatically using <a class="el" href="group__profiling.html#gabc314e19b90eea8e5bd2cdd2f528b470" title="experimental: Return the built-in USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler()</a>. </p>
 </div></div><!-- contents -->
 </div><!-- PageDoc -->
 </div><!-- doc-content -->

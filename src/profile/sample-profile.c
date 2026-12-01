@@ -10,6 +10,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/profile/sample-guarded.h"
 #include "mimalloc/profile/sample-profile.h"
+#include "mimalloc/prim/os.h"   // _mi_os_is_elevated
 
 //----------------------------------------------------------------------------
 // General sampled allocation (called from `alloc/alloc-generic.c:mi_malloc_generic_fallback`)
@@ -221,8 +222,9 @@ mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_profiled(mi_theap_t* th
       new_sample_rate = mi_profiler_on_alloc(theap, prof, sample_data, p, req_size, requested_since_last_sample);
     }
   }
-  if (new_sample_rate!=0 && new_sample_rate != (size_t)theap->profile_sample_rate) {
-    _mi_theap_set_profile_sample_rate(theap,new_sample_rate);
+  if (new_sample_rate!=0) {
+    new_sample_rate = _mi_profiler_next_sample_rate(theap, prof, new_sample_rate);
+    if (new_sample_rate != (size_t)theap->profile_sample_rate) { _mi_theap_set_profile_sample_rate(theap,new_sample_rate); }
   }
   mi_theap_stat_counter_increase(theap,profile_samples,1);
   return p;
@@ -261,7 +263,29 @@ size_t _mi_theap_set_profile_sample_rate(mi_theap_t* theap, size_t sample_rate) 
   return old_sample_rate;
 }
 
-static const mi_profiler_t mi_nosample_profiler = { NULL, 0, MI_SAMPLE_RATE_MAX, NULL, NULL, NULL, NULL };
+// Draws an integer approximating Exp(scale) to give a poisson distribution,
+// instead of a fixed period, which avoids sampling bias from allocation
+// patterns that happen to align with a constant period
+static size_t mi_exp_sample(mi_theap_t* theap, size_t scale) {
+  if (scale <= 1) return scale;                                 // keep 0 and 1 as is (to allow sampling every allocation)
+  const size_t r  = _mi_theap_random_next(theap) | 1;
+  const size_t lz = mi_clz(r);
+  // with `r = 2^(MI_SIZE_BITS-1-lz) * m` (for `1 <= m < 2`), we have `-log2(U) = lz + 1 - log2(m)` (for `U = r/2^MI_SIZE_BITS`)
+  const size_t frac_q8  = (lz >= MI_SIZE_BITS - 1 ? 0 : (r << (lz + 1)) >> (MI_SIZE_BITS - 8));  // `m-1` in Q8
+  const size_t log2m_q8 = frac_q8 + ((frac_q8 * (256 - frac_q8) * 89) >> 16);  // `log2(1+x) ~ x + 0.347*x*(1-x)`
+  const size_t bits_q8  = ((lz + 1) << 8) - log2m_q8;  // -log2(U) in Q8
+  size_t ln_q8 = (bits_q8 * 45426) >> 16;             // -ln(U) = -log2(U)*ln(2)
+  if (ln_q8 > (32 << 8)) { ln_q8 = (32 << 8); }       // clamp the (rare) long tail at 32 times the mean
+  size_t next;
+  if (mi_mul_overflow(scale >> 8, ln_q8, &next) || next > MI_SAMPLE_RATE_MAX) return MI_SAMPLE_RATE_MAX;
+  return next + (((scale & 0xFF) * ln_q8) >> 8) + 1;  // `scale*ln_q8/256`; +1 avoids a zero threshold
+}
+
+size_t _mi_profiler_next_sample_rate(mi_theap_t* theap, const mi_profiler_t* prof, size_t sample_rate) {
+  return (prof->use_fixed_sample_rate ? sample_rate : mi_exp_sample(theap, sample_rate));
+}
+
+static const mi_profiler_t mi_nosample_profiler = { MI_PROFILE_VERSION, "nosample", NULL, 0, MI_SAMPLE_RATE_MAX, true, NULL, NULL, NULL, NULL, NULL, NULL };
 
 static bool mi_heap_set_profiler(mi_heap_t* heap, mi_profiler_t* profiler) {
   if (!mi_heap_handle_is_valid(heap)) return false;
@@ -281,7 +305,20 @@ static void mi_profiler_new_generation(mi_profiler_t* profiler) {
 // Attach (or detach if `profiler==NULL`) a profiler to a heap or subprocess.
 // The new generation must be set before the profiler is published, as otherwise a concurrent free
 // could call `on_free` for a block sampled during a previous attachment (with the same generation).
+// A profiler compiled against an incompatible `mimalloc-profile.h` (where the `version` is likely 0) is never attached.
+static bool mi_profiler_is_valid(const mi_profiler_t* profiler) {
+  return (profiler!=NULL && profiler->version==MI_PROFILE_VERSION);
+}
+
+static const char* mi_profiler_name(const mi_profiler_t* profiler) {
+  return (profiler->name!=NULL ? profiler->name : "unnamed");
+}
+
 static bool mi_profiler_attach(_Atomic(mi_profiler_t*)* slot, mi_profiler_t* profiler) {
+  if (profiler!=NULL && !mi_profiler_is_valid(profiler)) {
+    _mi_warning_message("cannot attach a profiler with version %zu as mimalloc expects version %d (recompile against the current mimalloc-profile.h)\n", profiler->version, MI_PROFILE_VERSION);
+    return false;
+  }
   mi_profiler_stop(profiler);
   mi_profiler_t* expected = NULL;
   if (profiler==NULL) {
@@ -309,7 +346,10 @@ mi_decl_export void mi_heap_profile_disable(mi_heap_t* heap) {
 mi_decl_export bool mi_subproc_profile(mi_subproc_id_t subproc_id, mi_profiler_t* profiler) {
   mi_subproc_t* subproc = _mi_subproc_from_id(subproc_id);
   if (subproc==NULL) return false;
+  mi_profiler_t* const previous = mi_atomic_load_ptr_acquire(mi_profiler_t, &subproc->profiler);
   if (!mi_profiler_attach(&subproc->profiler, profiler)) { return false; }
+  if (profiler!=NULL) { _mi_verbose_message("profiler \"%s\" attached\n", mi_profiler_name(profiler)); }
+  else if (previous!=NULL) { _mi_verbose_message("profiler \"%s\" detached\n", mi_profiler_name(previous)); }
   mi_lock(&subproc->heaps_lock) {
     for (mi_heap_t* heap = subproc->heaps; heap!=NULL; heap = heap->next) {
       mi_heap_set_profiler(heap,profiler);
@@ -322,8 +362,73 @@ mi_decl_export bool mi_profile( mi_profiler_t* profiler) {
   return mi_subproc_profile(mi_subproc_main(),profiler);
 }
 
+static bool mi_profiler_is_main(mi_profiler_t* profiler) {
+  return (mi_atomic_load_ptr_acquire(mi_profiler_t, &_mi_subproc_main()->profiler) == profiler);
+}
+
+const char* _mi_profile_auto_disallowed(void) {
+  if (MI_SECURE_ENV) return "secure environment mode";
+  if (MI_SECURE > 0) return "secure mode";
+  if (_mi_os_is_elevated()) return "an elevated process";
+  return NULL;
+}
+
+// The profiler for auto activation (see `profile/usdt.c`); it is only attached by auto activation
+// (such that a profiler that was attached explicitly is never stopped)
+mi_profiler_t* _mi_profiler_auto(void) {
+  return (mi_profiler_t*)mi_meta_load_maybe(mi_process_get_sealed()->profile_auto_profiler);
+}
+
+void _mi_profiler_auto_activate(bool enable) {
+  mi_profiler_t* profiler = _mi_profiler_auto();
+  if (profiler==NULL || enable == mi_profiler_is_main(profiler)) return;  // already (de)activated
+  if (enable && _mi_profile_auto_disallowed() != NULL) return;
+  mi_atomic_guard(&_mi_process.profile_auto_guard) {
+    profiler = _mi_profiler_auto();  // reload as it may be released concurrently (see `_mi_profiler_auto_done`)
+    const bool is_main = (profiler!=NULL && mi_profiler_is_main(profiler));
+    if (enable && profiler!=NULL && !is_main) {
+      if (mi_profile(profiler)) {  // fails if another profiler is attached
+        mi_profiler_start(profiler);
+      }
+    }
+    else if (!enable && is_main) {
+      mi_profiler_stop(profiler);
+      mi_profile(NULL);
+    }
+  }
+}
+
+void _mi_profiler_auto_disable(void) {
+  if (!mi_process_get_sealed()->profile_auto_disabled) {
+    mi_process_sealed_t* const sealed = _mi_process_unseal();
+    sealed->profile_auto_disabled = true;
+    _mi_process_seal();
+  }
+  _mi_profiler_auto_activate(false);
+}
+
+mi_profiler_t* _mi_profiler_auto_done(void) {
+  mi_profiler_t* const profiler = _mi_profiler_auto();
+  if (profiler==NULL) return NULL;
+  mi_profiler_t* result = NULL;
+  mi_atomic_guard(&_mi_process.profile_auto_guard) {  // if a concurrent (de)activation is in progress, we do not release
+    mi_process_sealed_t* const sealed = _mi_process_unseal();
+    sealed->profile_auto_profiler = NULL;
+    sealed->profile_auto_disabled = true;
+    _mi_process_seal();
+    if (mi_profiler_is_main(profiler)) {  // still attached: other threads may still use it so we do not release it
+      mi_profiler_stop(profiler);
+      mi_profile(NULL);
+    }
+    else {
+      result = profiler;
+    }
+  }
+  return result;
+}
+
 bool mi_profiler_start(mi_profiler_t* profiler ) {
-  if (profiler==NULL) return false;
+  if (!mi_profiler_is_valid(profiler)) return false;
   const bool was_running = ((mi_atomic_or_acq_rel(mi_profiler_pstate(profiler), (size_t)1) & 1) != 0);
   if (was_running) return true;
   // for the main heap, if this is the profiler, start the theap more aggressively
@@ -339,12 +444,12 @@ bool mi_profiler_start(mi_profiler_t* profiler ) {
 }
 
 bool mi_profiler_stop(mi_profiler_t* profiler) {
-  if (profiler==NULL) return false;
+  if (!mi_profiler_is_valid(profiler)) return false;
   return ((mi_atomic_and_acq_rel(mi_profiler_pstate(profiler), ~(size_t)1) & 1) != 0);
 }
 
 void mi_profiler_snapshot(mi_profiler_t* profiler) {
-  if (profiler==NULL) return;
+  if (!mi_profiler_is_valid(profiler)) return;
   if (profiler->on_snapshot==NULL) return;
   mi_atomic_guard(&_mi_process.profile_snapshot_guard) {
     (*profiler->on_snapshot)(profiler);

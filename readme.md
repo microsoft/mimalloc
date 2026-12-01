@@ -972,6 +972,21 @@ However, mimalloc also has a default built-in profiler that can be used with Goo
 - `MIMALLOC_PROFILE_SAMPLE_RATE=N`: the sample rate (in bytes) for the heap profiler. Every `N` bytes (approximately,
   the profiler uses a Poisson distribution to spread samples) a sample is taken at an allocation call site. By default `512KiB`.
 
+On Linux (x64 and arm64), mimalloc also has USDT (user statically-defined tracing) probes on sampled allocations.
+Sampling starts automatically once a tracer attaches to one of the probes (and stops when it detaches)
+(except in secure mode or in elevated (setuid/setgid) processes).
+This allows external tools, like `bpftrace` or eBPF based profilers, to capture stack traces of
+a running program with little overhead. There are two probes, where `weight` is the number of
+bytes allocated since the previous sample (using the `MIMALLOC_PROFILE_SAMPLE_RATE`):
+
+- `mimalloc:sample_alloc(ptr, size, weight)`: a sampled allocation.
+- `mimalloc:sample_free(ptr, size, weight)`: a sampled allocation is freed.
+
+For example (where `arg2` is the weight):
+```
+> sudo bpftrace -p <pid> -e 'usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }'
+```
+
 # Tools
 
 Generally, we recommend using the standard allocator with memory tracking tools, but mimalloc

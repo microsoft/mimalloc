@@ -122,7 +122,8 @@ set(mi_sources
     src/profile/sample-profile.c
     src/profile/pprof.c
     src/profile/pprof-os.c
-    src/profile/pprof-write.c)
+    src/profile/pprof-write.c
+    src/profile/usdt.c)
 
 set(mi_cflags "")
 set(mi_cflags_static "")            # extra flags for a static library build
