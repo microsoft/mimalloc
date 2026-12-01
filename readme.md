@@ -15,9 +15,9 @@ is a general purpose allocator with excellent [performance](#performance) charac
 Initially developed by Daan Leijen for the runtime systems of the
 [Koka](https://koka-lang.github.io) and [Lean](https://github.com/leanprover/lean) languages.
 
-Latest release   : `v3.7.1`  (2026-11-24) recommended -- now with [MTE](#memory-tagging-mte) support.\
-Latest v2 release: `v2.5.4`  (2026-11-24) stable, legacy.\
-Latest v1 release: `v1.15.4` (2026-11-24) legacy.
+Latest release   : `v3.7.2`  (2026-11-30) recommended -- now with [MTE](#memory-tagging-mte) support.\
+Latest v2 release: `v2.5.5`  (2026-11-30) stable, legacy.\
+Latest v1 release: `v1.15.5` (2026-11-30) legacy.
 
 mimalloc is a drop-in replacement for `malloc` and can be used in other programs
 without code changes, for example, on dynamically linked ELF-based systems (Linux, BSD, etc.) you can use it as:
@@ -90,7 +90,24 @@ New development is mostly on v3, while v1 and v2 are maintained with security an
 
 ### Releases
 
-* 2026-11-24, `v3.7.1`, `v2.5.4`, `v1.15.4`: (v3) fix THP usage regression (#1502), initialize arena bitmaps lazily,
+* 2026-11-30, `v3.7.2`, `v2.5.5`, `v1.15.5`:
+  (v3) Initial [Swift](contrib/swift) support (#1527, by @vsarunas) (following the [Rust](contrib/rust) package),
+  allow lock reentrancy to prevent deadlock through user callbacks (#1525 by @yunuservices), make heap visitors
+  robust against concurrent frees and allocations, improved emscripten allocation, faster aligned allocation (#1527),
+  improve `MADV_FREE_REUSE` use on macOS (one less syscall now), redirect `malloc_type_*` api on macOS,
+  upstream [vcpkg](contrib/vckpg) support (thank you miyan (@miyanyan), @SunBlack, and Kai Pastor (@dg0yt)!),
+  fix cross-compile for big-endian, detect large page size on FreeBSD (#531 by @devnexen),
+  new `MI_OVERRIDE_CXX` option to avoid overriding new/delete (#583), add libFuzzer test harness with `MI_DEBUG_FUZZ`
+  (#931 by @nathaniel-brough), add `MI_PROCESS_INIT_HOOK` (#1508).
+  Fix releasing of cached theap on thread exit (#1518 by YT (@magurotuna)), fix use-after-free of a deleted default theap
+  at thread exit (also by YT (@magurotuna)), use on-demand detached theap for allocations after `mi_thread_done` is called,
+  prevent race on heap stat merging (#1524 by @yunuservices).
+  (v1,v2,v3): Add `MI_ENV_PREFIX` build option to change the environment prefix for multiple
+  instances of mimalloc in one process (#1520), avoid firmware read on Windows (#1522), make internal header `-Wundef` clean (#1506),
+  rename `mi_free_size` to `mi_free_sized` to stay consistent with C++23.
+  Use new `mi_rezalloc_*` api where each function takes an `oldsize` (or `oldcount`) parameter so all are well-defined.
+  (and still maintains binary compatibility by naming the entry points with a `_sized` suffix) (#1503).
+* 2026-11-24, `v3.7.1`, `v2.5.4`, `v1.15.4`: (v3) Fix THP usage regression (#1502), initialize arena bitmaps lazily,
   make configuration defines consistent (#1506), detect big-endian platforms, more CPython integration fixes (python/cpython#158718),
   fix legacy pprof output with lower case hexadecimal output (#1509), improved purge delay,
   remove dependency on msvcp140.dll in Rust (#1511), better detect elevated processes on Linux (with AT_SECURE),
