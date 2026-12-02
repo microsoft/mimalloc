@@ -68,12 +68,12 @@ terms of the MIT license. A copy of the license can be found in the file
 #if defined(__APPLE__) && defined(__aarch64__) && defined(__has_attribute)
 #if __has_attribute(patchable_function_entry)
 // align to 128 bytes, and use 16 (non-executed) prefix nops for an entry at 64 bytes
-#define mi_decl_func_align        __attribute__((aligned(128)))
-#define mi_decl_func_offset_align __attribute__((aligned(128),patchable_function_entry(16,16)))
+#define mi_decl_func_align      __attribute__((aligned(128)))
+#define mi_decl_func_offset_align   __attribute__((aligned(128),patchable_function_entry(16,16)))
 #endif
 #endif
 #ifndef mi_decl_func_align
-#define mi_decl_func_align        __attribute__((aligned(64)))
+#define mi_decl_func_align      __attribute__((aligned(64)))
 #endif
 #else
 #define mi_prefetch_write(p)
@@ -84,7 +84,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #define mi_decl_func_align
 #endif
 #ifndef mi_decl_func_offset_align
-#define mi_decl_func_offset_align mi_decl_func_align
+#define mi_decl_func_offset_align   mi_decl_func_align
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)
