@@ -963,6 +963,17 @@ static mi_decl_noinline void mi_free_block_mt_batch_init(mi_page_t* page, mi_blo
   mi_free_block_mt_batch_in(theap, page, block, block_size);
 }
 
+// Use the default theap in the common case, or otherwise the theap of the last used heap (or NULL)
+static inline mi_theap_t* mi_free_batch_theap(mi_heap_t* heap) {
+  mi_theap_t* const theap = _mi_theap_default();
+  #if MI_THEAP_INITASNULL
+  if mi_likely(theap!=NULL && mi_theap_heap_peek(theap)==heap) return theap;
+  #else
+  if mi_likely(mi_theap_heap_peek(theap)==heap) return theap;
+  #endif
+  return _mi_heap_theap_cached(heap);
+}
+
 mi_decl_maybe_unused static mi_decl_noinline void mi_free_block_mt_batch(mi_page_t* page, mi_block_t* block) {
   const size_t block_size = mi_page_block_size(page);
   if mi_unlikely(block_size > MI_MEDIUM_MAX_OBJ_SIZE || mi_page_is_singleton(page)) {  // don't keep singleton pages alive in a batch
@@ -970,7 +981,7 @@ mi_decl_maybe_unused static mi_decl_noinline void mi_free_block_mt_batch(mi_page
     return;
   }
   mi_heap_t* const heap = mi_page_heap(page);
-  mi_theap_t* const theap = _mi_heap_theap_cached(heap);  // only compares the heap pointer (as the heap may be deleted concurrently)
+  mi_theap_t* const theap = mi_free_batch_theap(heap);  // only compares the heap pointer (as the heap may be deleted concurrently)
   if mi_unlikely(theap == NULL) {
     mi_free_block_mt_batch_init(page, block, heap, block_size);
     return;
