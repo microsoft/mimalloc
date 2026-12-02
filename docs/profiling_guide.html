@@ -140,7 +140,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
 <li><span class="tt">mimalloc:sample_free(ptr, size, weight)</span>: a sampled allocation is freed.</li>
 </ul>
 <p>For example (where <span class="tt">arg2</span> is the weight): </p><div class="fragment"><div class="line">&gt; sudo bpftrace -p &lt;pid&gt; -e <span class="stringliteral">&#39;usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }&#39;</span></div>
-</div><!-- fragment --><p>The USDT profiler can also be started programmatically using <a class="el" href="group__profiling.html#gabc314e19b90eea8e5bd2cdd2f528b470" title="experimental: Return the built-in USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler()</a>. </p>
+</div><!-- fragment --><p>The USDT profiler can also be attached (to the process or a specific heap) and started programmatically using <a class="el" href="group__profiling.html#gad7b84706fa72c9ce53b4e57ca4736158" title="experimental: Create a new USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler_new()</a>, which disables automatic activation. </p>
 </div></div><!-- contents -->
 </div><!-- PageDoc -->
 </div><!-- doc-content -->

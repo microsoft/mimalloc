@@ -10,5 +10,6 @@ var group__profiling =
     [ "mi_profiler_start", "group__profiling.html#ga759a5cad55bd9014bf7bde946ca2fa38", null ],
     [ "mi_profiler_stop", "group__profiling.html#gaa7e0a272b9157783b0b63bbe44070a5b", null ],
     [ "mi_subproc_profile", "group__profiling.html#gac2b13c51ed12b1fe261290ba14826444", null ],
-    [ "mi_usdt_profiler", "group__profiling.html#gabc314e19b90eea8e5bd2cdd2f528b470", null ]
+    [ "mi_usdt_profiler_delete", "group__profiling.html#ga493631f236f3af1e779258b25bb1c55b", null ],
+    [ "mi_usdt_profiler_new", "group__profiling.html#gad7b84706fa72c9ce53b4e57ca4736158", null ]
 ];

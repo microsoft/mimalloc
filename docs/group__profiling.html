@@ -103,8 +103,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga22e300c5e486531efc88fd31ac08e9f9"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Create the built-in pprof-compatible profiler.  <br /></td></tr>
 <tr class="memitem:gaef24d75e08cedc0018925908b51d7fb1" id="r_gaef24d75e08cedc0018925908b51d7fb1"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
 <tr class="memdesc:gaef24d75e08cedc0018925908b51d7fb1"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Delete a built-in profiler created by <a class="el" href="#ga22e300c5e486531efc88fd31ac08e9f9" title="experimental: Create the built-in pprof-compatible profiler.">mi_pprof_profiler_new()</a>.  <br /></td></tr>
-<tr class="memitem:gabc314e19b90eea8e5bd2cdd2f528b470" id="r_gabc314e19b90eea8e5bd2cdd2f528b470"><td class="memItemLeft"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *&#160;</td><td class="memItemRight"><a class="el" href="#gabc314e19b90eea8e5bd2cdd2f528b470">mi_usdt_profiler</a> (void)</td></tr>
-<tr class="memdesc:gabc314e19b90eea8e5bd2cdd2f528b470"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Return the built-in USDT profiler (on Linux x64 and arm64).  <br /></td></tr>
+<tr class="memitem:gad7b84706fa72c9ce53b4e57ca4736158" id="r_gad7b84706fa72c9ce53b4e57ca4736158"><td class="memItemLeft"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *&#160;</td><td class="memItemRight"><a class="el" href="#gad7b84706fa72c9ce53b4e57ca4736158">mi_usdt_profiler_new</a> (size_t sample_rate)</td></tr>
+<tr class="memdesc:gad7b84706fa72c9ce53b4e57ca4736158"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Create a new USDT profiler (on Linux x64 and arm64).  <br /></td></tr>
+<tr class="memitem:ga493631f236f3af1e779258b25bb1c55b" id="r_ga493631f236f3af1e779258b25bb1c55b"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
+<tr class="memdesc:ga493631f236f3af1e779258b25bb1c55b"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Delete a USDT profiler.  <br /></td></tr>
 <tr class="memitem:ga36e950fb134eb95fd4669c3a3b85e212" id="r_ga36e950fb134eb95fd4669c3a3b85e212"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
 <tr class="memdesc:ga36e950fb134eb95fd4669c3a3b85e212"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Attach a profiler to the current and future heaps of the main subprocess.  <br /></td></tr>
 <tr class="memitem:gac2b13c51ed12b1fe261290ba14826444" id="r_gac2b13c51ed12b1fe261290ba14826444"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gac2b13c51ed12b1fe261290ba14826444">mi_subproc_profile</a> (<a class="el" href="group__subproc.html#ga8c0bcd1fee27c7641e9c3c0d991b3b7d">mi_subproc_id_t</a> subproc_id, <a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
@@ -403,39 +405,75 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="gabc314e19b90eea8e5bd2cdd2f528b470" name="gabc314e19b90eea8e5bd2cdd2f528b470"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#gabc314e19b90eea8e5bd2cdd2f528b470">&#9670;&#160;</a></span>mi_usdt_profiler()</h2>
+<a id="ga493631f236f3af1e779258b25bb1c55b" name="ga493631f236f3af1e779258b25bb1c55b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga493631f236f3af1e779258b25bb1c55b">&#9670;&#160;</a></span>mi_usdt_profiler_delete()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> * mi_usdt_profiler </td>
+          <td class="memname">void mi_usdt_profiler_delete </td>
           <td>(</td>
-          <td class="paramtype">void</td>          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td class="paramtype"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *</td>          <td class="paramname"><span class="paramname"><em>profiler</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p><b>experimental</b>: Return the built-in USDT profiler (on Linux x64 and arm64). </p>
-<p>It fires the <span class="tt">mimalloc:sample_alloc(ptr,size,weight)</span> and <span class="tt">mimalloc:sample_free(ptr,size,weight)</span> USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or elevated processes. It can also be started programmatically (and then it stays active until it is stopped explicitly): </p><div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
+<p><b>experimental</b>: Delete a USDT profiler. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">profiler</td><td>The profiler returned by <a class="el" href="#gad7b84706fa72c9ce53b4e57ca4736158" title="experimental: Create a new USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler_new()</a> (or <em class="arg">NULL</em>). Detach the profiler first (using <a class="el" href="#ga36e950fb134eb95fd4669c3a3b85e212" title="experimental: Attach a profiler to the current and future heaps of the main subprocess.">mi_profile()</a> or <a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach.">mi_heap_profile()</a> with <em class="arg">NULL</em>), and ensure no other threads are still allocating with it. Other profilers are not deleted (and a warning is emitted). </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
+<a id="gad7b84706fa72c9ce53b4e57ca4736158" name="gad7b84706fa72c9ce53b4e57ca4736158"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gad7b84706fa72c9ce53b4e57ca4736158">&#9670;&#160;</a></span>mi_usdt_profiler_new()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> * mi_usdt_profiler_new </td>
+          <td>(</td>
+          <td class="paramtype">size_t</td>          <td class="paramname"><span class="paramname"><em>sample_rate</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p><b>experimental</b>: Create a new USDT profiler (on Linux x64 and arm64). </p>
+<p>It fires the <span class="tt">mimalloc:sample_alloc(ptr,size,weight)</span> and <span class="tt">mimalloc:sample_free(ptr,size,weight)</span> USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or elevated processes. Calling this function disables automatic activation (ending an automatically started session) such that the profiler can be attached to the process (or a specific heap using <a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach.">mi_heap_profile()</a>) and started explicitly: </p><div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
 <div class="line"><span class="preprocessor">#include &lt;mimalloc-profile.h&gt;</span></div>
 <div class="line"> </div>
 <div class="line"><span class="keywordtype">int</span> main(<span class="keywordtype">void</span>) {</div>
-<div class="line">  <a class="code hl_typedef" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a>* prof = <a class="code hl_function" href="#gabc314e19b90eea8e5bd2cdd2f528b470">mi_usdt_profiler</a>();  <span class="comment">// NULL if USDT probes are not supported</span></div>
-<div class="line">  <span class="keywordflow">if</span> (prof == NULL) <span class="keywordflow">return</span> 1;</div>
-<div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) <span class="keywordflow">return</span> 1;           <span class="comment">// fails if another profiler is attached</span></div>
+<div class="line">  <a class="code hl_typedef" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a>* prof = <a class="code hl_function" href="#gad7b84706fa72c9ce53b4e57ca4736158">mi_usdt_profiler_new</a>(0);  <span class="comment">// 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)</span></div>
+<div class="line">  <span class="keywordflow">if</span> (prof == NULL) <span class="keywordflow">return</span> 1;                     <span class="comment">// USDT probes are not supported</span></div>
+<div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) {                        <span class="comment">// fails if another profiler is attached</span></div>
+<div class="line">    <a class="code hl_function" href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a>(prof);</div>
+<div class="line">    <span class="keywordflow">return</span> 1;</div>
+<div class="line">  }</div>
 <div class="line">  <a class="code hl_function" href="#ga759a5cad55bd9014bf7bde946ca2fa38">mi_profiler_start</a>(prof);</div>
 <div class="line"> </div>
 <div class="line">  <span class="comment">// Run your workload here; join worker threads before cleanup.</span></div>
 <div class="line"> </div>
 <div class="line">  <a class="code hl_function" href="#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a>(prof);</div>
-<div class="line">  <a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);                          <span class="comment">// detach (the USDT profiler is static and not deleted)</span></div>
+<div class="line">  <a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);                               <span class="comment">// detach before deleting</span></div>
+<div class="line">  <a class="code hl_function" href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a>(prof);</div>
 <div class="line">  <span class="keywordflow">return</span> 0;</div>
 <div class="line">}</div>
-<div class="ttc" id="agroup__profiling_html_gabc314e19b90eea8e5bd2cdd2f528b470"><div class="ttname"><a href="#gabc314e19b90eea8e5bd2cdd2f528b470">mi_usdt_profiler</a></div><div class="ttdeci">mi_profiler_t * mi_usdt_profiler(void)</div><div class="ttdoc">experimental: Return the built-in USDT profiler (on Linux x64 and arm64).</div></div>
-</div><!-- fragment --> <dl class="section return"><dt>Returns</dt><dd>The USDT profiler, or <em class="arg">NULL</em> if USDT probes are not supported. </dd></dl>
+<div class="ttc" id="agroup__profiling_html_ga493631f236f3af1e779258b25bb1c55b"><div class="ttname"><a href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a></div><div class="ttdeci">void mi_usdt_profiler_delete(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Delete a USDT profiler.</div></div>
+<div class="ttc" id="agroup__profiling_html_gad7b84706fa72c9ce53b4e57ca4736158"><div class="ttname"><a href="#gad7b84706fa72c9ce53b4e57ca4736158">mi_usdt_profiler_new</a></div><div class="ttdeci">mi_profiler_t * mi_usdt_profiler_new(size_t sample_rate)</div><div class="ttdoc">experimental: Create a new USDT profiler (on Linux x64 and arm64).</div></div>
+</div><!-- fragment --> <dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">sample_rate</td><td>The mean sample rate in bytes, or 0 to use the <span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE</span> option (512 KiB by default). </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The USDT profiler, or <em class="arg">NULL</em> if USDT probes are not supported (or out of memory). </dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="profiling_guide.html" title="Profiling">Profiling</a> </dd></dl>
 
 </div>
