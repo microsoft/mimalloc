@@ -82,6 +82,10 @@ int _mi_prim_reset(void* addr, size_t size, bool eager);
 //   and a remove is a no-op (it stays inaccessible until `_mi_prim_commit`).
 int _mi_prim_guard(void* addr, size_t size, bool set_guard, bool is_committed);
 
+// Set a lightweight guard mark on a range (`set_mark`) making it inaccessible and discarding its contents, or remove it.
+// Removing does not restore memory protection. Only used if `MI_OS_HAS_GUARD_MARKS`. Returns error code or 0 on success.
+int _mi_prim_guard_mark(void* addr, size_t size, bool set_mark);
+
 // Memory access protection
 typedef enum mi_protect_e {
   MI_PROTECT_NONE,       // inaccessible

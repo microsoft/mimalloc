@@ -571,6 +571,12 @@ struct mi_arena_pages_s {
 };
 
 
+// Tracks how guard pages were set in a memory area (see `_mi_os_guard`).
+typedef struct mi_guard_state_s {
+  _Atomic(size_t)     used_mark;            // set if a guard used a lightweight mark (`MI_OS_HAS_GUARD_MARKS`)
+  _Atomic(size_t)     used_protect;         // set if a guard used memory protection (or if marks are not allowed)
+} mi_guard_state_t;
+
 // A memory arena
 typedef struct mi_arena_s {
   mi_memid_t          memid;                // provenance of the memory area
@@ -589,6 +595,7 @@ typedef struct mi_arena_s {
 
   size_t              total_size;           // for (user given) memory more than MI_ARENA_MAX_SIZE, we use N arena's to cover it. The first (parent) has the total size (and the other sub-arena's 0).
   mi_arena_t*         parent;               // if this is a sub arena, this points to the first one in the memory area.
+  mi_guard_state_t    guard_state;          // how guard pages were set in this arena
 
   mi_bbitmap_t*       slices_free;          // is the slice free? (a binned bitmap with size classes)
   mi_bitmap_t*        slices_committed;     // is the slice committed? (i.e. accessible)

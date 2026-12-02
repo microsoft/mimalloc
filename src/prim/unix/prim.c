@@ -861,6 +861,19 @@ int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) 
   }
 }
 
+#if MI_OS_HAS_GUARD_MARKS
+#ifndef MADV_GUARD_INSTALL
+#define MADV_GUARD_INSTALL  102
+#define MADV_GUARD_REMOVE   103
+#endif
+
+int _mi_prim_guard_mark(void* start, size_t size, bool set_mark) {
+  int err;
+  while ((err = unix_madvise(start, size, (set_mark ? MADV_GUARD_INSTALL : MADV_GUARD_REMOVE))) == EAGAIN) { /* try again */ };
+  return err;
+}
+#endif
+
 
 
 //---------------------------------------------

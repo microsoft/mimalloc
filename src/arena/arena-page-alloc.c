@@ -566,7 +566,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   // during the fork (as the fork may not copy the memory protection atomically with the memory contents)
   #if MI_SECURE >= 1 || MI_GUARDED
   if (memid.memkind == MI_MEM_ARENA && !memid.is_pinned && _mi_fork_is_torn()) {
-    _mi_os_unguard(slice_start, _mi_size_of_slices(slice_count), true /* make accessible */);
+    _mi_os_unguard(slice_start, _mi_size_of_slices(slice_count), true /* make accessible */, mi_memid_guard_state(memid));
   }
   #endif
 
