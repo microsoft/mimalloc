@@ -49,7 +49,8 @@ static const mi_os_mem_config_t mi_os_mem_config_default = {
   false,    // has transparent huge pages? (if true we purge in (aligned) large page size chunks only to not fragment such pages)
   false,    // is elevated? (set in `_mi_os_init`)
   false,    // has pointer authentication? (only detected with `MI_PAC=ON`)
-  false     // has memory tagging? (if true, all non-large OS memory supports memory tagging)
+  false,    // has memory tagging? (if true, all non-large OS memory supports memory tagging)
+  false     // has guard regions? (detected in `_mi_prim_mem_init`)
 };
 
 // The OS memory configuration in the sealed process data (zero until `_mi_os_init`)
@@ -90,6 +91,10 @@ bool _mi_os_has_reset(void) {
 
 bool _mi_os_has_thp(void) {
   return mi_os_mem_config()->has_transparent_huge_pages;
+}
+
+bool _mi_os_has_guard_regions(void) {
+  return mi_os_mem_config()->has_guard_regions;
 }
 
 bool _mi_os_has_memtag(void) {

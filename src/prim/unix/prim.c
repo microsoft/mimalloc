@@ -131,6 +131,22 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MADV_FREE  POSIX_MADV_FREE
 #endif
 
+// Use lightweight guard regions (`MADV_GUARD_INSTALL`, Linux 6.13+) for guard pages if available.
+//
+// These are installed in the page table without splitting the VMA and only take
+// the kernel mmap lock for reading, while `mprotect` on a single page splits
+// the VMA and can serialize all threads on the kernel mmap write lock.
+#if !defined(MI_GUARD_ADVICE) && defined(__linux__) && !defined(__ANDROID__)
+  // use guard regions if the kernel supports them (detected at startup)
+  #define MI_GUARD_ADVICE 1
+#endif
+
+#if MI_GUARD_ADVICE && !defined(MADV_GUARD_INSTALL)
+  // for older kernel headers
+  #define MADV_GUARD_INSTALL 102
+  #define MADV_GUARD_REMOVE 103
+#endif
+
 #define MI_UNIX_MAX_THP_PAGE_SIZE (8*MI_MiB)        // above this we do not use madvise for transparent huge pages (see issue #1431)
 
 //------------------------------------------------------------------------------------
@@ -398,6 +414,29 @@ static bool unix_detect_memtag(mi_os_mem_config_t* config) {
   return false;
 }
 
+static int unix_madvise(void* addr, size_t size, int advice);
+
+// Detect if the kernel supports lightweight guard regions by installing a guard marker in a scratch mapping.
+static bool unix_detect_guard_regions(size_t page_size) {
+  #if MI_GUARD_ADVICE
+  const int prot_flags = PROT_READ | PROT_WRITE;
+  const int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+
+  void* p = mmap(NULL, 2 * page_size, prot_flags, flags, -1, 0);
+  if (p == MAP_FAILED || p == NULL) {
+    return false;
+  }
+
+  const bool ok = (unix_madvise(p, page_size, MADV_GUARD_INSTALL) == 0);
+  munmap(p, 2 * page_size);
+
+  return ok;
+  #else
+  MI_UNUSED(page_size);
+  return false;
+  #endif
+}
+
 void _mi_prim_mem_init( mi_os_mem_config_t* config )
 {
   long psize = sysconf(_SC_PAGESIZE);
@@ -414,6 +453,7 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   config->has_transparent_huge_pages = (config->large_page_size <= MI_UNIX_MAX_THP_PAGE_SIZE) && unix_detect_thp();
   config->has_overcommit = unix_detect_overcommit();
   config->virtual_address_bits = unix_detect_virtual_address_bits();
+  config->has_guard_regions = unix_detect_guard_regions(config->page_size);
   #if MI_MTE >= 2
   if (!unix_detect_memtag_cpu()) {
     _mi_fatal_error("built with MI_MTE=ON but the CPU does not support memory tagging (MTE)\n");
@@ -843,16 +883,45 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
 
 int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) {
   if (set_guard) {
+    #if MI_GUARD_ADVICE
+    if (_mi_os_has_guard_regions()) {
+      // a guard marker discards the contents and makes the range inaccessible, committed or not
+      int err;
+      while ((err = unix_madvise(start, size, MADV_GUARD_INSTALL)) == EAGAIN) { /* try again */ };
+      if (err == 0) {
+        return 0;
+      }
+
+      // the range does not support markers (e.g. it is locked); from now on, removing a guard needs `mprotect` as well
+      if (mi_atomic_exchange_acq_rel(&_mi_process.os.guard_protect_used, (size_t)1) == 0) {
+        _mi_verbose_message("guard markers are not supported on a range (error %d), falling back to mprotect\n", err);
+      }
+    }
+    #endif
     // `mprotect` also works on reserved memory, so committed or not, we release the physical memory and protect
     unix_madvise_release(start, size);  // best effort
     return _mi_prim_protect(start, size, MI_PROTECT_NONE);
   }
-  else if (is_committed) {
-    const int err = _mi_prim_protect(start, size, MI_PROTECT_READWRITE);
-    return (err != 0 ? err : unix_madvise_reuse(start, size));
-  }
   else {
-    return 0;  // stays inaccessible until committed
+    #if MI_GUARD_ADVICE
+    if (_mi_os_has_guard_regions()) {
+      // always remove a marker, as `_mi_prim_commit` (`mprotect`) does not remove it
+      // if removing fails (e.g. for `memfd_secret` memory) or a guard ever fell back to `mprotect`,
+      // we restore access with `mprotect` as well
+      int err;
+      while ((err = unix_madvise(start, size, MADV_GUARD_REMOVE)) == EAGAIN) { /* try again */ };
+      if (err == 0 && mi_atomic_load_acquire(&_mi_process.os.guard_protect_used) == 0) {
+        return 0;
+      }
+    }
+    #endif
+    if (is_committed) {
+      const int err = _mi_prim_protect(start, size, MI_PROTECT_READWRITE);
+      return (err != 0 ? err : unix_madvise_reuse(start, size));
+    }
+    else {
+      return 0;  // stays inaccessible until committed
+    }
   }
 }
 
