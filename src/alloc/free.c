@@ -471,7 +471,7 @@ static mi_decl_forceinline void mi_free_nonnull(void* p, mi_page_t* page, bool a
   }
 }
 
-mi_decl_func_align void mi_free(void* p) mi_attr_noexcept {
+mi_decl_func_offset_align void mi_free(void* p) mi_attr_noexcept {
   mi_page_t* page = NULL;
   if mi_likely(mi_ptr_page_is_valid(p,"mi_free",&page)) {
     mi_free_nonnull(p, page, true /* allow reclaim? */);
@@ -514,14 +514,14 @@ void _mi_free_subproc_safe(void* p) mi_attr_noexcept {
   }
 }
 
-mi_decl_func_align void mi_free_small(void* p) mi_attr_noexcept {
+mi_decl_func_offset_align void mi_free_small(void* p) mi_attr_noexcept {
   mi_page_t* page = NULL;
   if mi_likely(mi_ptr_page_is_valid_ex(p,"mi_free_small",true /* is_small? */,true /*check p for null*/, &page)) {
     mi_free_nonnull(p, page, true /* allow reclaim? */);
   }
 }
 
-mi_decl_func_align void mi_free_small_nonnull(void* p) mi_attr_noexcept {
+mi_decl_func_offset_align void mi_free_small_nonnull(void* p) mi_attr_noexcept {
   mi_assert(p!=NULL);
   mi_page_t* page = NULL;
   if mi_likely(mi_ptr_page_is_valid_ex(p,"mi_free_small_nonnull",true /* is_small? */,false /*check p for null*/, &page)) {
@@ -563,7 +563,7 @@ mi_decl_func_align void mi_free_small_local_nonnull(void* p) mi_attr_noexcept {
 // Free variants
 // ------------------------------------------------------
 
-mi_decl_func_align void mi_free_sized(void* p, size_t size) mi_attr_noexcept {
+mi_decl_func_offset_align void mi_free_sized(void* p, size_t size) mi_attr_noexcept {
   MI_UNUSED_RELEASE(size);
   #if MI_DEBUG
     const mi_page_t* const page = mi_ptr_page_validate(p,"mi_free_sized");
@@ -599,7 +599,7 @@ mi_decl_func_align void mi_free_sized(void* p, size_t size) mi_attr_noexcept {
   }
 }
 
-mi_decl_func_align void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
+mi_decl_func_offset_align void mi_free_sized_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept {
   mi_assert((mi_addr(p) % alignment) == 0);
   // If the alignment is smaller than the `size`, then for `size <= MI_SMALL_SIZE_MAX`
   // the block must be allocated within a small page and can thus be handled safely by `mi_free_sized`.
