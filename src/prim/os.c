@@ -885,9 +885,11 @@ static int mi_os_prim_guard(void* start, size_t size, bool set, bool is_committe
   #if MI_OS_HAS_GUARD_MARKS
   if (gstate != NULL) {
     if (set && mi_atomic_load_relaxed(&gstate->used_protect) == 0) {
-      const int merr = _mi_prim_guard_mark(start, size, true);
+      const bool first = (mi_atomic_load_relaxed(&gstate->used_mark) == 0);
+      int merr = (first ? _mi_prim_guard_mark_verify(start, size) : 0);
+      if (merr == 0) { merr = _mi_prim_guard_mark(start, size, true); }
       if (merr == 0) {
-        if (mi_atomic_load_relaxed(&gstate->used_mark) == 0) { mi_atomic_store_relaxed(&gstate->used_mark, 1); }
+        if (first) { mi_atomic_store_relaxed(&gstate->used_mark, 1); }
         return 0;
       }
       _mi_verbose_message("unable to set a guard mark, using memory protection instead (error: %d)\n", merr);

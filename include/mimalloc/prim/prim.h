@@ -86,6 +86,9 @@ int _mi_prim_guard(void* addr, size_t size, bool set_guard, bool is_committed);
 // Removing does not restore memory protection. Only used if `MI_OS_HAS_GUARD_MARKS`. Returns error code or 0 on success.
 int _mi_prim_guard_mark(void* addr, size_t size, bool set_mark);
 
+// Verify that guard marks are effective (on the given range). Returns error code or 0 on success.
+int _mi_prim_guard_mark_verify(void* addr, size_t size);
+
 // Memory access protection
 typedef enum mi_protect_e {
   MI_PROTECT_NONE,       // inaccessible

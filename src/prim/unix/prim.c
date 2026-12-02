@@ -872,6 +872,14 @@ int _mi_prim_guard_mark(void* start, size_t size, bool set_mark) {
   while ((err = unix_madvise(start, size, (set_mark ? MADV_GUARD_INSTALL : MADV_GUARD_REMOVE))) == EAGAIN) { /* try again */ };
   return err;
 }
+
+// Emulators like `qemu-user` may ignore unknown advice (returning success), making guard marks ineffective.
+int _mi_prim_guard_mark_verify(void* start, size_t size) {
+  const int saved_errno = errno;
+  const int err = unix_madvise(start, size, -1 /* invalid advice */);
+  errno = saved_errno;
+  return (err == 0 ? ENOTSUP : 0);
+}
 #endif
 
 
