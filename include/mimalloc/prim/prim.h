@@ -38,6 +38,7 @@ typedef struct mi_os_mem_config_s {
   bool    is_elevated;            // running with elevated privileges (e.g. setuid)? (set in `_mi_os_init`)
   bool    has_pac;                // true if generic pointer authentication (`pacga`) is supported (only detected with `MI_PAC=ON`)
   bool    has_memtag;             // true if memory tagging (MTE) is enabled; all non-large OS memory then supports tagging
+  bool    has_guard_regions;      // true if lightweight guard regions are supported (`MADV_GUARD_INSTALL` on Linux 6.13+)
 } mi_os_mem_config_t;
 
 // Initialize

@@ -52,6 +52,7 @@ typedef struct mi_os_state_s {
   _Atomic(size_t)     large_page_backoff;       // skip large OS page allocation while > 0 (set after a failed attempt)
   _Atomic(size_t)     huge_page_unavailable;    // set once a huge (1GiB) OS page allocation failed
   _Atomic(size_t)     lazy_reset_unavailable;   // set if a lazy reset (`MADV_FREE`) is not supported (and we use `MADV_DONTNEED`)
+  _Atomic(size_t)     guard_protect_used;       // set if a `MADV_GUARD_INSTALL` had to fall back to `mprotect`
 } mi_os_state_t;
 
 
