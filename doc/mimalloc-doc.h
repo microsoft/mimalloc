@@ -1627,7 +1627,9 @@ void mi_stats_merge(void);
 /// (as on mi_heap_delete()). Attach a page profiler with mi_heap_profile() before the
 /// heap allocates, and keep it attached until the heap is deleted or destroyed;
 /// otherwise acquisitions and releases do not balance. All releases are reported before
-/// mi_heap_delete() or mi_heap_destroy() returns.
+/// mi_heap_delete() or mi_heap_destroy() returns. The `on_page` callback is not guarded
+/// against reentrancy: it must either not allocate from or free to the profiled heap, or
+/// be reentrant.
 ///
 /// **Environment-based profiling**
 ///

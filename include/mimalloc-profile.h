@@ -48,6 +48,8 @@ typedef void   (mi_cdecl mi_profiler_on_snapshot_fun)(mi_profiler_t* profiler);
 // Returning `false` for a fresh page vetoes it: the page allocation fails like out-of-memory, and the profilers that
 // accepted the page before are released again. The return value is ignored for releases and for pages that move to
 // another heap (e.g. on `mi_heap_delete`). See `mi_heap_profile` for the lifetime rules.
+// mimalloc does not guard `on_page` against reentrancy: if the callback allocates from or frees to the profiled heap,
+// it can be called again recursively. Either do not use the profiled heap inside the callback, or make it reentrant.
 typedef bool (mi_cdecl mi_profiler_on_page_fun)(mi_profiler_t* profiler, mi_heap_t* heap, bool alloc, size_t page_size, size_t block_size);
 
 // A profiler
