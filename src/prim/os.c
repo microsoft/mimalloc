@@ -330,6 +330,10 @@ size_t _mi_os_secure_guard_page_size(void) {
   #endif
 }
 
+
+// forward declaration
+static bool mi_os_guardx(void* addr, size_t size, bool set, bool is_committed, mi_guard_state_t* gstate);
+
 // Set or reset a guard page. The memid `initially_committed` is the accounted commit state
 // of the guard page which must not change between a set and reset (see `_mi_prim_guard`).
 static bool mi_os_secure_guard_page(void* addr, mi_memid_t memid, bool set) {
@@ -344,7 +348,7 @@ static bool mi_os_secure_guard_page(void* addr, mi_memid_t memid, bool set) {
     ok = (set || memid.initially_committed ? (*commit_fun)(!set /* commit */, addr, size, NULL, arena->commit_fun_arg) : true);
   }
   else {
-    ok = (set ? _mi_os_guard(addr, size, memid.initially_committed) : _mi_os_unguard(addr, size, memid.initially_committed));
+    ok = mi_os_guardx(addr, size, set, memid.initially_committed, mi_memid_guard_state(memid));
   }
   if (!ok) {
     _mi_error_message(EINVAL, "secure level %d, but failed to %s guard page (at %p of size %zu)\n", MI_SECURE, (set ? "set" : "reset"), addr, size);
@@ -874,12 +878,41 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
 
 
 // Set (or reset) a guard range (see `_mi_prim_guard` for the meaning of `is_committed`).
-static bool mi_os_guardx(void* addr, size_t size, bool set, bool is_committed) {
+// If `gstate != NULL`, we use a lightweight mark if possible, and track in `gstate` which methods were used
+// so a reset can undo both (as we do not track the method per range).
+static int mi_os_prim_guard(void* start, size_t size, bool set, bool is_committed, mi_guard_state_t* gstate) {
+  int err = 0;
+  #if MI_OS_HAS_GUARD_MARKS
+  if (gstate != NULL) {
+    if (set && mi_atomic_load_relaxed(&gstate->used_protect) == 0) {
+      const bool first = (mi_atomic_load_relaxed(&gstate->used_mark) == 0);
+      int merr = (first ? _mi_prim_guard_mark_verify(start, size) : 0);
+      if (merr == 0) { merr = _mi_prim_guard_mark(start, size, true); }
+      if (merr == 0) {
+        if (first) { mi_atomic_store_relaxed(&gstate->used_mark, 1); }
+        return 0;
+      }
+      _mi_verbose_message("unable to set a guard mark, using memory protection instead (error: %d)\n", merr);
+      mi_atomic_store_relaxed(&gstate->used_protect, 1);  // from now on, use protection for this area
+    }
+    else if (!set && mi_atomic_load_relaxed(&gstate->used_mark) != 0) {
+      err = _mi_prim_guard_mark(start, size, false);
+      if (mi_atomic_load_relaxed(&gstate->used_protect) == 0) return err;  // only marks were used
+    }
+  }
+  #else
+  MI_UNUSED(gstate);
+  #endif
+  const int perr = _mi_prim_guard(start, size, set, is_committed);
+  return (err != 0 ? err : perr);
+}
+
+static bool mi_os_guardx(void* addr, size_t size, bool set, bool is_committed, mi_guard_state_t* gstate) {
   // page align conservatively within the range
   size_t csize = 0;
   void* start = mi_os_page_align_area_conservative(addr, size, &csize);
   if (csize == 0) return false;
-  int err = _mi_prim_guard(start, csize, set, is_committed);
+  int err = mi_os_prim_guard(start, csize, set, is_committed, gstate);
   if (err != 0) {
     _mi_warning_message("cannot %s guard OS memory (error: %d (0x%x), address: %p, size: 0x%zx bytes)\n", (set ? "set" : "reset"), err, err, start, csize);
   }
@@ -887,13 +920,13 @@ static bool mi_os_guardx(void* addr, size_t size, bool set, bool is_committed) {
 }
 
 // Make a range inaccessible
-bool _mi_os_guard(void* addr, size_t size, bool is_committed) {
-  return mi_os_guardx(addr, size, true, is_committed);
+bool _mi_os_guard(void* addr, size_t size, bool is_committed, mi_guard_state_t* gstate) {
+  return mi_os_guardx(addr, size, true, is_committed, gstate);
 }
 
 // Make a range accessible again (if it is accounted as committed)
-bool _mi_os_unguard(void* addr, size_t size, bool is_committed) {
-  return mi_os_guardx(addr, size, false, is_committed);
+bool _mi_os_unguard(void* addr, size_t size, bool is_committed, mi_guard_state_t* gstate) {
+  return mi_os_guardx(addr, size, false, is_committed, gstate);
 }
 
 

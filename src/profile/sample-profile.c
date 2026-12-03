@@ -19,10 +19,12 @@ terms of the MIT license. A copy of the license can be found in the file
 
 size_t _mi_theap_update_sample_rate(mi_theap_t* theap) {
   const size_t old_sample_rate = theap->sample_rate;
-  theap->sample_rate = theap->profile_sample_rate;
-  if (theap->sample_rate == 0 || (theap->guarded_sample_rate!=0 && theap->sample_rate > theap->guarded_sample_rate)) {
-    theap->sample_rate = theap->guarded_sample_rate;
+  size_t sample_rate = theap->guarded_sample_rate;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    const size_t rate = theap->profilers[i].sample_rate;
+    if (rate!=0 && (sample_rate==0 || rate < sample_rate)) { sample_rate = rate; }
   }
+  theap->sample_rate = sample_rate;
   if (theap->sample_countdown > theap->sample_rate) {
     theap->sample_countdown = theap->sample_rate;  // todo: adjust difference?
   }
@@ -30,14 +32,28 @@ size_t _mi_theap_update_sample_rate(mi_theap_t* theap) {
 }
 
 // Restart the sample countdown at the nearest profile or guarded countdown.
-// These bytes are counted down from both in advance, so the next sample only counts the bytes beyond it.
+// These bytes are counted down from all in advance, so the next sample only counts the bytes beyond it.
 static void mi_theap_sample_countdown_restart(mi_theap_t* theap) {
   size_t countdown = theap->sample_rate;
-  if (theap->profile_sample_rate!=0 && theap->profile_sample_countdown < countdown) { countdown = theap->profile_sample_countdown; }
   if (theap->guarded_sample_rate!=0 && theap->guarded_sample_countdown < countdown) { countdown = theap->guarded_sample_countdown; }
-  if (theap->profile_sample_rate!=0) { theap->profile_sample_countdown -= countdown; }
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    const mi_theap_profiler_t* const tp = &theap->profilers[i];
+    if (tp->sample_rate!=0 && tp->sample_countdown < countdown) { countdown = tp->sample_countdown; }
+  }
   if (theap->guarded_sample_rate!=0) { theap->guarded_sample_countdown -= countdown; }
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_theap_profiler_t* const tp = &theap->profilers[i];
+    if (tp->sample_rate!=0) { tp->sample_countdown -= countdown; }
+  }
   theap->sample_countdown = countdown;
+}
+
+// Count the requested bytes down from a derived countdown; returns the bytes beyond the countdown (and a sample is due if this is not 0).
+static uint64_t mi_sample_countdown_sub(size_t rate, size_t* countdown, uint64_t requested) {
+  mi_assert_internal(rate!=0 || *countdown==0);
+  if (rate==0) return 0;
+  if (requested <= *countdown) { *countdown -= (size_t)requested; return 0; }
+  return requested - *countdown;
 }
 
 // The bytes beyond a derived countdown that were counted in a batch before this allocation (and count towards the next sample).
@@ -50,6 +66,8 @@ static uint64_t mi_sample_carry(uint64_t excess, size_t req_size, size_t rate) {
 static size_t mi_sample_countdown_next(size_t rate, uint64_t carry) {
   return (carry < rate ? rate - (size_t)carry : 0);
 }
+
+static void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage);
 
 // Called when the theap sample countdown <= req_size; should call guarded or profiled allocation.
 static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage)
@@ -77,8 +95,6 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
   mi_assert_internal(theap->sample_rate > 0);
   mi_assert_internal(theap->sample_rate <= SIZE_MAX/2);
   mi_assert_internal(theap->sample_rate >= theap->sample_countdown);
-  mi_assert_internal(theap->profile_sample_rate!=0 || theap->profile_sample_countdown==0);
-  mi_assert_internal(theap->guarded_sample_rate!=0 || theap->guarded_sample_countdown==0);
 
   // the requested bytes beyond the countdown (which was already counted down from the derived countdowns at restart)
   const uint64_t requested = (uint64_t)(req_size - theap->sample_countdown) + theap->sample_requested;
@@ -86,22 +102,26 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
   theap->sample_requested = 0;
 
   // update the derived countdowns; a sample is due if the requested bytes exceed its countdown
-  uint64_t profile_excess = 0;
-  uint64_t guarded_excess = 0;
-  uint64_t profile_requested = 0;
-  if (theap->profile_sample_rate!=0) {
-    profile_requested = (theap->profile_sample_rate - theap->profile_sample_countdown) + requested;  // since the last profile sample
-    if (requested <= theap->profile_sample_countdown) { theap->profile_sample_countdown -= (size_t)requested; } else { profile_excess = requested - theap->profile_sample_countdown; }
-  }
-  if (theap->guarded_sample_rate!=0) {
-    if (requested <= theap->guarded_sample_countdown) { theap->guarded_sample_countdown -= (size_t)requested; } else { guarded_excess = requested - theap->guarded_sample_countdown; }
+  const uint64_t guarded_excess = mi_sample_countdown_sub(theap->guarded_sample_rate, &theap->guarded_sample_countdown, requested);
+  uint64_t profile_requested[MI_PROFILERS_MAX];  // the requested bytes since the last sample for each due profiler (or 0 if not due)
+  uint64_t profile_carry[MI_PROFILERS_MAX];
+  bool profile_due = false;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_theap_profiler_t* const tp = &theap->profilers[i];
+    const uint64_t since_last = (uint64_t)(tp->sample_rate - tp->sample_countdown) + requested;
+    const uint64_t excess = mi_sample_countdown_sub(tp->sample_rate, &tp->sample_countdown, requested);
+    profile_carry[i] = mi_sample_carry(excess, req_size, tp->sample_rate);
+    profile_requested[i] = (excess > 0 ? since_last - profile_carry[i] : 0);
+    profile_due = (profile_due || excess > 0);
   }
 
   void* p;
-  if (profile_excess > 0) {
-    const uint64_t carry = mi_sample_carry(profile_excess, req_size, theap->profile_sample_rate);
-    p = _mi_theap_malloc_profiled(theap,size,profile_requested - carry,zero,ppage);  // can update the profile sample rate
-    theap->profile_sample_countdown = mi_sample_countdown_next(theap->profile_sample_rate, carry);
+  if (profile_due) {
+    p = mi_theap_malloc_profiled(theap,size,profile_requested,zero,ppage);  // can update the profile sample rates
+    for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+      mi_theap_profiler_t* const tp = &theap->profilers[i];
+      if (profile_requested[i]!=0) { tp->sample_countdown = mi_sample_countdown_next(tp->sample_rate, profile_carry[i]); }
+    }
     if (guarded_excess > 0) { theap->guarded_sample_countdown = 0; }  // retry at the next allocation
   }
   else if (guarded_excess > 0) {
@@ -130,139 +150,6 @@ mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* the
 
 
 
-//----------------------------------------------------------------------------
-// Util
-//----------------------------------------------------------------------------
-
-static mi_profiler_t* mi_heap_profiler(const mi_heap_t* heap) {
-  return mi_atomic_load_ptr_acquire(mi_profiler_t,&heap->profiler);
-}
-
-static mi_profiler_t* mi_theap_get_enabled_profiler(const mi_theap_t* theap) {
-  mi_heap_t* const heap = mi_theap_heap(theap);
-  mi_profiler_t* prof = mi_atomic_load_ptr_acquire(mi_profiler_t, &heap->profiler);
-  if (prof!=NULL && mi_profiler_is_enabled(prof) && prof->on_alloc != NULL) {
-    return prof;
-  }
-  else {
-    return NULL;
-  }
-}
-
-//----------------------------------------------------------------------------
-// Profile an allocation
-//-----------------------------------------------------------------------------
-
-// The header of a profiled block (followed by the user data of the sample data, and then the user object)
-typedef struct mi_profiled_block_s {
-  mi_block_t                block;          // `next` is `MI_BLOCK_TAG_PROFILED`
-  size_t                    profiler_state; // the profiler state when sampled; `on_free` is only called if it is still the same generation
-  mi_profiler_sample_data_t sample_data;
-} mi_profiled_block_t;
-
-// call `on_alloc`; allocations made by the profiler itself (e.g. by `backtrace`) are not sampled
-static size_t mi_profiler_on_alloc(mi_theap_t* theap, mi_profiler_t* prof, mi_profiler_sample_data_t* data, void* p, size_t req_size, uint64_t requested_since_last_sample) {
-  mi_tld_t* const tld = theap->tld;
-  tld->in_profiler = true;
-  const size_t new_sample_rate = (*prof->on_alloc)(prof, data, p, req_size, theap->profile_sample_rate, requested_since_last_sample, mi_theap_heap(theap));
-  tld->in_profiler = false;
-  return new_sample_rate;
-}
-
-mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, uint64_t requested_since_last_sample, bool zero, mi_page_t** ppage) mi_attr_noexcept
-{
-  mi_assert_internal(theap!=NULL);
-  mi_assert_internal(size>=MI_PADDING_SIZE);
-  const size_t req_size = size - MI_PADDING_SIZE;
-  mi_profiler_t* const prof = mi_theap_get_enabled_profiler(theap);
-  if (prof == NULL) { return _mi_malloc_generic_no_sample(theap,size,zero,ppage); }
-  mi_assert_internal(prof!=NULL && prof->on_alloc!=NULL && mi_profiler_is_enabled(prof));
-
-  void* p = NULL;
-  size_t new_sample_rate = 0;
-  if (prof->on_free==NULL || prof->sample_data_size==0) {
-    // just allocate without profiler data
-    p = _mi_malloc_generic_no_sample(theap,size,zero,ppage);
-    if (p==NULL) { return p; }
-    if (prof->on_alloc!=NULL) {
-      // we are just allocation profiling (not heap profiling as on_free == NULL)
-      new_sample_rate = mi_profiler_on_alloc(theap, prof, NULL /* no data */, p, req_size, requested_since_last_sample);
-    }
-  }
-  else {
-    // overallocate a larger block to store the profiler data
-    // [MI_BLOCK_TAG_PROFILED] [profiler state] [ ... profile data ... ] [... user data ...]
-    const size_t sample_user_data_size = mi_align_up(prof->sample_data_size > MI_PROFILE_SAMPLE_DATA_MAX_SIZE ? MI_PROFILE_SAMPLE_DATA_MAX_SIZE : prof->sample_data_size, sizeof(void*));
-    const size_t header_size           = sizeof(mi_profiled_block_t) + sample_user_data_size;  // one void* too many just in case
-    const size_t user_offset           = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
-    const size_t oversize              = user_offset + size;
-    mi_page_t* page = NULL;
-    mi_profiled_block_t* const pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,zero,&page);
-    if (pblock==NULL) return NULL;
-    mi_block_t* const block = &pblock->block;
-    mi_assert_internal(page!=NULL);
-    if (ppage!=NULL) { *ppage = page; }
-    #if MI_PAGE_META_SMALL_IS_ALIGNED
-    // we should never allocate something allocated as small in a non-small page or otherwise aligned mi_free_small may fail.
-    // (that is why we need to limit the profiler_data_size as well)
-    // we should never allocate something allocated as small in a non-small page or otherwise aligned mi_free_small may fail.
-    if (size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE); }
-    #endif
-
-    // Set up the profiled block as an interior pointer so the interior "slow" path is taken on mi_free (where we catch it to call on_free)
-    mi_page_set_has_interior_pointers(page, true);
-    mi_atomic_store_relaxed(&block->next, MI_BLOCK_TAG_PROFILED);
-    p = mi_ptr_bounded((uint8_t*)block + user_offset, mi_bounds_user_size(req_size));  // exclude the profile data in front
-    pblock->profiler_state = mi_profiler_state(prof);
-    mi_profiler_sample_data_t* const sample_data = &pblock->sample_data;
-    sample_data->user_data_size = sample_user_data_size;
-
-    // and call the profiler on_alloc
-    if (prof->on_alloc!=NULL) {
-      new_sample_rate = mi_profiler_on_alloc(theap, prof, sample_data, p, req_size, requested_since_last_sample);
-    }
-  }
-  if (new_sample_rate!=0) {
-    new_sample_rate = _mi_profiler_next_sample_rate(theap, prof, new_sample_rate);
-    if (new_sample_rate != (size_t)theap->profile_sample_rate) { _mi_theap_set_profile_sample_rate(theap,new_sample_rate); }
-  }
-  mi_theap_stat_counter_increase(theap,profile_samples,1);
-  return p;
-}
-
-void _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p) {
-  mi_assert_internal(mi_block_ptr_is_sampled(block,p));
-
-  // get the heap and profiler
-  mi_heap_t* const heap = mi_page_heap(page);
-  if (heap==NULL) return;
-  mi_profiler_t* prof = mi_heap_profiler(heap);
-  if (prof==NULL || prof->on_free==NULL) return;
-
-  // only call `on_free` if the block was sampled by this profiler since it was last attached (even if it is stopped now)
-  // (as the sample data may otherwise refer to deallocated data from a previous profiler)
-  mi_profiled_block_t* const pblock = (mi_profiled_block_t*)block;
-  if ((pblock->profiler_state >> 1) != (mi_profiler_state(prof) >> 1)) return;  // compare generations
-  (*prof->on_free)(prof, &pblock->sample_data, p, heap);
-}
-
-
-//----------------------------------------------------------------------------
-// Profiling API
-//-----------------------------------------------------------------------------*
-
-size_t _mi_theap_set_profile_sample_rate(mi_theap_t* theap, size_t sample_rate) {
-  const size_t old_sample_rate = theap->profile_sample_rate;
-  theap->profile_sample_rate = (sample_rate > MI_SAMPLE_RATE_MAX ? MI_SAMPLE_RATE_MAX : sample_rate);
-  _mi_theap_update_sample_rate(theap);
-  // The shared countdown is already deducted from the profile countdown.
-  const size_t max_countdown = mi_sample_countdown_next(theap->profile_sample_rate, theap->sample_countdown);
-  if (theap->profile_sample_countdown > max_countdown) {
-    theap->profile_sample_countdown = max_countdown;
-  }
-  return old_sample_rate;
-}
-
 // Draws an integer approximating Exp(scale) to give a poisson distribution,
 // instead of a fixed period, which avoids sampling bias from allocation
 // patterns that happen to align with a constant period
@@ -281,89 +168,330 @@ static size_t mi_exp_sample(mi_theap_t* theap, size_t scale) {
   return next + (((scale & 0xFF) * ln_q8) >> 8) + 1;  // `scale*ln_q8/256`; +1 avoids a zero threshold
 }
 
-size_t _mi_profiler_next_sample_rate(mi_theap_t* theap, const mi_profiler_t* prof, size_t sample_rate) {
+// randomized (Poisson) with mean `sample_rate` unless `prof->use_fixed_sample_rate`
+static size_t mi_profiler_next_sample_rate(mi_theap_t* theap, const mi_profiler_t* prof, size_t sample_rate) {
   return (prof->use_fixed_sample_rate ? sample_rate : mi_exp_sample(theap, sample_rate));
 }
 
+//----------------------------------------------------------------------------
+// Theap profiler sampling state
+//----------------------------------------------------------------------------
+
+// A profiler is active if it is enabled and has an `on_alloc` callback (which is not the case for `mi_nosample_profiler`)
+static bool mi_profiler_is_active(const mi_profiler_t* prof) {
+  return (prof!=NULL && prof->on_alloc!=NULL && mi_profiler_is_enabled(prof));
+}
+
+static mi_profiler_t* mi_heap_profiler_at(const mi_heap_t* heap, size_t i) {
+  return mi_atomic_load_ptr_acquire(mi_profiler_t,&heap->profilers[i]);
+}
+
+static void mi_theap_profiler_set_sample_rate(mi_theap_t* theap, size_t i, size_t sample_rate) {
+  mi_theap_profiler_t* const tp = &theap->profilers[i];
+  tp->sample_rate = (sample_rate > MI_SAMPLE_RATE_MAX ? MI_SAMPLE_RATE_MAX : sample_rate);
+  _mi_theap_update_sample_rate(theap);
+  // The shared countdown is already deducted from the profile countdown.
+  const size_t max_countdown = mi_sample_countdown_next(tp->sample_rate, theap->sample_countdown);
+  if (tp->sample_countdown > max_countdown) {
+    tp->sample_countdown = max_countdown;
+  }
+}
+
+// Returns the profiler at slot `i` of the theap's heap, and resets the theap sampling state for that slot if the profiler changed.
+static mi_profiler_t* mi_theap_profiler_sync(mi_theap_t* theap, size_t i) {
+  mi_profiler_t* const prof = mi_heap_profiler_at(mi_theap_heap(theap), i);
+  mi_theap_profiler_t* const tp = &theap->profilers[i];
+  if (tp->profiler != prof) {
+    mi_theap_profiler_set_sample_rate(theap, i, 0);
+    tp->profiler = prof;
+    tp->reserved = 0;
+  }
+  return prof;
+}
+
+static size_t mi_profiler_initial_sample_rate(const mi_profiler_t* prof) {
+  return (prof->initial_sample_rate > 0 ? prof->initial_sample_rate : mi_max(1, mi_option_get_size(mi_option_profile_sample_rate)));
+}
+
+// Start (or stop) sampling for each attached profiler that is enabled (or disabled)
+void _mi_theap_profilers_check(mi_theap_t* theap) {
+  _mi_profiler_auto_check();  // e.g. activate profiling when a USDT tracer attaches
+  if (mi_atomic_load_relaxed(&_mi_process.profiler_generation) == 0) return;  // no profiler was ever attached
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* const prof = mi_theap_profiler_sync(theap, i);
+    const bool active = mi_profiler_is_active(prof);
+    const size_t sample_rate = theap->profilers[i].sample_rate;
+    if (active && sample_rate==0) {
+      mi_theap_profiler_set_sample_rate(theap, i, mi_profiler_next_sample_rate(theap, prof, mi_profiler_initial_sample_rate(prof)));
+    }
+    else if (!active && sample_rate!=0) {
+      mi_theap_profiler_set_sample_rate(theap, i, 0);
+    }
+  }
+}
+
+
+//----------------------------------------------------------------------------
+// Profile an allocation
+//-----------------------------------------------------------------------------
+
+// The header of a profiled block, followed by `count` entries with the sample data for each profiler with an `on_free`, and then the user object
+typedef struct mi_profiled_block_s {
+  mi_block_t                block;          // `next` is `MI_BLOCK_TAG_PROFILED`
+  size_t                    count;          // number of entries
+} mi_profiled_block_t;
+
+typedef struct mi_profiled_entry_s {
+  size_t                    size;           // byte size of this entry
+  size_t                    profiler_state; // the profiler state when sampled; `on_free` is only called if it is still the same generation
+  mi_profiler_sample_data_t sample_data;    // (followed by the rest of the user data)
+} mi_profiled_entry_t;
+
+static size_t mi_profiled_entry_size(const mi_profiler_t* prof) {
+  const size_t user_data_size = (prof->sample_data_size > MI_PROFILE_SAMPLE_DATA_MAX_SIZE ? MI_PROFILE_SAMPLE_DATA_MAX_SIZE : prof->sample_data_size);
+  return sizeof(mi_profiled_entry_t) + mi_align_up(user_data_size, sizeof(void*));  // one void* too many just in case
+}
+
+// call `on_alloc`; allocations made by the profiler itself (e.g. by `backtrace`) are not sampled
+static size_t mi_profiler_on_alloc(mi_theap_t* theap, size_t i, mi_profiler_t* prof, mi_profiler_sample_data_t* data, void* p, size_t req_size, uint64_t requested_since_last_sample) {
+  mi_tld_t* const tld = theap->tld;
+  tld->in_profiler = true;
+  const size_t new_sample_rate = (*prof->on_alloc)(prof, data, p, req_size, theap->profilers[i].sample_rate, requested_since_last_sample, mi_theap_heap(theap));
+  tld->in_profiler = false;
+  return new_sample_rate;
+}
+
+// Allocate and call `on_alloc` for each due profiler (where `requested_since_last_sample[i]!=0`)
+static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage)
+{
+  mi_assert_internal(theap!=NULL);
+  mi_assert_internal(size>=MI_PADDING_SIZE);
+  const size_t req_size = size - MI_PADDING_SIZE;
+
+  // determine the due profilers and the header size for those with an `on_free`
+  mi_heap_t* const heap = mi_theap_heap(theap);
+  mi_profiler_t* profs[MI_PROFILERS_MAX];
+  size_t profs_count = 0;
+  size_t count = 0;
+  size_t header_size = sizeof(mi_profiled_block_t);
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* prof = NULL;
+    if (requested_since_last_sample[i]!=0) {
+      prof = mi_heap_profiler_at(heap, i);
+      if (prof!=theap->profilers[i].profiler || !mi_profiler_is_active(prof)) { prof = NULL; }  // stopped or changed (see `_mi_theap_profilers_check`)
+    }
+    profs[i] = prof;
+    if (prof!=NULL) {
+      profs_count++;
+      if (prof->on_free!=NULL) { count++; header_size += mi_profiled_entry_size(prof); }
+    }
+  }
+  if (profs_count==0) { return _mi_malloc_generic_no_sample(theap,size,zero,ppage); }
+
+  void* p;
+  mi_profiled_entry_t* entry = NULL;
+  if (count==0) {
+    // just allocate without profiler data (as no profiler has an `on_free`)
+    p = _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+    if (p==NULL) { return p; }
+  }
+  else {
+    // overallocate a larger block to store the profiler data
+    // [MI_BLOCK_TAG_PROFILED] [count] ([size] [profiler state] [ ... profile data ... ])* [... user data ...]
+    const size_t user_offset = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
+    const size_t oversize    = user_offset + size;
+    mi_page_t* page = NULL;
+    mi_profiled_block_t* const pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,zero,&page);
+    if (pblock==NULL) return NULL;
+    mi_block_t* const block = &pblock->block;
+    mi_assert_internal(page!=NULL);
+    if (ppage!=NULL) { *ppage = page; }
+    #if MI_PAGE_META_SMALL_IS_ALIGNED
+    // we should never allocate something allocated as small in a non-small page or otherwise aligned mi_free_small may fail.
+    // (that is why we need to limit the profiler_data_size and `MI_PROFILERS_MAX` as well)
+    if (size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE); }
+    #endif
+
+    // Set up the profiled block as an interior pointer so the interior "slow" path is taken on mi_free (where we catch it to call on_free)
+    mi_page_set_has_interior_pointers(page, true);
+    mi_atomic_store_relaxed(&block->next, MI_BLOCK_TAG_PROFILED);
+    pblock->count = count;
+    entry = (mi_profiled_entry_t*)(pblock + 1);
+    p = mi_ptr_bounded((uint8_t*)block + user_offset, mi_bounds_user_size(req_size));  // exclude the profile data in front
+  }
+
+  // and call `on_alloc` for each due profiler
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* const prof = profs[i];
+    if (prof==NULL) continue;
+    mi_profiler_sample_data_t* sample_data = NULL;
+    if (prof->on_free!=NULL) {
+      mi_assert_internal(entry!=NULL);
+      entry->size = mi_profiled_entry_size(prof);
+      entry->profiler_state = mi_profiler_state(prof);
+      entry->sample_data.user_data_size = entry->size - sizeof(mi_profiled_entry_t);
+      sample_data = &entry->sample_data;
+      entry = (mi_profiled_entry_t*)((uint8_t*)entry + entry->size);
+    }
+    const size_t new_sample_rate = mi_profiler_on_alloc(theap, i, prof, sample_data, p, req_size, requested_since_last_sample[i]);
+    if (new_sample_rate!=0) {
+      mi_theap_profiler_set_sample_rate(theap, i, mi_profiler_next_sample_rate(theap, prof, new_sample_rate));
+    }
+  }
+  mi_theap_stat_counter_increase(theap,profile_samples,1);
+  return p;
+}
+
+// Find the profiler attached to the heap with the given generation (with an `on_free`)
+static mi_profiler_t* mi_heap_profiler_of_generation(const mi_heap_t* heap, size_t generation) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* const prof = mi_heap_profiler_at(heap, i);
+    if (prof!=NULL && prof->on_free!=NULL && (mi_profiler_state(prof) >> 1) == generation) { return prof; }
+  }
+  return NULL;
+}
+
+void _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p) {
+  mi_assert_internal(mi_block_ptr_is_sampled(block,p));
+  mi_heap_t* const heap = mi_page_heap(page);
+  if (heap==NULL) return;
+
+  // only call `on_free` for profilers that sampled the block since they were last attached (even if stopped now)
+  // (as the sample data may otherwise refer to deallocated data from a previous profiler)
+  mi_profiled_block_t* const pblock = (mi_profiled_block_t*)block;
+  mi_profiled_entry_t* entry = (mi_profiled_entry_t*)(pblock + 1);
+  for (size_t n = 0; n < pblock->count; n++) {
+    mi_profiler_t* const prof = mi_heap_profiler_of_generation(heap, entry->profiler_state >> 1);
+    if (prof!=NULL) { (*prof->on_free)(prof, &entry->sample_data, p, heap); }
+    entry = (mi_profiled_entry_t*)((uint8_t*)entry + entry->size);
+  }
+}
+
+
+//----------------------------------------------------------------------------
+// Profiling API
+//-----------------------------------------------------------------------------*
+
+
+// Installed in all slots of a heap that is excluded from profiling (see `mi_heap_profile_disable`)
 static const mi_profiler_t mi_nosample_profiler = { MI_PROFILE_VERSION, "nosample", NULL, 0, MI_SAMPLE_RATE_MAX, true, NULL, NULL, NULL, NULL, NULL, NULL };
 
-static bool mi_heap_set_profiler(mi_heap_t* heap, mi_profiler_t* profiler) {
-  if (!mi_heap_handle_is_valid(heap)) return false;
-  mi_profiler_t* previous = (profiler==NULL ? mi_atomic_load_ptr_acquire(mi_profiler_t,&heap->profiler) : NULL); // don't overwrite unless it is NULL
-  if (previous == &mi_nosample_profiler) return false;
-  return mi_atomic_cas_ptr_strong_release(mi_profiler_t, &heap->profiler, &previous, profiler);
+static bool mi_profilers_contain(_Atomic(mi_profiler_t*)* slots, const mi_profiler_t* profiler) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    if (mi_atomic_load_ptr_acquire(mi_profiler_t, &slots[i]) == profiler) return true;
+  }
+  return false;
 }
 
-// Called when a stopped profiler is attached: the fresh generation ensures `on_free` is
-// only called for allocations that are sampled by this profiler after it was attached.
-static void mi_profiler_new_generation(mi_profiler_t* profiler) {
-  if (profiler==NULL) return;
-  const size_t generation = mi_atomic_increment_relaxed(&_mi_process.profiler_generation) + 1;
-  mi_atomic_store_release(mi_profiler_pstate(profiler), generation << 1);
-}
-
-// Attach (or detach if `profiler==NULL`) a profiler to a heap or subprocess.
-// The new generation must be set before the profiler is published, as otherwise a concurrent free
-// could call `on_free` for a block sampled during a previous attachment (with the same generation).
-// A profiler compiled against an incompatible `mimalloc-profile.h` (where the `version` is likely 0) is never attached.
-static bool mi_profiler_is_valid(const mi_profiler_t* profiler) {
-  return (profiler!=NULL && profiler->version==MI_PROFILE_VERSION);
+// Add a profiler in the first free slot; fails if it is already present or if there is no free slot.
+static bool mi_profilers_add(_Atomic(mi_profiler_t*)* slots, mi_profiler_t* profiler) {
+  if (mi_profilers_contain(slots, profiler)) return false;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* expected = NULL;
+    if (mi_atomic_cas_ptr_strong_release(mi_profiler_t, &slots[i], &expected, profiler)) return true;
+  }
+  return false;
 }
 
 static const char* mi_profiler_name(const mi_profiler_t* profiler) {
   return (profiler->name!=NULL ? profiler->name : "unnamed");
 }
 
-static bool mi_profiler_attach(_Atomic(mi_profiler_t*)* slot, mi_profiler_t* profiler) {
-  if (profiler!=NULL && !mi_profiler_is_valid(profiler)) {
+// Remove a profiler (or all profilers if `profiler==NULL`, except for `mi_nosample_profiler`); returns `true` if any was removed.
+static bool mi_profilers_remove(_Atomic(mi_profiler_t*)* slots, mi_profiler_t* profiler, bool verbose) {
+  bool removed = false;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_profiler_t* expected = mi_atomic_load_ptr_acquire(mi_profiler_t, &slots[i]);
+    if (expected==NULL || expected==&mi_nosample_profiler || (profiler!=NULL && expected!=profiler)) continue;
+    if (mi_atomic_cas_ptr_strong_release(mi_profiler_t, &slots[i], &expected, NULL)) {
+      removed = true;
+      if (verbose) { _mi_verbose_message("profiler \"%s\" detached\n", mi_profiler_name(expected)); }
+    }
+  }
+  return removed;
+}
+
+// Called when a stopped profiler is attached: the fresh generation ensures `on_free` is
+// only called for allocations that are sampled by this profiler after it was attached.
+static void mi_profiler_new_generation(mi_profiler_t* profiler) {
+  const size_t generation = mi_atomic_increment_relaxed(&_mi_process.profiler_generation) + 1;
+  mi_atomic_store_release(mi_profiler_pstate(profiler), generation << 1);
+}
+
+// A profiler compiled against an incompatible `mimalloc-profile.h` (where the `version` is likely 0) is never attached.
+static bool mi_profiler_is_valid(const mi_profiler_t* profiler) {
+  return (profiler!=NULL && profiler->version==MI_PROFILE_VERSION);
+}
+
+// Attach a profiler to a heap or subprocess; this stops the profiler.
+// The new generation must be set before the profiler is published, as otherwise a concurrent free
+// could call `on_free` for a block sampled during a previous attachment (with the same generation).
+static bool mi_profiler_attach(_Atomic(mi_profiler_t*)* slots, mi_profiler_t* profiler) {
+  mi_assert_internal(profiler!=NULL);
+  if (!mi_profiler_is_valid(profiler)) {
     _mi_warning_message("cannot attach a profiler with version %zu as mimalloc expects version %d (recompile against the current mimalloc-profile.h)\n", profiler->version, MI_PROFILE_VERSION);
     return false;
   }
+  if (mi_profilers_contain(slots, profiler) || !mi_profilers_contain(slots, NULL)) return false;  // already attached, or no free slot
   mi_profiler_stop(profiler);
-  mi_profiler_t* expected = NULL;
-  if (profiler==NULL) {
-    expected = mi_atomic_load_ptr_acquire(mi_profiler_t,slot);
-  }
-  else {
-    if (mi_atomic_load_ptr_relaxed(mi_profiler_t,slot) != NULL) return false;  // don't overwrite unless it is NULL
-    mi_profiler_new_generation(profiler);
-  }
-  return mi_atomic_cas_ptr_strong_release(mi_profiler_t, slot, &expected, profiler);
+  mi_profiler_new_generation(profiler);
+  return mi_profilers_add(slots, profiler);
 }
 
 mi_decl_export bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler) {
-  // if (heap==NULL) { heap = mi_heap_main(); }
+  if (profiler==NULL) return mi_heap_profile_detach(heap, NULL);
   if (!mi_heap_handle_is_valid(heap)) return false;
-  return mi_profiler_attach(&heap->profiler, profiler);
+  return mi_profiler_attach(heap->profilers, profiler);
+}
+
+mi_decl_export bool mi_heap_profile_detach(mi_heap_t* heap, mi_profiler_t* profiler) {
+  if (!mi_heap_handle_is_valid(heap)) return false;
+  return (mi_profilers_remove(heap->profilers, profiler, false) || profiler==NULL);
 }
 
 mi_decl_export void mi_heap_profile_disable(mi_heap_t* heap) {
-  // if (heap==NULL) { heap = mi_heap_main(); }
-  mi_heap_set_profiler(heap,NULL);                   // first clear any previous one
-  mi_heap_set_profiler(heap,(mi_profiler_t*)&mi_nosample_profiler);  // and then install the nosample one
+  if (!mi_heap_handle_is_valid(heap)) return;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    mi_atomic_store_ptr_release(mi_profiler_t, &heap->profilers[i], (mi_profiler_t*)&mi_nosample_profiler);
+  }
 }
 
 mi_decl_export bool mi_subproc_profile(mi_subproc_id_t subproc_id, mi_profiler_t* profiler) {
+  if (profiler==NULL) return mi_subproc_profile_detach(subproc_id, NULL);
   mi_subproc_t* subproc = _mi_subproc_from_id(subproc_id);
   if (subproc==NULL) return false;
-  mi_profiler_t* const previous = mi_atomic_load_ptr_acquire(mi_profiler_t, &subproc->profiler);
-  if (!mi_profiler_attach(&subproc->profiler, profiler)) { return false; }
-  if (profiler!=NULL) { _mi_verbose_message("profiler \"%s\" attached\n", mi_profiler_name(profiler)); }
-  else if (previous!=NULL) { _mi_verbose_message("profiler \"%s\" detached\n", mi_profiler_name(previous)); }
+  if (!mi_profiler_attach(subproc->profilers, profiler)) return false;
+  _mi_verbose_message("profiler \"%s\" attached\n", mi_profiler_name(profiler));
   mi_lock(&subproc->heaps_lock) {
     for (mi_heap_t* heap = subproc->heaps; heap!=NULL; heap = heap->next) {
-      mi_heap_set_profiler(heap,profiler);
+      mi_profilers_add(heap->profilers, profiler);
     }
   }
   return true;
 }
 
-mi_decl_export bool mi_profile( mi_profiler_t* profiler) {
-  return mi_subproc_profile(mi_subproc_main(),profiler);
+mi_decl_export bool mi_subproc_profile_detach(mi_subproc_id_t subproc_id, mi_profiler_t* profiler) {
+  mi_subproc_t* subproc = _mi_subproc_from_id(subproc_id);
+  if (subproc==NULL) return false;
+  const bool removed = mi_profilers_remove(subproc->profilers, profiler, true);
+  mi_lock(&subproc->heaps_lock) {
+    for (mi_heap_t* heap = subproc->heaps; heap!=NULL; heap = heap->next) {
+      mi_profilers_remove(heap->profilers, profiler, false);
+    }
+  }
+  return (removed || profiler==NULL);
+}
+
+mi_decl_export bool mi_profile(mi_profiler_t* profiler) {
+  return mi_subproc_profile(mi_subproc_main(), profiler);
+}
+
+mi_decl_export bool mi_profile_detach(mi_profiler_t* profiler) {
+  return mi_subproc_profile_detach(mi_subproc_main(), profiler);
 }
 
 static bool mi_profiler_is_main(mi_profiler_t* profiler) {
-  return (mi_atomic_load_ptr_acquire(mi_profiler_t, &_mi_subproc_main()->profiler) == profiler);
+  return mi_profilers_contain(_mi_subproc_main()->profilers, profiler);
 }
 
 const char* _mi_profile_auto_disallowed(void) {
@@ -387,13 +515,13 @@ void _mi_profiler_auto_activate(bool enable) {
     profiler = _mi_profiler_auto();  // reload as it may be released concurrently (see `_mi_profiler_auto_done`)
     const bool is_main = (profiler!=NULL && mi_profiler_is_main(profiler));
     if (enable && profiler!=NULL && !is_main) {
-      if (mi_profile(profiler)) {  // fails if another profiler is attached
+      if (mi_profile(profiler)) {  // fails if all profiler slots are taken
         mi_profiler_start(profiler);
       }
     }
     else if (!enable && is_main) {
       mi_profiler_stop(profiler);
-      mi_profile(NULL);
+      mi_profile_detach(profiler);
     }
   }
 }
@@ -418,7 +546,7 @@ mi_profiler_t* _mi_profiler_auto_done(void) {
     _mi_process_seal();
     if (mi_profiler_is_main(profiler)) {  // still attached: other threads may still use it so we do not release it
       mi_profiler_stop(profiler);
-      mi_profile(NULL);
+      mi_profile_detach(profiler);
     }
     else {
       result = profiler;
@@ -431,13 +559,12 @@ bool mi_profiler_start(mi_profiler_t* profiler ) {
   if (!mi_profiler_is_valid(profiler)) return false;
   const bool was_running = ((mi_atomic_or_acq_rel(mi_profiler_pstate(profiler), (size_t)1) & 1) != 0);
   if (was_running) return true;
-  // for the main heap, if this is the profiler, start the theap more aggressively
-  // otherwise it will be picked up when theaps take the slow generic malloc path.
-  mi_heap_t* heap = mi_heap_main();
-  if (mi_heap_profiler(heap)==profiler) {
-    mi_theap_t* theap = _mi_heap_theap_peek(heap);
-    if (theap!=NULL) {
-      _mi_theap_set_profile_sample_rate(theap,1);
+  // for the main heap, if this profiler is attached, start the theap more aggressively
+  // otherwise it will be picked up when theaps take the slow generic malloc path (see `_mi_theap_profilers_check`).
+  mi_theap_t* const theap = _mi_heap_theap_peek(mi_heap_main());
+  if (theap!=NULL && !theap->profile_never) {
+    for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+      if (mi_theap_profiler_sync(theap, i)==profiler) { mi_theap_profiler_set_sample_rate(theap, i, 1); }
     }
   }
   return false;

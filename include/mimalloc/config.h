@@ -88,6 +88,12 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_PROFILE  1
 #endif
 
+// Maximal number of profilers that can be attached to a heap at the same time
+// (keep small: the sample data of each co-sampling profiler is stored in front of a sampled block)
+#ifndef MI_PROFILERS_MAX
+#define MI_PROFILERS_MAX  4
+#endif
+
 // Enable USDT probes for sampled allocations; sampling starts once a tracer attaches (see `src/profile/usdt.c`)
 #ifndef MI_USDT
 #if MI_PROFILE && defined(__linux__) && defined(__GNUC__) && defined(__LP64__) && (defined(__x86_64__) || defined(__aarch64__))

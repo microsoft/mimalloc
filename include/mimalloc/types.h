@@ -348,6 +348,7 @@ typedef struct mi_padding_s {
 
 #define MI_PAGES_DIRECT   (MI_SMALL_WSIZE_MAX + MI_PADDING_WSIZE + 1)
 
+// Delay cross-thread frees by batching them to reduce contention
 #ifndef MI_FREE_BATCH
 #define MI_FREE_BATCH       1     // batch cross-thread frees (set to 0 to disable)
 #endif
@@ -368,11 +369,20 @@ typedef struct mi_free_batch_entry_s {
 } mi_free_batch_entry_t;
 
 typedef struct mi_free_batch_s {
-  size_t                batched_total;       // bytes queued since the last full collection
+  size_t                batched_total;                       // bytes queued since the last full collection
   bool                  enabled;
   bool                  collecting;
   mi_free_batch_entry_t entries[MI_FREE_BATCH_COUNT];
 } mi_free_batch_t;
+
+
+// The sampling state of a theap for the profiler at the corresponding slot of its heap `profilers`.
+typedef struct mi_theap_profiler_s {
+  mi_profiler_t*        profiler;                            // the profiler this state belongs to (the state is reset when the heap slot changes)
+  size_t                sample_rate;                         // sampling rate in requested bytes (or 0 if not sampling)
+  size_t                sample_countdown;                    // countdown in requested bytes
+  uintptr_t             reserved;                            // available for a builtin profiler (to avoid thread locals)
+} mi_theap_profiler_t;
 
 
 // A thread-local heap ("theap") owns a set of thread-local pages.
@@ -400,14 +410,11 @@ struct mi_theap_s {
   size_t                sample_countdown;                    // sample countdown in requested bytes (don't change the field order; see `internal.h:mi_theap_get_free_small_page`)
   size_t                sample_rate;                         // current sampling rate in requested bytes (or 0 to disable) (for profiling and guarded mode)
   uint64_t              sample_requested;                    // requested bytes beyond the sample countdown (when the countdown is adjusted in batches)
-  size_t                profile_sample_rate;                 // sampling rate in requested bytes for profiling
-  size_t                profile_sample_countdown;            // countdown in requested bytes for profiling
   size_t                guarded_sample_rate;                 // sampling rate in requested bytes for guarded objects
   size_t                guarded_sample_countdown;            // countdown in requested bytes for guarded objects
   size_t                guarded_size_min;                    // minimal size for guarded objects
   size_t                guarded_size_max;                    // maximal size for guarded objects
-  uintptr_t             profiler_reserved1;                  // two fields available for a profiler (to avoid thread locals)
-  uintptr_t             profiler_reserved2;
+  mi_theap_profiler_t   profilers[MI_PROFILERS_MAX];         // sampling state for each profiler slot of the heap
 
   // stats
   unsigned long long    heartbeat;                           // monotonic heartbeat count
@@ -480,7 +487,7 @@ typedef struct mi_heap_s {
   mi_lock_t             theaps_lock;                    // protects the theaps list and serializes heap walks with thread-exit abandonment
   bool                  is_deleted;                     // set once the heap is deleted or destroyed: no new theaps can be attached (protected by `theaps_lock`)
 
-  _Atomic(mi_profiler_t*) profiler;
+  _Atomic(mi_profiler_t*) profilers[MI_PROFILERS_MAX];  // attached profilers (all slots are `mi_nosample_profiler` if profiling is disabled)
 
   _Atomic(size_t)       abandoned_count[MI_BIN_COUNT];  // total count of abandoned pages in this heap
   _Atomic(size_t)       os_page_count;                  // count of OS allocated pages that belong to this heap
@@ -534,7 +541,7 @@ struct mi_subproc_s {
   _Atomic(size_t)       heap_count;                     // current heaps in this sub-process (== |heaps|)
   _Atomic(size_t)       heap_total_count;               // total created heaps in this sub-process
 
-  _Atomic(mi_profiler_t*) profiler;
+  _Atomic(mi_profiler_t*) profilers[MI_PROFILERS_MAX];  // profilers attached to all (current and future) heaps
 
   mi_memid_t            memid;                          // provenance of this memory block (meta or static)
   mi_decl_align(8)                                      // needed on some 32-bit platforms
@@ -599,6 +606,12 @@ struct mi_arena_pages_s {
 };
 
 
+// Tracks how guard pages were set in a memory area (see `_mi_os_guard`).
+typedef struct mi_guard_state_s {
+  _Atomic(size_t)     used_mark;            // set if a guard used a lightweight mark (`MI_OS_HAS_GUARD_MARKS`)
+  _Atomic(size_t)     used_protect;         // set if a guard used memory protection (or if marks are not allowed)
+} mi_guard_state_t;
+
 // A memory arena
 typedef struct mi_arena_s {
   mi_memid_t          memid;                // provenance of the memory area
@@ -617,6 +630,7 @@ typedef struct mi_arena_s {
 
   size_t              total_size;           // for (user given) memory more than MI_ARENA_MAX_SIZE, we use N arena's to cover it. The first (parent) has the total size (and the other sub-arena's 0).
   mi_arena_t*         parent;               // if this is a sub arena, this points to the first one in the memory area.
+  mi_guard_state_t    guard_state;          // how guard pages were set in this arena
 
   mi_bbitmap_t*       slices_free;          // is the slice free? (a binned bitmap with size classes)
   mi_bitmap_t*        slices_committed;     // is the slice committed? (i.e. accessible)

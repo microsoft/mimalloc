@@ -50,7 +50,7 @@ struct mi_profiler_s {
   void*                               reserved;              // opaque; reserved by mimalloc
 
   size_t                              sample_data_size;      // size of required profiler data for each sampled allocation (or zero for no data)
-  size_t                              initial_sample_rate;   // initial sample rate in bytes (set to at least 1 or higher) (can be adjusted by `on_alloc`)
+  size_t                              initial_sample_rate;   // initial sample rate in bytes, or 0 to use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default) (can be adjusted by `on_alloc`)
   bool                                use_fixed_sample_rate; // use the sample rate as is instead of a randomized (Poisson) rate with that mean (except for a rate of 1 which is always fixed)
 
   mi_profiler_on_alloc_fun*           on_alloc;              // called on a sampled allocation (may be called concurrently)
@@ -68,9 +68,14 @@ extern "C" {
 #endif
 
 // attach a profiler to a particular heap only (this stops the profiler; use `mi_profiler_start` to start sampling).
+// Multiple profilers (up to 4 by default) can be attached at the same time where each samples at its own rate.
+// Fails if the profiler is already attached, or if no more profilers can be attached. Use NULL to detach all profilers.
 // `on_free` is only called for allocations sampled by the profiler after it was (last) attached;
 // this makes it safe to switch profilers, or to re-attach a profiler after re-initializing its state.
 mi_decl_export bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
+
+// detach a profiler from a particular heap (or all profilers if `profiler` is NULL); returns `true` if it was attached (or if `profiler` is NULL).
+mi_decl_export bool mi_heap_profile_detach(mi_heap_t* heap, mi_profiler_t* profiler);
 
 // disable profiling for a particular heap; useful for a heap that the profiler uses itself for metadata.
 mi_decl_export void mi_heap_profile_disable(mi_heap_t* heap);
@@ -78,8 +83,14 @@ mi_decl_export void mi_heap_profile_disable(mi_heap_t* heap);
 // attach a profiler to any (current and future) heaps in a sub-process (unless those heaps disabled profiling) (see `mi_heap_profile`)
 mi_decl_export bool mi_subproc_profile(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
 
-// attach a profiler to any heaps in the main sub-process (use NULL to detach)
+// detach a profiler from a sub-process and its heaps (or all profilers if `profiler` is NULL); returns `true` if it was attached (or if `profiler` is NULL).
+mi_decl_export bool mi_subproc_profile_detach(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
+
+// attach a profiler to any heaps in the main sub-process (use NULL to detach all profilers)
 mi_decl_export bool mi_profile(mi_profiler_t* profiler);
+
+// detach a profiler from the main sub-process (or all profilers if `profiler` is NULL); returns `true` if it was attached (or if `profiler` is NULL).
+mi_decl_export bool mi_profile_detach(mi_profiler_t* profiler);
 
 // start sampling; returns whether the profiler was already running (not a success flag)
 mi_decl_export bool mi_profiler_start(mi_profiler_t* profiler);
@@ -111,7 +122,6 @@ mi_decl_export void mi_profiler_snapshot(mi_profiler_t* profiler);
 //   if (prof == NULL) return 1;
 //
 //   if (!mi_profile(prof)) {
-//     mi_profile(NULL);
 //     mi_pprof_profiler_delete(prof);
 //     return 1;
 //   }
@@ -121,7 +131,7 @@ mi_decl_export void mi_profiler_snapshot(mi_profiler_t* profiler);
 //
 //   mi_profiler_stop(prof);
 //   mi_profiler_snapshot(prof);
-//   mi_profile(NULL);                 // detach before deleting
+//   mi_profile_detach(prof);          // detach before deleting
 //   mi_pprof_profiler_delete(prof);
 //   return 0;
 // }
@@ -151,7 +161,7 @@ mi_decl_export void mi_pprof_profiler_delete(mi_profiler_t* profiler);
 // int main(void) {
 //   mi_profiler_t* prof = mi_usdt_profiler_new(0);  // 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)
 //   if (prof == NULL) return 1;                     // USDT probes are not supported
-//   if (!mi_profile(prof)) {                        // fails if another profiler is attached
+//   if (!mi_profile(prof)) {                        // fails if no more profilers can be attached
 //     mi_usdt_profiler_delete(prof);
 //     return 1;
 //   }
@@ -160,7 +170,7 @@ mi_decl_export void mi_pprof_profiler_delete(mi_profiler_t* profiler);
 //   // Run your workload here; join worker threads before cleanup.
 //
 //   mi_profiler_stop(prof);
-//   mi_profile(NULL);                               // detach before deleting
+//   mi_profile_detach(prof);                        // detach before deleting
 //   mi_usdt_profiler_delete(prof);
 //   return 0;
 // }

@@ -310,6 +310,15 @@ static inline void* mi_ptr_unpack(const void* auth, mi_addr_tagged_t addrt) {
 #endif
 #endif
 
+// Does the OS have lightweight guard marks? (`MADV_GUARD_INSTALL` on Linux 6.13+, detected at runtime)
+#if !defined(MI_OS_HAS_GUARD_MARKS)
+#if MI_OS_HAS_GUARD_PAGES && defined(__linux__)
+#define MI_OS_HAS_GUARD_MARKS  1
+#else
+#define MI_OS_HAS_GUARD_MARKS  0
+#endif
+#endif
+
 
 // ------------------------------------------------------
 // Signed pointers (see `prim/prim-pac.h`): with `MI_PAC` some internal pointers are stored signed
