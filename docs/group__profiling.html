@@ -109,10 +109,16 @@ Functions</h2></td></tr>
 <tr class="memdesc:ga493631f236f3af1e779258b25bb1c55b"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Delete a USDT profiler.  <br /></td></tr>
 <tr class="memitem:ga36e950fb134eb95fd4669c3a3b85e212" id="r_ga36e950fb134eb95fd4669c3a3b85e212"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
 <tr class="memdesc:ga36e950fb134eb95fd4669c3a3b85e212"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Attach a profiler to the current and future heaps of the main subprocess.  <br /></td></tr>
+<tr class="memitem:gaee6ac303caccf8c314c19bfca750952e" id="r_gaee6ac303caccf8c314c19bfca750952e"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
+<tr class="memdesc:gaee6ac303caccf8c314c19bfca750952e"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Detach a profiler from the main subprocess and its heaps.  <br /></td></tr>
 <tr class="memitem:gac2b13c51ed12b1fe261290ba14826444" id="r_gac2b13c51ed12b1fe261290ba14826444"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gac2b13c51ed12b1fe261290ba14826444">mi_subproc_profile</a> (<a class="el" href="group__subproc.html#ga8c0bcd1fee27c7641e9c3c0d991b3b7d">mi_subproc_id_t</a> subproc_id, <a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
 <tr class="memdesc:gac2b13c51ed12b1fe261290ba14826444"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Attach a profiler to the current and future heaps of a particular subprocess.  <br /></td></tr>
+<tr class="memitem:gabc81a17ba49065ff39b942d281579cdd" id="r_gabc81a17ba49065ff39b942d281579cdd"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gabc81a17ba49065ff39b942d281579cdd">mi_subproc_profile_detach</a> (<a class="el" href="group__subproc.html#ga8c0bcd1fee27c7641e9c3c0d991b3b7d">mi_subproc_id_t</a> subproc_id, <a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
+<tr class="memdesc:gabc81a17ba49065ff39b942d281579cdd"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Detach a profiler from a particular subprocess and its heaps.  <br /></td></tr>
 <tr class="memitem:gace9a7225c5ce92054ec13ed649d8f963" id="r_gace9a7225c5ce92054ec13ed649d8f963"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963">mi_heap_profile</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, <a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
-<tr class="memdesc:gace9a7225c5ce92054ec13ed649d8f963"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Attach a profiler to a particular heap, or pass <em class="arg">NULL</em> as the profiler to detach.  <br /></td></tr>
+<tr class="memdesc:gace9a7225c5ce92054ec13ed649d8f963"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Attach a profiler to a particular heap, or pass <em class="arg">NULL</em> as the profiler to detach all profilers.  <br /></td></tr>
+<tr class="memitem:gad5088c2b2cbd2bee055ad335d81a554c" id="r_gad5088c2b2cbd2bee055ad335d81a554c"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#gad5088c2b2cbd2bee055ad335d81a554c">mi_heap_profile_detach</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap, <a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
+<tr class="memdesc:gad5088c2b2cbd2bee055ad335d81a554c"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Detach a profiler from a particular heap.  <br /></td></tr>
 <tr class="memitem:gab9a180271506d5c5fe80814179a5f568" id="r_gab9a180271506d5c5fe80814179a5f568"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#gab9a180271506d5c5fe80814179a5f568">mi_heap_profile_disable</a> (<a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *heap)</td></tr>
 <tr class="memdesc:gab9a180271506d5c5fe80814179a5f568"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>experimental</b>: Exclude a heap from profiling, even when a profiler is subsequently attached to its subprocess.  <br /></td></tr>
 <tr class="memitem:ga759a5cad55bd9014bf7bde946ca2fa38" id="r_ga759a5cad55bd9014bf7bde946ca2fa38"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ga759a5cad55bd9014bf7bde946ca2fa38">mi_profiler_start</a> (<a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *profiler)</td></tr>
@@ -138,7 +144,6 @@ Functions</h2></td></tr>
 <div class="line">  <span class="keywordflow">if</span> (prof == NULL) <span class="keywordflow">return</span> 1;</div>
 <div class="line"> </div>
 <div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) {</div>
-<div class="line">    <a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);</div>
 <div class="line">    <a class="code hl_function" href="#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a>(prof);</div>
 <div class="line">    <span class="keywordflow">return</span> 1;</div>
 <div class="line">  }</div>
@@ -148,16 +153,17 @@ Functions</h2></td></tr>
 <div class="line"> </div>
 <div class="line">  <a class="code hl_function" href="#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a>(prof);</div>
 <div class="line">  <a class="code hl_function" href="#gaa3be0ee40c382b0633b10284857f4b1c">mi_profiler_snapshot</a>(prof);</div>
-<div class="line">  <a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);                 <span class="comment">// detach before deleting</span></div>
+<div class="line">  <a class="code hl_function" href="#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a>(prof);          <span class="comment">// detach before deleting</span></div>
 <div class="line">  <a class="code hl_function" href="#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a>(prof);</div>
 <div class="line">  <span class="keywordflow">return</span> 0;</div>
 <div class="line">}</div>
 <div class="ttc" id="agroup__profiling_html_ga22e300c5e486531efc88fd31ac08e9f9"><div class="ttname"><a href="#ga22e300c5e486531efc88fd31ac08e9f9">mi_pprof_profiler_new</a></div><div class="ttdeci">mi_profiler_t * mi_pprof_profiler_new(size_t initial_threshold, const char *base_file_name, size_t alloc_interval_size, size_t inuse_interval_size, size_t time_interval_secs)</div><div class="ttdoc">experimental: Create the built-in pprof-compatible profiler.</div></div>
 <div class="ttc" id="agroup__profiling_html_ga36e950fb134eb95fd4669c3a3b85e212"><div class="ttname"><a href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a></div><div class="ttdeci">bool mi_profile(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Attach a profiler to the current and future heaps of the main subprocess.</div></div>
 <div class="ttc" id="agroup__profiling_html_ga759a5cad55bd9014bf7bde946ca2fa38"><div class="ttname"><a href="#ga759a5cad55bd9014bf7bde946ca2fa38">mi_profiler_start</a></div><div class="ttdeci">bool mi_profiler_start(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Start sampling with an attached profiler.</div></div>
-<div class="ttc" id="agroup__profiling_html_ga9783ebac45ef297ce1358cfd1f8e4080"><div class="ttname"><a href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a></div><div class="ttdeci">struct mi_profiler_s mi_profiler_t</div><div class="ttdoc">Profiler type. Custom profiler fields and callback types are defined in &lt;mimalloc-profile....</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1641</div></div>
+<div class="ttc" id="agroup__profiling_html_ga9783ebac45ef297ce1358cfd1f8e4080"><div class="ttname"><a href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a></div><div class="ttdeci">struct mi_profiler_s mi_profiler_t</div><div class="ttdoc">Profiler type. Custom profiler fields and callback types are defined in &lt;mimalloc-profile....</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1640</div></div>
 <div class="ttc" id="agroup__profiling_html_gaa3be0ee40c382b0633b10284857f4b1c"><div class="ttname"><a href="#gaa3be0ee40c382b0633b10284857f4b1c">mi_profiler_snapshot</a></div><div class="ttdeci">void mi_profiler_snapshot(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Take a snapshot of the current profile.</div></div>
 <div class="ttc" id="agroup__profiling_html_gaa7e0a272b9157783b0b63bbe44070a5b"><div class="ttname"><a href="#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a></div><div class="ttdeci">bool mi_profiler_stop(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Stop sampling.</div></div>
+<div class="ttc" id="agroup__profiling_html_gaee6ac303caccf8c314c19bfca750952e"><div class="ttname"><a href="#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a></div><div class="ttdeci">bool mi_profile_detach(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Detach a profiler from the main subprocess and its heaps.</div></div>
 <div class="ttc" id="agroup__profiling_html_gaef24d75e08cedc0018925908b51d7fb1"><div class="ttname"><a href="#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a></div><div class="ttdeci">void mi_pprof_profiler_delete(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Delete a built-in profiler created by mi_pprof_profiler_new().</div></div>
 </div><!-- fragment --><p>Stopping sampling does not detach the profiler: its <span class="tt">on_free</span> callback can still be invoked for sampled allocations. Before deleting a profiler, detach it from all associated heaps and subprocesses, and ensure no other thread can still invoke its callbacks.</p>
 <p><b>Environment-based profiling</b></p>
@@ -206,8 +212,39 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p><b>experimental</b>: Attach a profiler to a particular heap, or pass <em class="arg">NULL</em> as the profiler to detach. </p>
-<p>Attaching stops sampling. The <span class="tt">on_free</span> callback is only invoked for allocations sampled by this profiler since it was last attached. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success. </dd></dl>
+<p><b>experimental</b>: Attach a profiler to a particular heap, or pass <em class="arg">NULL</em> as the profiler to detach all profilers. </p>
+<p>Multiple profilers (up to 4 by default, see <span class="tt">MI_PROFILERS_MAX</span>) can be attached at the same time, where each profiler samples at its own rate (and an allocation can be sampled by multiple profilers). Attaching stops sampling. The <span class="tt">on_free</span> callback is only invoked for allocations sampled by this profiler since it was last attached. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success; fails if the profiler is already attached, or if no more profilers can be attached. </dd></dl>
+
+</div>
+</div>
+<a id="gad5088c2b2cbd2bee055ad335d81a554c" name="gad5088c2b2cbd2bee055ad335d81a554c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gad5088c2b2cbd2bee055ad335d81a554c">&#9670;&#160;</a></span>mi_heap_profile_detach()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mi_heap_profile_detach </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="group__heap.html#ga34a47cde5a5b38c29f1aa3c5e76943c2">mi_heap_t</a> *</td>          <td class="paramname"><span class="paramname"><em>heap</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *</td>          <td class="paramname"><span class="paramname"><em>profiler</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p><b>experimental</b>: Detach a profiler from a particular heap. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">heap</td><td>The heap. </td></tr>
+    <tr><td class="paramname">profiler</td><td>The profiler to detach, or <em class="arg">NULL</em> to detach all profilers. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> if the profiler was attached (or if <em class="arg">profiler</em> is <em class="arg">NULL</em>). </dd></dl>
 
 </div>
 </div>
@@ -317,7 +354,34 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p><b>experimental</b>: Attach a profiler to the current and future heaps of the main subprocess. </p>
-<p>Heaps excluded by <a class="el" href="#gab9a180271506d5c5fe80814179a5f568" title="experimental: Exclude a heap from profiling, even when a profiler is subsequently attached to its sub...">mi_heap_profile_disable()</a> remain excluded. Pass <em class="arg">NULL</em> to detach. Attaching stops sampling; use <a class="el" href="#ga759a5cad55bd9014bf7bde946ca2fa38" title="experimental: Start sampling with an attached profiler.">mi_profiler_start()</a> to start it. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success. </dd></dl>
+<p>Heaps excluded by <a class="el" href="#gab9a180271506d5c5fe80814179a5f568" title="experimental: Exclude a heap from profiling, even when a profiler is subsequently attached to its sub...">mi_heap_profile_disable()</a> remain excluded. Pass <em class="arg">NULL</em> to detach all profilers. Attaching stops sampling; use <a class="el" href="#ga759a5cad55bd9014bf7bde946ca2fa38" title="experimental: Start sampling with an attached profiler.">mi_profiler_start()</a> to start it. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success; fails if the profiler is already attached, or if no more profilers can be attached. </dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach all prof...">mi_heap_profile()</a> </dd></dl>
+
+</div>
+</div>
+<a id="gaee6ac303caccf8c314c19bfca750952e" name="gaee6ac303caccf8c314c19bfca750952e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gaee6ac303caccf8c314c19bfca750952e">&#9670;&#160;</a></span>mi_profile_detach()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mi_profile_detach </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *</td>          <td class="paramname"><span class="paramname"><em>profiler</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p><b>experimental</b>: Detach a profiler from the main subprocess and its heaps. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">profiler</td><td>The profiler to detach, or <em class="arg">NULL</em> to detach all profilers. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> if the profiler was attached (or if <em class="arg">profiler</em> is <em class="arg">NULL</em>). </dd></dl>
 
 </div>
 </div>
@@ -401,7 +465,38 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p><b>experimental</b>: Attach a profiler to the current and future heaps of a particular subprocess. </p>
-<p>Heaps excluded by <a class="el" href="#gab9a180271506d5c5fe80814179a5f568" title="experimental: Exclude a heap from profiling, even when a profiler is subsequently attached to its sub...">mi_heap_profile_disable()</a> remain excluded. Pass <em class="arg">NULL</em> as the profiler to detach. Attaching stops sampling. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success. </dd></dl>
+<p>Heaps excluded by <a class="el" href="#gab9a180271506d5c5fe80814179a5f568" title="experimental: Exclude a heap from profiling, even when a profiler is subsequently attached to its sub...">mi_heap_profile_disable()</a> remain excluded. Pass <em class="arg">NULL</em> as the profiler to detach all profilers. Attaching stops sampling. </p><dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> on success; fails if the profiler is already attached, or if no more profilers can be attached. </dd></dl>
+
+</div>
+</div>
+<a id="gabc81a17ba49065ff39b942d281579cdd" name="gabc81a17ba49065ff39b942d281579cdd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#gabc81a17ba49065ff39b942d281579cdd">&#9670;&#160;</a></span>mi_subproc_profile_detach()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mi_subproc_profile_detach </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="group__subproc.html#ga8c0bcd1fee27c7641e9c3c0d991b3b7d">mi_subproc_id_t</a></td>          <td class="paramname"><span class="paramname"><em>subproc_id</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a> *</td>          <td class="paramname"><span class="paramname"><em>profiler</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p><b>experimental</b>: Detach a profiler from a particular subprocess and its heaps. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">subproc_id</td><td>The subprocess. </td></tr>
+    <tr><td class="paramname">profiler</td><td>The profiler to detach, or <em class="arg">NULL</em> to detach all profilers. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd><em class="arg">true</em> if the profiler was attached (or if <em class="arg">profiler</em> is <em class="arg">NULL</em>). </dd></dl>
 
 </div>
 </div>
@@ -423,7 +518,7 @@ Functions</h2></td></tr>
 <p><b>experimental</b>: Delete a USDT profiler. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramname">profiler</td><td>The profiler returned by <a class="el" href="#gad7b84706fa72c9ce53b4e57ca4736158" title="experimental: Create a new USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler_new()</a> (or <em class="arg">NULL</em>). Detach the profiler first (using <a class="el" href="#ga36e950fb134eb95fd4669c3a3b85e212" title="experimental: Attach a profiler to the current and future heaps of the main subprocess.">mi_profile()</a> or <a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach.">mi_heap_profile()</a> with <em class="arg">NULL</em>), and ensure no other threads are still allocating with it. Other profilers are not deleted (and a warning is emitted). </td></tr>
+    <tr><td class="paramname">profiler</td><td>The profiler returned by <a class="el" href="#gad7b84706fa72c9ce53b4e57ca4736158" title="experimental: Create a new USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler_new()</a> (or <em class="arg">NULL</em>). Detach the profiler first (using <a class="el" href="#gaee6ac303caccf8c314c19bfca750952e" title="experimental: Detach a profiler from the main subprocess and its heaps.">mi_profile_detach()</a> or <a class="el" href="#gad5088c2b2cbd2bee055ad335d81a554c" title="experimental: Detach a profiler from a particular heap.">mi_heap_profile_detach()</a>), and ensure no other threads are still allocating with it. Other profilers are not deleted (and a warning is emitted). </td></tr>
   </table>
   </dd>
 </dl>
@@ -446,13 +541,13 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p><b>experimental</b>: Create a new USDT profiler (on Linux x64 and arm64). </p>
-<p>It fires the <span class="tt">mimalloc:sample_alloc(ptr,size,weight)</span> and <span class="tt">mimalloc:sample_free(ptr,size,weight)</span> USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or elevated processes. Calling this function disables automatic activation (ending an automatically started session) such that the profiler can be attached to the process (or a specific heap using <a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach.">mi_heap_profile()</a>) and started explicitly: </p><div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
+<p>It fires the <span class="tt">mimalloc:sample_alloc(ptr,size,weight)</span> and <span class="tt">mimalloc:sample_free(ptr,size,weight)</span> USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or elevated processes. Calling this function disables automatic activation (ending an automatically started session) such that the profiler can be attached to the process (or a specific heap using <a class="el" href="#gace9a7225c5ce92054ec13ed649d8f963" title="experimental: Attach a profiler to a particular heap, or pass NULL as the profiler to detach all prof...">mi_heap_profile()</a>) and started explicitly: </p><div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
 <div class="line"><span class="preprocessor">#include &lt;mimalloc-profile.h&gt;</span></div>
 <div class="line"> </div>
 <div class="line"><span class="keywordtype">int</span> main(<span class="keywordtype">void</span>) {</div>
 <div class="line">  <a class="code hl_typedef" href="#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a>* prof = <a class="code hl_function" href="#gad7b84706fa72c9ce53b4e57ca4736158">mi_usdt_profiler_new</a>(0);  <span class="comment">// 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)</span></div>
 <div class="line">  <span class="keywordflow">if</span> (prof == NULL) <span class="keywordflow">return</span> 1;                     <span class="comment">// USDT probes are not supported</span></div>
-<div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) {                        <span class="comment">// fails if another profiler is attached</span></div>
+<div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) {                        <span class="comment">// fails if no more profilers can be attached</span></div>
 <div class="line">    <a class="code hl_function" href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a>(prof);</div>
 <div class="line">    <span class="keywordflow">return</span> 1;</div>
 <div class="line">  }</div>
@@ -461,7 +556,7 @@ Functions</h2></td></tr>
 <div class="line">  <span class="comment">// Run your workload here; join worker threads before cleanup.</span></div>
 <div class="line"> </div>
 <div class="line">  <a class="code hl_function" href="#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a>(prof);</div>
-<div class="line">  <a class="code hl_function" href="#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);                               <span class="comment">// detach before deleting</span></div>
+<div class="line">  <a class="code hl_function" href="#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a>(prof);                        <span class="comment">// detach before deleting</span></div>
 <div class="line">  <a class="code hl_function" href="#ga493631f236f3af1e779258b25bb1c55b">mi_usdt_profiler_delete</a>(prof);</div>
 <div class="line">  <span class="keywordflow">return</span> 0;</div>
 <div class="line">}</div>
