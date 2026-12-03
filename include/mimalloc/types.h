@@ -189,10 +189,10 @@ typedef uintptr_t mi_thread_free_t;
 // We need the `alloc_count` and `last_used` to efficiently calculate allocation and free statistics even
 // in a release build; this way we can update the stats in the slow path (`_mi_page_update_stats`).
 typedef struct mi_used_s {
-  size_t      used_alloc;         // used, alloc_count, last_used, last_alloc (packed as 16-bit numbers)
+  size_t      used_alloc;         // bits [0..15] used, [16..31] alloc_count, and on 64-bit: [32..47] last_used, [48..63] last_alloc (packed as 16-bit numbers)
   #if MI_SIZE_SIZE < 8
-  uint16_t    last_used;          // for statistics; on 64-bit+ this is stored in bits [32..47] of `used_alloc`
-  uint16_t    last_alloc;         // for statistics; on 64-bit+ this is stored in bits [48..63] of `used_alloc`
+  uint16_t    last_used;          // for statistics; on 64-bit platforms this is stored in bits [32..47] of `used_alloc`
+  uint16_t    last_alloc;         // for statistics; on 64-bit platforms this is stored in bits [48..63] of `used_alloc`
   #endif
 } mi_used_t;
 
@@ -226,7 +226,6 @@ static inline mi_used_t mi_xused_used_reset(mi_used_t xused) { xused.used_alloc 
 //   are in the `pages_abandoned` lists of an arena, these are called "mapped" abandoned pages).
 // - page flags are in the bottom 3 bits of `xthread_id` for the fast path in `mi_free`.
 // - The layout below is optimized for `alloc/free.c:mi_free` and `alloc/alloc.c:mi_page_alloc` -- do not change it without careful consideration.
-//   `free` and `xused` are in one 16-byte aligned chunk (on 64-bit) which is faster on arm64 for the malloc fast path.
 // - the alignment must be at least the memory tag unit with MTE.
 
 typedef struct mi_decl_align(64) mi_page_s {
