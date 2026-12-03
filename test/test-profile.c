@@ -15,6 +15,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc.h"
 #include "mimalloc-profile.h"
 #include "mimalloc/decl.h"
+#include "mimalloc/types.h"    // MI_PROFILERS_MAX
 #include "testhelper.h"
 
 // ---------------------------------------------------------------------------
@@ -296,6 +297,46 @@ static void test_profiler_disabled_heap(void) {
   }
 }
 
+static my_profiler_t my_profilers[MI_PROFILERS_MAX];
+
+static void test_profiler_multiple(void) {
+  #if MI_PROFILERS_MAX > 1
+  CHECK_BODY("profiler: multiple profilers co-sample and can be detached separately") {
+    mi_profile(NULL);
+    my_profiler2.alloc_count = my_profiler2.free_count = 0;
+    result = mi_profile(&my_profiler.profiler) && mi_profile(&my_profiler2.profiler) && !mi_profile(&my_profiler.profiler);
+    // both start at a sample rate of 1 on the main theap and then use the same fixed rate, so they always co-sample
+    mi_profiler_start(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler2.profiler);
+    const uint64_t alloc_before = my_profiler.alloc_count;
+    const uint64_t free_before = my_profiler.free_count;
+    void* p = allocate_sampled(&my_profiler2);
+    result = result && p != NULL && my_profiler.alloc_count == alloc_before + 1 && my_profiler.last_ptr == p && my_profiler2.last_ptr == p;
+    mi_free(p);
+    result = result && my_profiler.free_count == free_before + 1 && my_profiler2.free_count == 1;
+    // after detaching the first profiler, only the second one keeps sampling
+    result = mi_profile_detach(&my_profiler.profiler) && !mi_profile_detach(&my_profiler.profiler) && result;
+    const uint64_t alloc_count = my_profiler.alloc_count;
+    p = allocate_sampled(&my_profiler2);
+    result = result && p != NULL && my_profiler.alloc_count == alloc_count;
+    mi_free(p);
+    result = result && my_profiler2.free_count == 2;
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profiler_stop(&my_profiler2.profiler);
+    mi_profile(NULL);
+  }
+  #endif
+  CHECK_BODY("profiler: at most MI_PROFILERS_MAX profilers can be attached") {
+    for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+      my_profilers[i] = my_profiler2;
+      result = mi_profile(&my_profilers[i].profiler) && result;
+    }
+    result = !mi_profile(&my_profiler.profiler) && result;
+    result = mi_profile_detach(&my_profilers[0].profiler) && mi_profile(&my_profiler.profiler) && result;
+    mi_profile(NULL);
+  }
+}
+
 static void test_profiler_version(void) {
   CHECK_BODY("profiler: a profiler with another version is not attached") {
     static my_profiler_t old_profiler = { { 0 /* version */, NULL, NULL, sizeof(void*), 0, true, &on_alloc, &on_free, NULL, NULL, NULL, NULL }, 0, 0, 0, 0, NULL };
@@ -318,6 +359,7 @@ int main(void) {
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
   test_profiler_disabled_heap();
+  test_profiler_multiple();
   test_profiler_version();
 
   return print_test_summary();

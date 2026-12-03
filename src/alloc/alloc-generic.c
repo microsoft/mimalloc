@@ -371,18 +371,9 @@ static mi_theap_t* mi_malloc_generic_admin(mi_theap_t* theap)
     // after a fork, abandon the pages of threads that do not exist in the child (see `heap/subproc.c`)
     _mi_fork_child_try_collect();
 
-    // check if the profiler is enabled (unless this theap is permanently excluded, see `mi_theap_profile_never`)
+    // check if profilers are enabled (unless this theap is permanently excluded, see `mi_theap_profile_never`)
     if (!theap->profile_never) {
-      _mi_profiler_auto_check();  // e.g. activate profiling when a USDT tracer attaches
-      mi_heap_t* const heap = mi_theap_heap(theap);
-      mi_profiler_t* prof = mi_atomic_load_ptr_acquire(mi_profiler_t, &heap->profiler);
-      const bool prof_enabled = (prof!=NULL && mi_profiler_is_enabled(prof));
-      if (prof_enabled && theap->profile_sample_rate==0) {
-        _mi_theap_set_profile_sample_rate(theap,_mi_profiler_next_sample_rate(theap,prof,mi_max(1,prof->initial_sample_rate))); // start profiling
-      }
-      else if (!prof_enabled && theap->profile_sample_rate!=0) {
-        _mi_theap_set_profile_sample_rate(theap,0); // stop profiling
-      }
+      _mi_theap_profilers_check(theap);
     }
 
     // do a full theap collect every once in a while (10000 by default)

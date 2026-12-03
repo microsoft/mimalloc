@@ -160,9 +160,8 @@ mi_decl_hidden mi_decl_cache_align const mi_theap_t _mi_theap_empty = {
   false, false,           // guard_front, guard_end
   ~MI_ZU(0),              // sample countdown: "-1" (with a sample rate of 0, so we won't write to the empty theap with MI_SAMPLE==2)
   0, 0,                   // sample rate, requested
-  0, 0,                   // profile rate, countdown
   0, 0, 0, 0,             // guarded rate, countdown, min, max
-  0, 0,                   // profiler_reserved1, profiler_reserved2
+  { { NULL, 0, 0, 0 } },  // profilers
   0,                      // heartbeat
   { {0}, {0}, 0, true },  // random
   0, 0,                   // page count, OS page count

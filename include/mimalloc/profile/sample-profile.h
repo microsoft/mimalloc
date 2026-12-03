@@ -9,14 +9,13 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_PROFILE_SAMPLE_PROFILE_H
 
 #include "../types.h"
+#include "../util/libc.h"   // _mi_memzero_var
 
 mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) mi_attr_noexcept;
 size_t        _mi_theap_update_sample_rate(mi_theap_t* theap);
+void          _mi_theap_profilers_check(mi_theap_t* theap);  // called periodically from the generic malloc to start (or stop) sampling for the attached profilers
 
-mi_decl_restrict void* _mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, uint64_t requested_since_last_sample, bool zero, mi_page_t** ppage) mi_attr_noexcept;
 void          _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p);
-size_t        _mi_theap_set_profile_sample_rate(mi_theap_t* theap, size_t sample_rate);
-size_t        _mi_profiler_next_sample_rate(mi_theap_t* theap, const mi_profiler_t* prof, size_t sample_rate);  // randomized (Poisson) with mean `sample_rate` unless `prof->use_fixed_sample_rate`
 
 const char*   _mi_profile_auto_disallowed(void);  // Returns the reason why automatic profiling is not allowed (in secure mode or elevated processes), or NULL if allowed
 mi_profiler_t* _mi_profiler_auto(void);           // The profiler for auto activation (or NULL), see `mi_process_sealed_t.profile_auto_profiler`
@@ -31,8 +30,7 @@ void          _mi_usdt_profiler_done(void);       // Called at process terminati
 // back into the profiler while allocating on a not yet (re-)initialized thread, causing deadlock.
 static inline void mi_theap_profile_never(mi_theap_t* theap) {
   theap->profile_never = true;
-  theap->profile_sample_rate = 0;
-  theap->profile_sample_countdown = 0;
+  _mi_memzero_var(theap->profilers);
 }
 
 /* -------------------------------------------------------------------
@@ -89,6 +87,14 @@ static inline size_t mi_profiler_state(const mi_profiler_t* prof) {
 
 static inline bool mi_profiler_is_enabled(const mi_profiler_t* prof) {
   return ((mi_profiler_state(prof) & 1) != 0);
+}
+
+// The `reserved` field of the theap sampling state for a profiler (for builtin profilers to avoid thread locals)
+static inline uintptr_t* mi_theap_profiler_reserved(mi_theap_t* theap, const mi_profiler_t* prof) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    if (theap->profilers[i].profiler == prof) { return &theap->profilers[i].reserved; }
+  }
+  return NULL;
 }
 
 #endif

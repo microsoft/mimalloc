@@ -89,7 +89,7 @@ void _mi_pprof_profiler_done(void) {
   mi_profiler_stop(profiler);
   _mi_verbose_message("pprof profiler done\n");
   mi_profiler_snapshot(profiler);    // final snapshot so short-lived processes still get a complete profile
-  mi_profile(NULL);                  // detach from the main sub-process
+  mi_profile_detach(profiler);       // detach from the main sub-process
   // note: we do not delete the profiler as other threads may still be running and concurrently call `on_free`
   #endif
 }
@@ -211,8 +211,9 @@ static size_t mi_cdecl on_alloc(mi_profiler_t* profiler, mi_profiler_sample_data
   }
 
   if (prof->alloc_interval_size > 0) { // interval-based profiling enabled
-    mi_ssize_t* pinterval_pending = (mi_ssize_t*)&theap->profiler_reserved1;
-    if (mi_interval_update(bytes_since_last_sample, prof->alloc_interval_size, &prof->alloc_interval_countdown, pinterval_pending)) {
+    mi_ssize_t* pinterval_pending = (mi_ssize_t*)mi_theap_profiler_reserved(theap, profiler);
+    mi_assert_internal(pinterval_pending!=NULL);  // `on_alloc` is only called for a profiler with a sampling state in the theap
+    if (pinterval_pending!=NULL && mi_interval_update(bytes_since_last_sample, prof->alloc_interval_size, &prof->alloc_interval_countdown, pinterval_pending)) {
       mi_profiler_snapshot(profiler);
     }
   }

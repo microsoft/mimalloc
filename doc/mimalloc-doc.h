@@ -1596,7 +1596,6 @@ void mi_stats_merge(void);
 ///   if (prof == NULL) return 1;
 ///
 ///   if (!mi_profile(prof)) {
-///     mi_profile(NULL);
 ///     mi_pprof_profiler_delete(prof);
 ///     return 1;
 ///   }
@@ -1606,7 +1605,7 @@ void mi_stats_merge(void);
 ///
 ///   mi_profiler_stop(prof);
 ///   mi_profiler_snapshot(prof);
-///   mi_profile(NULL);                 // detach before deleting
+///   mi_profile_detach(prof);          // detach before deleting
 ///   mi_pprof_profiler_delete(prof);
 ///   return 0;
 /// }
@@ -1672,7 +1671,7 @@ void mi_pprof_profiler_delete(mi_profiler_t* profiler);
 /// int main(void) {
 ///   mi_profiler_t* prof = mi_usdt_profiler_new(0);  // 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)
 ///   if (prof == NULL) return 1;                     // USDT probes are not supported
-///   if (!mi_profile(prof)) {                        // fails if another profiler is attached
+///   if (!mi_profile(prof)) {                        // fails if no more profilers can be attached
 ///     mi_usdt_profiler_delete(prof);
 ///     return 1;
 ///   }
@@ -1681,7 +1680,7 @@ void mi_pprof_profiler_delete(mi_profiler_t* profiler);
 ///   // Run your workload here; join worker threads before cleanup.
 ///
 ///   mi_profiler_stop(prof);
-///   mi_profile(NULL);                               // detach before deleting
+///   mi_profile_detach(prof);                        // detach before deleting
 ///   mi_usdt_profiler_delete(prof);
 ///   return 0;
 /// }
@@ -1693,28 +1692,48 @@ mi_profiler_t* mi_usdt_profiler_new(size_t sample_rate);
 
 /// **experimental**: Delete a USDT profiler.
 /// @param profiler The profiler returned by mi_usdt_profiler_new() (or \a NULL).
-/// Detach the profiler first (using mi_profile() or mi_heap_profile() with \a NULL),
+/// Detach the profiler first (using mi_profile_detach() or mi_heap_profile_detach()),
 /// and ensure no other threads are still allocating with it.
 /// Other profilers are not deleted (and a warning is emitted).
 void mi_usdt_profiler_delete(mi_profiler_t* profiler);
 
 /// **experimental**: Attach a profiler to the current and future heaps of the main subprocess.
 /// Heaps excluded by mi_heap_profile_disable() remain excluded.
-/// Pass \a NULL to detach. Attaching stops sampling; use mi_profiler_start() to start it.
-/// @return \a true on success.
+/// Pass \a NULL to detach all profilers. Attaching stops sampling; use mi_profiler_start() to start it.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
+/// @see mi_heap_profile()
 bool mi_profile(mi_profiler_t* profiler);
+
+/// **experimental**: Detach a profiler from the main subprocess and its heaps.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_profile_detach(mi_profiler_t* profiler);
 
 /// **experimental**: Attach a profiler to the current and future heaps of a particular subprocess.
 /// Heaps excluded by mi_heap_profile_disable() remain excluded.
-/// Pass \a NULL as the profiler to detach. Attaching stops sampling.
-/// @return \a true on success.
+/// Pass \a NULL as the profiler to detach all profilers. Attaching stops sampling.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
 bool mi_subproc_profile(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
 
-/// **experimental**: Attach a profiler to a particular heap, or pass \a NULL as the profiler to detach.
+/// **experimental**: Detach a profiler from a particular subprocess and its heaps.
+/// @param subproc_id The subprocess.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_subproc_profile_detach(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
+
+/// **experimental**: Attach a profiler to a particular heap, or pass \a NULL as the profiler to detach all profilers.
+/// Multiple profilers (up to 4 by default, see `MI_PROFILERS_MAX`) can be attached at the same time,
+/// where each profiler samples at its own rate (and an allocation can be sampled by multiple profilers).
 /// Attaching stops sampling. The `on_free` callback is only invoked for allocations
 /// sampled by this profiler since it was last attached.
-/// @return \a true on success.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
 bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
+
+/// **experimental**: Detach a profiler from a particular heap.
+/// @param heap The heap.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_heap_profile_detach(mi_heap_t* heap, mi_profiler_t* profiler);
 
 /// **experimental**: Exclude a heap from profiling, even when a profiler is subsequently attached to its subprocess.
 /// Useful for a heap used by a custom profiler to allocate its own metadata.
@@ -3078,7 +3097,6 @@ int main(void) {
   if (prof == NULL) return 1;
 
   if (!mi_profile(prof)) {
-    mi_profile(NULL);
     mi_pprof_profiler_delete(prof);
     return 1;
   }
@@ -3088,7 +3106,7 @@ int main(void) {
 
   mi_profiler_stop(prof);
   mi_profiler_snapshot(prof);
-  mi_profile(NULL);                 // detach before deleting
+  mi_profile_detach(prof);          // detach before deleting
   mi_pprof_profiler_delete(prof);
   return 0;
 }
