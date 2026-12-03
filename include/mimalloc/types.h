@@ -333,24 +333,30 @@ typedef struct mi_random_cxt_s {
 } mi_random_ctx_t;
 
 
-// In debug mode there is a padding structure at the end of the blocks to check for buffer overflows
+// In debug mode (secure mode >= 4) there is a padding structure at the end of the blocks to check for buffer overflows
 #if MI_PADDING
 typedef struct mi_padding_s {
   uint32_t canary; // encoded block value to check validity of the padding (in case of overflow)
   uint32_t delta;  // padding bytes before the block. (mi_full_usable_size(p) - delta == exact allocated bytes)
 } mi_padding_t;
-#define MI_PADDING_SIZE   (sizeof(mi_padding_t))
-#define MI_PADDING_WSIZE  ((MI_PADDING_SIZE + MI_SIZE_SIZE - 1) / MI_SIZE_SIZE)
+#define MI_PADDING_SIZE     (sizeof(mi_padding_t))
+#define MI_PADDING_WSIZE    ((MI_PADDING_SIZE + MI_SIZE_SIZE - 1) / MI_SIZE_SIZE)
 #else
-#define MI_PADDING_SIZE   0
-#define MI_PADDING_WSIZE  0
+#define MI_PADDING_SIZE     0
+#define MI_PADDING_WSIZE    0
 #endif
 
-#define MI_PAGES_DIRECT   (MI_SMALL_WSIZE_MAX + MI_PADDING_WSIZE + 1)
+// Entries in the direct page array in the theap structure
+#define MI_PAGES_DIRECT     (MI_SMALL_WSIZE_MAX + MI_PADDING_WSIZE + 1)
 
 // Delay cross-thread frees by batching them to reduce contention
+// (not with `MI_SECURE>=3` without padding as the free list double-free check cannot see blocks batched by other threads)
 #ifndef MI_FREE_BATCH
+#if MI_SECURE>=3 && !MI_PADDING
+#define MI_FREE_BATCH       0
+#else
 #define MI_FREE_BATCH       1     // batch cross-thread frees (set to 0 to disable)
+#endif
 #endif
 #ifndef MI_FREE_BATCH_COUNT       // number of batch entries (must be a power of 2)
 #if MI_SIZE_SIZE >= 8

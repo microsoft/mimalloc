@@ -14,6 +14,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include <stdbool.h>
 #include <string.h>
 #include <mimalloc.h>
+#include "mimalloc/types.h"   // MI_FREE_BATCH
 
 #if defined(_WIN32) || defined(__wasi__) || defined(__EMSCRIPTEN__)
 int main(void) {
@@ -120,7 +121,7 @@ static void* holder(void* arg) {
 
 // remote frees that are still batched by a dead thread are published in the child
 // (on macOS, unbatched pending remote frees of the forking thread are dropped in the child, see `subproc.c`)
-#if defined(__APPLE__) && defined(MI_FREE_BATCH) && !MI_FREE_BATCH
+#if defined(__APPLE__) && !MI_FREE_BATCH
 #define CHECK_REMOTE_FREED  0
 #else
 #define CHECK_REMOTE_FREED  1
