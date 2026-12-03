@@ -81,7 +81,7 @@ extern "C" {
 // `on_free` is only called for allocations sampled by the profiler after it was (last) attached;
 // this makes it safe to switch profilers, or to re-attach a profiler after re-initializing its state.
 // A profiler with `on_page` must be attached before the heap allocates and stay attached until the heap is deleted
-// or destroyed; otherwise acquisitions and releases do not balance (pages do not record which profilers were charged).
+// or destroyed; otherwise acquisitions and releases do not balance.
 // All releases are reported before `mi_heap_delete` or `mi_heap_destroy` returns, including those of concurrent frees.
 mi_decl_export bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
 
