@@ -23,19 +23,19 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // Empty page used to initialize the small free pages array
 static const mi_page_t mi_page_empty = {
+  MI_ATOMIC_VAR_INIT(0),  // xthread_id
+  NULL,                   // page_start
+  NULL,                   // free
+  #if MI_SIZE_SIZE >= 8
+  {0},                    // xused
+  #else
+  {0,0,0},                // xused
+  #endif
+  NULL,                   // local_free
+  0,                      // block_size
   #if MI_PAGE_META_IS_ALIGNED
   MI_ATOMIC_VAR_INIT(NULL),  // self
   #endif
-  MI_ATOMIC_VAR_INIT(0),  // xthread_id
-  NULL,                   // free
-  NULL,                   // local_free
-  0,                      // block_size
-  {0},                    // xused
-  #if MI_SIZE_SIZE < 8
-  0,                      // xlast_used
-  0,                      // xlast_alloc
-  #endif
-  NULL,                   // page_start
   #if MI_FREE_IS_CHECKED
   MI_ATOMIC_VAR_INIT(0),  // capacity_size
   #endif

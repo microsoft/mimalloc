@@ -62,6 +62,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #if (defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 3))) || defined(__clang__)
 #define mi_prefetch_write(p)    __builtin_prefetch(p, 1, 3)
 #define mi_prefetch_read(p)     __builtin_prefetch(p, 0, 3)
+#define mi_opaque(x)            __asm("" : "+r"(x))   // hide the value of `x` from the compiler (e.g. to prevent load pairing)
 #define mi_decl_cold            __attribute__((cold))
 #define mi_decl_weak            __attribute__((weak))
 #define mi_assume_aligned(p,sz) __builtin_assume_aligned(p,sz)
@@ -78,6 +79,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #else
 #define mi_prefetch_write(p)
 #define mi_prefetch_read(p)
+#define mi_opaque(x)
 #define mi_decl_cold
 #define mi_decl_weak
 #define mi_assume_aligned(p,sz) (p)
