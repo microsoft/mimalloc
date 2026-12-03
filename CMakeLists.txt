@@ -1,11 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(libmimalloc C)
 
-set(CMAKE_C_STANDARD 11)
-if(NOT DEFINED CMAKE_CXX_STANDARD)
-  set(CMAKE_CXX_STANDARD 17)
-endif()
-
 include("cmake/mimalloc-config-version.cmake")
 include("cmake/util.cmake")
 
@@ -124,6 +119,7 @@ set(mi_sources
     src/profile/pprof-os.c
     src/profile/pprof-write.c)
 
+set(mi_features c_std_11)
 set(mi_cflags "")
 set(mi_cflags_static "")            # extra flags for a static library build
 set(mi_cflags_dynamic "")           # extra flags for a shared-object library build
@@ -271,6 +267,7 @@ endif()
 if(MI_USE_CXX)
   enable_language(CXX)
   message(STATUS "Use the C++ compiler to compile (MI_USE_CXX=ON)")
+  list(APPEND mi_features cxx_std_17)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Intel" AND NOT CMAKE_CXX_COMPILER_ID MATCHES "IntelLLVM")
     list(APPEND mi_cflags -Kc++)
   elseif(MSVC AND MSVC_VERSION GREATER_EQUAL 1914)
@@ -1172,6 +1169,7 @@ if(MI_BUILD_SHARED)
   add_library(mimalloc SHARED ${mi_static_sources})
   set_target_properties(mimalloc PROPERTIES VERSION ${mi_version} SOVERSION ${mi_version_major} OUTPUT_NAME ${mi_libname} )
   target_compile_definitions(mimalloc PRIVATE ${mi_defines} MI_SHARED_LIB MI_SHARED_LIB_EXPORT)
+  target_compile_features(mimalloc PRIVATE ${mi_features})
   target_compile_options(mimalloc PRIVATE ${mi_cflags} ${mi_cflags_dynamic})
   target_link_libraries(mimalloc PRIVATE ${mi_libraries})
   if(EMSCRIPTEN)
@@ -1247,6 +1245,7 @@ if (MI_BUILD_STATIC)
   set_property(TARGET mimalloc-static PROPERTY OUTPUT_NAME ${mi_libname})
   set_property(TARGET mimalloc-static PROPERTY POSITION_INDEPENDENT_CODE ON)
   target_compile_definitions(mimalloc-static PRIVATE ${mi_defines} MI_STATIC_LIB)
+  target_compile_features(mimalloc-static PRIVATE ${mi_features})
   target_compile_options(mimalloc-static PRIVATE ${mi_cflags} ${mi_cflags_static})
   target_link_libraries(mimalloc-static PRIVATE ${mi_libraries})
   target_include_directories(mimalloc-static PUBLIC
@@ -1273,6 +1272,7 @@ if (MI_BUILD_OBJECT)
   set_property(TARGET mimalloc-obj PROPERTY POSITION_INDEPENDENT_CODE ON)
   # set_property(TARGET mimalloc-obj APPEND PROPERTY OBJECT_DEPENDS ${mi_sources})
   target_compile_definitions(mimalloc-obj PRIVATE ${mi_defines})
+  target_compile_features(mimalloc-obj PRIVATE ${mi_features})
   target_compile_options(mimalloc-obj PRIVATE ${mi_cflags} ${mi_cflags_static})
   target_include_directories(mimalloc-obj PUBLIC
       $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
