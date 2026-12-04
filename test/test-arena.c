@@ -792,7 +792,7 @@ static bool test_theap_delete_owner(void) {
       mi_theap_delete(main);
       result = (mi_theap_get_default() == theap && main->tld == tld &&
                 *q == 43 && mi_thread_id_of(q) == 0 && result);
-      (void)mi_heap_get_theap(cached ? heap : mi_heap_main());
+      result = (mi_heap_get_theap(cached ? heap : mi_heap_main()) != NULL && result);
       mi_theap_delete(theap);
       result = (mi_theap_get_default() == main && main->tld == tld &&
                 heap->theaps == NULL && *p == 42 && mi_heap_of(p) == heap &&
@@ -833,7 +833,7 @@ static bool abandon_owner(void) {
     else { memset(cleanup_blocks[i], (int)i, 4096); }
   }
   mi_free(mi_malloc(128));
-  (void)mi_heap_get_theap(cleanup_heap);
+  result = (mi_heap_get_theap(cleanup_heap) == cleanup_theap && result);
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   result = (cleanup_theap->page_count == 0 && cleanup_theap->page_count_os == 0 &&
@@ -907,7 +907,7 @@ static bool delete_owner(void) {
   cleanup_blocks[0] = mi_theap_malloc(theap, 64);
   const bool allocated = (cleanup_blocks[0] != NULL);
   mi_theap_set_default(theap);
-  (void)mi_heap_get_theap(mi_heap_main()); // the default is deliberately not protected by the cache
+  const bool cached = (mi_heap_get_theap(mi_heap_main()) != NULL); // the default is deliberately not protected by the cache
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   if (cleanup_set_default) { mi_theap_set_default(NULL); }  // can run while another thread deletes or destroys the heap of `theap`
@@ -915,7 +915,7 @@ static bool delete_owner(void) {
   const bool restored = (!cleanup_set_default || _mi_theap_default() == main);  // check before `mi_malloc` can restore the main theap
   mi_atomic_store_release(&cleanup_state, 3);
   void* p = mi_malloc(32);
-  const bool result = (allocated && restored && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
+  const bool result = (allocated && cached && restored && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
   mi_free(p);
   return result;
 }
