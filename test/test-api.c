@@ -61,6 +61,7 @@ bool test_stl_theap_allocator4(void);
 
 static bool test_zero_aligned_first(void);
 static bool test_remap_xthread(void);
+static bool test_realloc_huge_fresh_thread(void);
 static bool test_realloc_expand_arena(void);
 static bool test_realloc_move_arena(void);
 static bool test_aligned_all(void);
@@ -499,6 +500,7 @@ int main(void) {
   };
 
   CHECK_THREADS("remap-xthread", test_remap_xthread());
+  CHECK_THREADS("realloc-huge-fresh-thread", test_realloc_huge_fresh_thread());
   CHECK_BODY("realloc-expand-arena") { result = test_realloc_expand_arena(); };
   CHECK_BODY("realloc-move-arena") { result = test_realloc_move_arena(); };
 
@@ -1303,6 +1305,24 @@ static bool test_remap_xthread(void) {
   return ok;
 }
 
+// realloc a huge block that can neither expand nor move as the first call on a fresh thread (so it falls back to a copy)
+static bool xthread_realloc_first_fun(void) {
+  uint8_t* const q = (uint8_t*)mi_realloc(xthread_remap_block, 3*1024*1024);
+  if (q == NULL) return false;
+  xthread_remap_block = q;
+  return (q[0] == 1);
+}
+
+static bool test_realloc_huge_fresh_thread(void) {
+  uint8_t* const p = (uint8_t*)mi_malloc_aligned(2*1024*1024, 64*1024*1024);  // allocated directly from the OS
+  if (p == NULL) return false;
+  p[0] = 1;
+  xthread_remap_block = p;
+  const bool ok = mi_run_on_thread(&xthread_realloc_first_fun);
+  mi_free(xthread_remap_block);
+  return ok;
+}
+
 // grow a large block in place into the free slices after it in its arena
 static bool test_realloc_expand_arena(void) {
   const size_t MiB = 1024*1024;
@@ -1341,8 +1361,8 @@ static bool test_realloc_move_arena(void) {
   if (ok) { for (size_t i = 0; i < 6*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } p[6*MiB-1] = 1; }
   uint8_t* q = (ok ? (uint8_t*)mi_heap_realloc(heap, p, 12*MiB) : NULL);
   ok = ok && q != NULL && q != p && q[6*MiB-1] == 1;
-  #if !MI_CHERI && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
-  ok = ok && ((uintptr_t)q - (uintptr_t)p) % 4096 == 0;  // the same OS page offset where the OS can remap
+  #if !MI_CHERI && !MI_MTE && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
+  ok = ok && ((uintptr_t)q - (uintptr_t)p) % 4096 == 0;  // the same OS page offset where the OS can remap (not with memory tagging)
   #endif
   for (size_t i = 0; ok && i < 6*MiB; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
   if (ok) { q[12*MiB-1] = 2; }

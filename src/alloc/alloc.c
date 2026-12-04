@@ -629,9 +629,8 @@ static mi_decl_noinline void* mi_theap_realloc_large(mi_theap_t* theap, void* p,
   mi_assert_internal(p != NULL && newsize > size && oldsize <= size && newsize > MI_LARGE_MAX_OBJ_SIZE);
   MI_UNUSED(size);
   if (newsize > MI_MAX_ALLOC_SIZE) return NULL;
+  mi_assert_internal(theap != NULL);
   mi_page_t* const page = (mi_page_t*)cpage;
-  theap = _mi_theap_init_for_alloc(theap);  // as a thread may realloc before it allocates
-  if (theap == NULL) return NULL;
   // any thread can expand or move the block of a singleton page (as the caller owns its only block)
   const bool owned = (mi_addr(p) == mi_addr(mi_page_start(page)) && _mi_page_singleton_acquire(theap, page));
   const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
@@ -719,8 +718,12 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   // grow large blocks in place or using remappable memory
   if (page != NULL && newsize > size && newsize > MI_LARGE_MAX_OBJ_SIZE && (mi_page_is_huge(page) || mi_realloc_use_remap(page, newsize))) {
-    void* const q = mi_theap_realloc_large(theap, p, page, size, oldsize, newsize, zero, pusable_size_post);
-    if (q != NULL) return q;
+    mi_theap_t* const itheap = _mi_theap_init_for_alloc(theap);  // as a thread may realloc before it allocates
+    if (itheap != NULL) {
+      theap = itheap;  // and use it for the fallback as well
+      void* const q = mi_theap_realloc_large(theap, p, page, size, oldsize, newsize, zero, pusable_size_post);
+      if (q != NULL) return q;
+    }
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763

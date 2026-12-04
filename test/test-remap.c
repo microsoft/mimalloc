@@ -30,9 +30,13 @@ typedef void* (realloc_fun_t)(void* p, size_t newsize);
 typedef void* (reserve_fun_t)(size_t size, size_t reserve_size);
 
 static double now_secs(void) {
+  #if defined(_WIN32)
+  return (double)clock() / CLOCKS_PER_SEC;  // wall time on Windows (and msvcrt lacks timespec_get)
+  #else
   struct timespec t;
   timespec_get(&t, TIME_UTC);
   return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+  #endif
 }
 
 static uint8_t step_value(size_t step) {

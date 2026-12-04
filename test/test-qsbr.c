@@ -30,6 +30,11 @@ struct mi_heap_qsbr_s {
 #include "../src/static.c"
 #include "testhelper.h"
 
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
+#define MI_TEST_MMAP 1
+#include <sys/mman.h>
+#endif
+
 typedef struct qsbr_domain_s {
   _Atomic(uintptr_t) sequence;
   _Atomic(uintptr_t) completed;
@@ -143,7 +148,7 @@ static bool test_remap(bool protected_heap) {
     volatile uint8_t* const vp = p; (void)vp[0]; (void)vp[MI_MiB-1];
     #endif
   }
-  #if defined(__unix__) || defined(__APPLE__)
+  #if defined(MI_TEST_MMAP)
   else {  // map the range right after the reservation so it cannot be extended in place and the block must move
     const mi_page_t* const page = mi_ptr_page(q);
     uint8_t* const end = (uint8_t*)page->memid.mem.os.base + mi_memid_os_size(page->memid);
