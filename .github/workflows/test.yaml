@@ -330,6 +330,8 @@ jobs:
           # (the default of the action is used if `apk_tools_url` is not set)
           apk-tools-url: ${{ matrix.apk_tools_url || 'https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.14.10/x86_64/apk.static#!sha256!34bb1a96f0258982377a289392d4ea9f3f4b767a4bb5806b1b87179b79ad8a1c' }}
           packages: build-base cmake ${{ matrix.packages }}
+          # dl-cdn can serve stale packages that mismatch the index ("BAD signature")
+          mirror-url: https://dl-4.alpinelinux.org/alpine
 
       - name: Release, clang
         if: matrix.target == 'riscv64'
