@@ -1008,7 +1008,7 @@ endif()
 # set language for source files now
 if(MI_USE_CXX)
   set_source_files_properties(${mi_sources} PROPERTIES LANGUAGE CXX )
-  set_source_files_properties(src/static.c test/test-api.c test/test-api-fill.c test/test-arena.c test/test-bitmap.c test/test-free-batch.c test/test-qsbr.c test/test-secure.c test/test-stress.c test/test-stress-heaps.c  test/test-stress-subprocs.c test/test-stress-pprof.c test/test-profile.c test/test-pprof.c test/test-fork.c PROPERTIES LANGUAGE CXX )
+  set_source_files_properties(src/static.c test/test-api.c test/test-api-fill.c test/test-arena.c test/test-bitmap.c test/test-free-batch.c test/test-qsbr.c test/test-secure.c test/test-stress.c test/test-stress-heaps.c  test/test-stress-subprocs.c test/test-stress-pprof.c test/test-profile.c test/test-pprof.c test/test-fork.c test/test-remap.c PROPERTIES LANGUAGE CXX )
 endif()
 
 # platform specific headers
@@ -1386,7 +1386,7 @@ if (MI_BUILD_TESTS)
   endif()
 
   # static link tests
-  foreach(TEST_NAME api api-fill arena bitmap secure stress-heaps stress-subprocs stress stress-pprof profile pprof fork)
+  foreach(TEST_NAME api api-fill arena bitmap secure stress-heaps stress-subprocs stress stress-pprof profile pprof fork remap)
     if((TEST_NAME STREQUAL "arena" OR TEST_NAME STREQUAL "bitmap" OR TEST_NAME STREQUAL "secure") AND (NOT MI_BUILD_STATIC OR MI_DEBUG_TSAN))
       continue()
     endif()

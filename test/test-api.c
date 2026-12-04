@@ -60,6 +60,7 @@ bool test_stl_theap_allocator3(void);
 bool test_stl_theap_allocator4(void);
 
 static bool test_zero_aligned_first(void);
+static bool test_remap_xthread(void);
 static bool test_aligned_all(void);
 static bool test_heap_destroy_xthread_free(void);
 static bool test_heap_destroy_stale_theap(void);
@@ -477,6 +478,25 @@ int main(void) {
     result = result && mem_is_zero(p, zalloc_size);
     mi_free(p);
   };
+  CHECK_BODY("zalloc-reserve") {  // grow in place (also after a shrink) and by moving
+    const size_t MiB = 1024*1024;
+    uint8_t* p = (uint8_t*)mi_zalloc_reserve(MiB, 4*MiB);
+    bool ok = mem_is_zero(p, MiB);
+    if (p != NULL) { memset(p, 0xAB, MiB); }
+    p = (uint8_t*)mi_rezalloc(p, MiB, 3*MiB);     ok = ok && mem_has_vals(p, MiB, 0xAB) && mem_is_zero(p + MiB, 2*MiB);
+    p = (uint8_t*)mi_rezalloc(p, 3*MiB, 2*MiB);
+    p = (uint8_t*)mi_rezalloc(p, 2*MiB, 4*MiB);   ok = ok && mem_has_vals(p, MiB, 0xAB) && mem_is_zero(p + MiB, 3*MiB);
+    p = (uint8_t*)mi_rezalloc(p, 4*MiB, 12*MiB);  ok = ok && mem_has_vals(p, MiB, 0xAB) && mem_is_zero(p + MiB, 11*MiB);
+    mi_free(p);
+    mi_heap_t* heap = mi_heap_new();
+    uint8_t* q = (uint8_t*)mi_heap_zalloc_reserve(heap, MiB, 0);
+    ok = ok && mem_is_zero(q, MiB);
+    mi_free(q);
+    mi_heap_delete(heap);
+    result = ok;
+  };
+
+  CHECK_BODY("remap-xthread") { result = test_remap_xthread(); };
 
   CHECK_BODY("rezalloc_aligned_zeros") {  // issue #763
     size_t alignment = 1024;
@@ -1247,6 +1267,36 @@ static bool xthread_free_fun(void) {
 static void xthread_count_efault(int err, void* arg) {
   (void)arg;
   if (err == EFAULT) { xthread_efault_count++; }
+}
+
+// grow a remappable block from another thread: in place within the reserve, and then by moving it
+static uint8_t* xthread_remap_block;
+static bool xthread_remap_fun(void) {
+  const size_t MiB = 1024*1024;
+  uint8_t* const p = xthread_remap_block;
+  uint8_t* q = (uint8_t*)mi_realloc(p, 3*MiB);
+  if (q == NULL) return false;
+  xthread_remap_block = q;
+  #if !MI_CHERI
+  if (q != p) return false;
+  #endif
+  if (q[0] != 1 || q[MiB-1] != 2) return false;
+  q[3*MiB-1] = 3;
+  q = (uint8_t*)mi_realloc(q, 12*MiB);
+  if (q == NULL) return false;
+  xthread_remap_block = q;
+  return (q[0] == 1 && q[MiB-1] == 2 && q[3*MiB-1] == 3);
+}
+
+static bool test_remap_xthread(void) {
+  const size_t MiB = 1024*1024;
+  uint8_t* p = (uint8_t*)mi_malloc_reserve(MiB, 4*MiB);
+  if (p == NULL) return false;
+  p[0] = 1; p[MiB-1] = 2;
+  xthread_remap_block = p;
+  const bool ok = mi_run_on_thread(&xthread_remap_fun);
+  mi_free(xthread_remap_block);
+  return ok;
 }
 
 static bool test_heap_destroy_xthread_free(void) {

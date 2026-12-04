@@ -87,6 +87,10 @@ terms of the MIT license. A copy of the license can be found in the file
   #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX || MI_MTE  // see issue #879 (on iOS only included for memory tagging)
   #include <mach/vm_statistics.h>    // VM_MAKE_TAG, VM_FLAGS_SUPERPAGE_SIZE_2MB, VM_FLAGS_MTE, etc.
   #endif
+  #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX
+  #include <mach/mach.h>             // mach_task_self, vm_remap
+  #define MI_UNIX_MACH_REMAP  1
+  #endif
   #if !defined(MAC_OS_X_VERSION_10_7)
   #define MAC_OS_X_VERSION_10_7   1070
   #endif
@@ -845,6 +849,39 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
   if (err == 0 && protect == MI_PROTECT_READ_SEALED) { unix_mseal(addr, size); }
   return err;
 }
+
+#if defined(__linux__) && defined(MI_HAS_SYSCALL_H) && defined(SYS_mremap)
+#ifndef MREMAP_MAYMOVE
+#define MREMAP_MAYMOVE  1
+#endif
+#ifndef MREMAP_FIXED
+#define MREMAP_FIXED    2
+#endif
+int _mi_prim_remap(void* src, void* dst, size_t size) {
+  // use the syscall as `mremap` is only declared with `_GNU_SOURCE` (fails with `EFAULT` if `src` spans multiple mappings)
+  const long res = syscall(SYS_mremap, src, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, dst);
+  if (res == -1) return errno;
+  return ((void*)res == dst ? 0 : EFAULT);
+}
+#elif defined(MI_UNIX_MACH_REMAP)
+int _mi_prim_remap(void* src, void* dst, size_t size) {
+  vm_address_t target = (vm_address_t)dst;
+  vm_prot_t cur_prot;
+  vm_prot_t max_prot;
+  const kern_return_t err = vm_remap(mach_task_self(), &target, size, 0 /* mask */, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
+                                     mach_task_self(), (vm_address_t)src, FALSE /* share instead of copy */,
+                                     &cur_prot, &max_prot, VM_INHERIT_DEFAULT);
+  if (err != KERN_SUCCESS) return ENOMEM;
+  mi_assert_internal(target == (vm_address_t)dst);
+  (void)munmap(src, size);  // the pages are shared; unmap the source so the target is their only mapping
+  return 0;
+}
+#else
+int _mi_prim_remap(void* src, void* dst, size_t size) {
+  MI_UNUSED(src); MI_UNUSED(dst); MI_UNUSED(size);
+  return ENOTSUP;
+}
+#endif
 
 int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) {
   if (set_guard) {

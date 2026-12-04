@@ -19,10 +19,16 @@ terms of the MIT license. A copy of the license can be found in the file
 
 mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
+mi_theap_t*            _mi_theap_init_for_alloc(mi_theap_t* theap);
+mi_decl_restrict void* _mi_malloc_generic_remappable(mi_theap_t* theap, size_t size, size_t reserve_size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 
 void          _mi_page_retire(mi_page_t* page) mi_attr_noexcept;       // free the page if there are no other pages with many free blocks
 void          _mi_page_unfull(mi_page_t* page);
 bool          _mi_page_free(mi_page_t* page, mi_page_queue_t* pq);     // false if page release is delayed
+bool          _mi_page_remap_acquire(mi_theap_t* theap, mi_page_t* page);
+void          _mi_page_remap_release(mi_page_t* page);
+void          _mi_page_free_singleton(mi_page_t* page);                // free the block of a singleton page without accessing it
+void          _mi_page_set_block_size(mi_page_t* page, size_t block_size);  // expand the block of a singleton page
 void          _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done);  // abandon the page, to be picked up by another thread...
 void          _mi_deferred_free(mi_theap_t* theap, bool force);
 void          _mi_page_check_free_lists(const mi_page_t* page);   // check an empty page before it is freed (at `MI_SECURE>=1`)
@@ -312,6 +318,11 @@ static inline bool mi_page_is_small(const mi_page_t* page) {
 
 static inline bool mi_page_is_huge(const mi_page_t* page) {
   return page->memid.is_huge;
+}
+
+// A remappable page is a singleton OS page that reserves room to expand its block in place
+static inline bool mi_page_is_remappable(const mi_page_t* page) {
+  return (page->memid.memkind == MI_MEM_OS_REMAP);
 }
 
 static inline size_t mi_page_min_commit_size(void) {

@@ -876,6 +876,27 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
   return _mi_os_purge_ex(subproc, p, size, true, size, NULL, NULL, NULL);
 }
 
+// Move `size` bytes from `src` to `dst` (where both are committed and do not overlap).
+// The OS pages inside `src` are remapped if possible (instead of copied) which can leave them
+// unmapped in `src`; afterwards `src` can therefore only be freed.
+void _mi_os_move(void* dst, void* src, size_t size) {
+  const size_t psize = _mi_os_page_size();
+  uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
+  uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
+  if (end > start && (mi_addr(dst) % psize) == (mi_addr(src) % psize)) {
+    const size_t head = (size_t)(start - (uint8_t*)src);
+    const size_t tail = (size_t)((uint8_t*)src + size - end);
+    const int err = _mi_prim_remap(start, (uint8_t*)dst + head, (size_t)(end - start));
+    if (err == 0) {
+      mi_memcpy(dst, src, head);
+      mi_memcpy((uint8_t*)dst + size - tail, end, tail);
+      return;
+    }
+    if (err != ENOTSUP) _mi_trace_message("unable to remap OS memory, falling back to copying (error: %d, address: %p, size: 0x%zx bytes)\n", err, src, size);
+  }
+  mi_memcpy(dst, src, size);
+}
+
 
 // Set (or reset) a guard range (see `_mi_prim_guard` for the meaning of `is_committed`).
 // If `gstate != NULL`, we use a lightweight mark if possible, and track in `gstate` which methods were used

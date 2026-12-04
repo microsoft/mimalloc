@@ -584,16 +584,16 @@ void _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done) {
 
 
 // allocate a fresh page from an arena
-mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment) {
+mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment, size_t reserve_size) {
   #if !MI_HUGE_PAGE_ABANDON
   mi_assert_internal(pq != NULL);
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
-  mi_assert_internal(page_alignment > 0 || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size);
+  mi_assert_internal(page_alignment > 0 || reserve_size > 0 || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size);
   #endif
   mi_page_t* page;
   bool reclaimed;
   do {
-    page = _mi_arenas_page_alloc(theap, block_size, page_alignment);
+    page = _mi_arenas_page_alloc(theap, block_size, page_alignment, reserve_size);
     if (page == NULL) {
       // out-of-memory
       return NULL;
@@ -629,7 +629,7 @@ mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t b
 // Get a fresh page to use
 mi_page_t* _mi_page_fresh(mi_theap_t* theap, mi_page_queue_t* pq) {
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0);
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0, 0);
   if (page==NULL) return NULL;
   mi_assert_internal(pq->block_size==mi_page_block_size(page));
   mi_assert_internal(pq==mi_theap_page_queue_of(theap, page));
@@ -741,6 +741,65 @@ bool _mi_page_free(mi_page_t* page, mi_page_queue_t* pq) {
     mi_page_free_direct(page, pq);
     return true;
   }
+}
+
+// Free the single block of an owned singleton page and release the page without accessing the block
+// (as its contents may have been moved by a remap).
+// Acquire a remappable page in `theap` to expand or move its block: either it is in `theap` already, or it is
+// abandoned (as it is full) and we reclaim it (which is safe as the caller owns its only block).
+bool _mi_page_remap_acquire(mi_theap_t* theap, mi_page_t* page) {
+  mi_assert_internal(mi_theap_is_initialized(theap));
+  if (!mi_page_is_remappable(page) || mi_page_heap(page) != mi_theap_heap(theap)) return false;
+  if (mi_page_thread_id(page) == _mi_thread_id() && page->theap == theap) return true;
+  if (!mi_page_is_abandoned(page) || !mi_page_claim_ownership(page)) return false;  // fails if it is visited concurrently
+  mi_assert_internal(mi_page_is_abandoned(page) && mi_page_used(page) == 1);
+  _mi_arenas_page_unabandon(page, theap);
+  const bool freed = _mi_theap_page_reclaim(theap, page);
+  mi_assert_internal(!freed); MI_UNUSED(freed);
+  return true;
+}
+
+// Release an acquired remappable page (and abandon it again as at allocation).
+void _mi_page_remap_release(mi_page_t* page) {
+  _mi_page_to_full(page, mi_page_queue_of(page));
+}
+
+void _mi_page_free_singleton(mi_page_t* page) {
+  mi_assert_internal(page->reserved == 1 && page->capacity == 1 && mi_page_used(page) == 1);
+  mi_assert_internal(mi_page_is_owned(page) && mi_page_theap(page) != NULL);
+  mi_track_free_size(mi_page_start(page), mi_page_usable_block_size(page));
+  page->xused.used_alloc--;
+  page->capacity = 0;  // the block is no longer part of the page (so it is not expected in the free lists)
+  #if MI_FREE_IS_CHECKED
+  mi_atomic_store_relaxed(&page->capacity_size, 0);
+  #endif
+  _mi_page_qsbr_clear(page);
+  const bool freed = _mi_page_free(page, mi_page_queue_of(page));
+  mi_assert_internal(freed); MI_UNUSED(freed);
+}
+
+// Change the block size of an owned singleton page (to expand a remappable block in place).
+// For statistics, this is accounted as a free of the old block and an allocation of the new one.
+void _mi_page_set_block_size(mi_page_t* page, size_t block_size) {
+  mi_assert_internal(page->reserved == 1 && page->capacity == 1 && mi_page_used(page) == 1);
+  #if MI_FREE_IS_CHECKED
+  mi_assert_internal(page->block_recip == 1);  // independent of the block size for a single block
+  #endif
+  mi_assert_internal(mi_page_is_owned(page) && mi_page_theap(page) != NULL);
+  mi_theap_t* const theap = mi_page_theap(page);
+  const size_t old_block_size = mi_page_block_size(page);
+  _mi_page_update_stats(page);
+  #if MI_STATS
+  mi_theap_page_merge_stats(theap, page, 0, 1);
+  #endif
+  page->block_size = block_size;
+  #if MI_FREE_IS_CHECKED
+  mi_atomic_store_relaxed(&page->capacity_size, block_size);
+  #endif
+  #if MI_STATS
+  mi_theap_page_merge_stats(theap, page, 1, 0);
+  #endif
+  if (block_size > old_block_size) { mi_theap_stat_increase(theap, page_committed, block_size - old_block_size); }
 }
 
 #ifndef MI_RETIRE_CYCLES

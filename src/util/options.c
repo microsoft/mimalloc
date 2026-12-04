@@ -186,7 +186,8 @@ static const mi_option_desc_t mi_option_descs[_mi_option_last] =
   { 512*MI_KiB, MI_OPTION(profile_sample_rate) }, // sample rate in bytes for the `MIMALLOC_PROFILE` heap profiler (use `option_get_size`) (=512 KiB)
   { MI_DEFAULT_STATS_MERGE_THRESHOLD, MI_OPTION(stats_merge_threshold) },    // on a page stats update, merge theap stats into the heap if N bytes were freed/allocated; 0 disables (=4 MiB)
   { MI_DEFAULT_ARENA_PURGE_IMMEDIATE_SIZE, MI_OPTION(arena_purge_immediate_size) }, // ranges above this size are purged immediately
-  { 1, MI_OPTION(mte) }                       // use memory tagging (MTE) if available (and built with `MI_MTE=PREFER` or `ON`); on Linux the tag check mode can be set as well (sync, async, preferred)
+  { 1, MI_OPTION(mte) },                      // use memory tagging (MTE) if available (and built with `MI_MTE=PREFER` or `ON`); on Linux the tag check mode can be set as well (sync, async, preferred)
+  { 4*MI_MiB/MI_KiB, MI_OPTION(remap_threshold) }, // reallocations of at least this size (in KiB, and beyond `MI_LARGE_MAX_OBJ_SIZE`) use remappable memory (=4 MiB); 0 disables
 };
 
 static void mi_option_init(mi_option_t option, mi_option_state_t* state);
@@ -227,7 +228,7 @@ static mi_option_state_t* mi_option_state(mi_option_t option) {
 static bool mi_option_has_size_in_kib(mi_option_t option) {
   return (option == mi_option_reserve_os_memory || option == mi_option_arena_reserve ||
           option == mi_option_arena_purge_min_size || option == mi_option_arena_purge_immediate_size ||
-          option == mi_option_arena_max_object_size
+          option == mi_option_arena_max_object_size || option == mi_option_remap_threshold
           // || option == mi_option_profile_alloc_interval || option == mi_option_profile_inuse_interval || option == mi_option_profile_sample_rate
          );
 }

@@ -571,6 +571,96 @@ void _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t 
   _mi_os_reset(mi_page_subproc(page), (uint8_t*)p + newsize, usable - newsize, true);  // eager as it can be large; aligns inward to whole OS pages
 }
 
+// ----------------------------------------------------------
+// Remappable blocks
+// ----------------------------------------------------------
+
+// Default growth factor of the reserved area of a remappable block
+#ifndef MI_REMAP_RESERVE_FACTOR
+#define MI_REMAP_RESERVE_FACTOR  2
+#endif
+
+static size_t mi_remap_reserve_size(size_t size) {
+  return (size > MI_MAX_ALLOC_SIZE / MI_REMAP_RESERVE_FACTOR ? MI_MAX_ALLOC_SIZE : MI_REMAP_RESERVE_FACTOR * size);
+}
+
+static void* mi_theap_malloc_remappable(mi_theap_t* theap, size_t size, size_t reserve_size, bool zero, mi_page_t** ppage) mi_attr_noexcept {
+  if (reserve_size == 0) { reserve_size = mi_remap_reserve_size(size); }
+  if (reserve_size > MI_MAX_ALLOC_SIZE) { reserve_size = MI_MAX_ALLOC_SIZE; }
+  return _mi_malloc_generic_remappable(theap, size + MI_PADDING_SIZE, reserve_size + MI_PADDING_SIZE, zero, ppage);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_malloc_reserve(mi_heap_t* heap, size_t size, size_t reserve_size) mi_attr_noexcept {
+  return mi_theap_malloc_remappable(_mi_heap_theap(heap), size, reserve_size, false, NULL);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc_reserve(mi_heap_t* heap, size_t size, size_t reserve_size) mi_attr_noexcept {
+  return mi_theap_malloc_remappable(_mi_heap_theap(heap), size, reserve_size, true, NULL);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_malloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept {
+  return mi_theap_malloc_remappable(_mi_theap_default(), size, reserve_size, false, NULL);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept {
+  return mi_theap_malloc_remappable(_mi_theap_default(), size, reserve_size, true, NULL);
+}
+
+// Use remappable memory to grow a block? Remappable blocks stay remappable; others from the threshold size
+// (but at least beyond `MI_LARGE_MAX_OBJ_SIZE` so we can avoid reading the option for smaller sizes).
+static inline bool mi_realloc_use_remap(const mi_page_t* page, size_t newsize) {
+  if (mi_page_is_remappable(page)) return true;
+  if (newsize <= MI_LARGE_MAX_OBJ_SIZE) return false;
+  const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
+  return (threshold != 0 && newsize >= threshold);
+}
+
+// Grow a large block using remappable memory: expand it in place if it fits its reserved area, or otherwise
+// allocate a fresh remappable block and move the contents (where the OS can remap the pages instead of copying).
+// Returns NULL if not applicable (or out of memory) in which case `p` is still valid.
+static mi_decl_noinline void* mi_theap_realloc_remap(mi_theap_t* theap, void* p, const mi_page_t* cpage, size_t size, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_post) mi_attr_noexcept {
+  mi_assert_internal(p != NULL && newsize > size && oldsize <= size);
+  MI_UNUSED(size);
+  mi_assert_internal(mi_realloc_use_remap(cpage, newsize));
+  if (newsize > MI_MAX_ALLOC_SIZE) return NULL;
+  mi_page_t* const page = (mi_page_t*)cpage;
+  theap = _mi_theap_init_for_alloc(theap);  // as a thread may realloc before it allocates
+  if (theap == NULL) return NULL;
+  // any thread can expand or move the block of a remappable page (as the caller owns its only block)
+  const bool owned = (mi_addr(p) == mi_addr(mi_page_start(page)) && _mi_page_remap_acquire(theap, page));
+  const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
+  if (owned && _mi_arenas_page_remap_expand(page, _mi_os_good_alloc_size(newsize + MI_PADDING_SIZE))) {
+    #if MI_PADDING
+    mi_page_block_setup_padding(page, (mi_block_t*)p, newsize + MI_PADDING_SIZE);
+    #endif
+    const size_t usable = _mi_page_usable_size(page, p);
+    mi_track_resize(p, size, usable);
+    if (zero) { mi_memzero((uint8_t*)p + copy_size, usable - copy_size); }
+    if (pusable_size_post != NULL) { *pusable_size_post = usable; }
+    _mi_page_remap_release(page);
+    return p;
+  }
+  // allocate a fresh remappable block
+  mi_page_t* newpage;
+  void* const newp = mi_theap_malloc_remappable(theap, newsize, 0, zero, &newpage);
+  if (newp == NULL) {
+    if (owned) { _mi_page_remap_release(page); }
+    return NULL;
+  }
+  if (pusable_size_post != NULL) { *pusable_size_post = _mi_page_usable_size(newpage, newp); }
+  mi_track_mem_defined(p, copy_size);
+  if (owned && mi_page_is_remappable(newpage)) {
+    mi_assert_internal(!mi_heap_qsbr_is_enabled(mi_page_heap(page)));  // as the old block is unmapped right away
+    _mi_os_move(newp, p, copy_size);
+    _mi_page_free_singleton(page);  // free without accessing the (moved) block
+  }
+  else {
+    mi_memcpy(newp, p, copy_size);
+    mi_free(p);
+  }
+  return newp;
+}
+
 static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_pre, size_t* pusable_size_post) mi_attr_noexcept {
   // if p == NULL then behave as malloc.
   // else if size == 0 then reallocate to a zero-sized block (and don't return NULL, just as mi_malloc(0)).
@@ -613,6 +703,11 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
         return q;
       }
     }
+  }
+  // grow large blocks using remappable memory
+  if (page != NULL && newsize > size && mi_realloc_use_remap(page, newsize)) {
+    void* const q = mi_theap_realloc_remap(theap, p, page, size, oldsize, newsize, zero, pusable_size_post);
+    if (q != NULL) return q;
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763

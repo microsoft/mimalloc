@@ -125,6 +125,26 @@ static bool test_unprotected_heap(void) {
   return true;
 }
 
+// remappable pages are unmapped when moved so a QSBR heap never uses them (and the old block stays readable)
+static bool test_remap(bool protected_heap) {
+  mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
+  require(heap != NULL);
+  uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
+  require(p != NULL && mi_page_is_remappable(mi_ptr_page(p)) == !protected_heap);
+  p[0] = 1; p[MI_MiB-1] = 2;
+  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, 8*MI_MiB);  // beyond the reserve so it moves
+  require(q != NULL && q != p && q[0] == 1 && q[MI_MiB-1] == 2);
+  if (protected_heap) {  // the old page is delayed and stays readable
+    const mi_page_t* const page = mi_ptr_page(p);
+    require(page->qsbr.goal != 0);
+    volatile uint8_t* const vp = p; (void)vp[0]; (void)vp[MI_MiB-1];
+  }
+  mi_free(q);
+  qsbr_complete();
+  mi_heap_destroy(heap);
+  return true;
+}
+
 static bool test_origin_reclaim(long mode) {
   const long previous = mi_option_get(mi_option_page_reclaim_on_free);
   mi_option_set(mi_option_page_reclaim_on_free, mode);
@@ -930,6 +950,8 @@ int main(void) {
   mi_option_set(mi_option_guarded_sample_rate, 0);
   mi_option_set(mi_option_page_reclaim_on_free, 1);
   CHECK("ordinary heap with runtime metadata stays unprotected", test_unprotected_heap());
+  CHECK("QSBR heap does not use remappable pages", test_remap(true));
+  CHECK("ordinary heap uses remappable pages", test_remap(false));
   CHECK("QSBR cap preserves originating-theap reclaim", test_origin_reclaim(1));
   CHECK("QSBR cap preserves disabled reclaim", test_origin_reclaim(-1));
   CHECK("delayed prefix beyond retirement cache", test_delayed_prefix());
