@@ -90,7 +90,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
   mi_block_t* const block = page->free;
   mi_opaque(page);                 // no paired load of `free` and `xused`
   mi_used_t xused = page->xused;
-  mi_opaque(xused);                // pre-load the `xused` field before the test
+  mi_opaque(xused.used_alloc);     // pre-load the `xused` field before the test
   xused.used_alloc += 0x10001;
   if mi_unlikely(block == NULL) {
     #if defined(_MSC_VER) && !defined(__clang__)
