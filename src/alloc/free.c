@@ -665,8 +665,8 @@ mi_decl_func_align bool mi_cfree(void* p) mi_attr_noexcept {
 }
 
 // deprecated
-void mi_free_size(void* p, size_t size) mi_attr_noexcept { return mi_free_sized(p, size); }
-void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { return mi_free_sized_aligned(p, size, alignment); }
+void mi_free_size(void* p, size_t size) mi_attr_noexcept { mi_free_sized(p, size); }
+void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { mi_free_sized_aligned(p, size, alignment); }
 
 
 // --------------------------------------------------------------------------------------------
