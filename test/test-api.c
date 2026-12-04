@@ -1314,7 +1314,7 @@ static bool xthread_realloc_first_fun(void) {
 }
 
 static bool test_realloc_huge_fresh_thread(void) {
-  uint8_t* const p = (uint8_t*)mi_malloc_aligned(2*1024*1024, 64*1024*1024);  // allocated directly from the OS
+  uint8_t* const p = (uint8_t*)mi_malloc_aligned(2*1024*1024, 1024*1024);  // allocated directly from the OS (as the alignment is > 64 KiB)
   if (p == NULL) return false;
   p[0] = 1;
   xthread_remap_block = p;
