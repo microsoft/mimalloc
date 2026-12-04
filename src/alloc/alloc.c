@@ -662,8 +662,8 @@ static mi_decl_noinline void* mi_theap_realloc_large(mi_theap_t* theap, void* p,
   }
   if (pusable_size_post != NULL) { *pusable_size_post = _mi_page_usable_size(newpage, newp); }
   mi_track_mem_defined(p, copy_size);
-  if (move && mi_page_is_huge(newpage) && _mi_arenas_page_can_remap(newpage)) {
-    mi_assert_internal(((mi_addr(newp) ^ mi_addr(p)) & (_mi_os_page_size() - 1)) == 0);  // so the OS pages can be remapped
+  if (move && mi_page_is_huge(newpage) && _mi_arenas_page_can_remap(newpage) &&
+      ((mi_addr(newp) ^ mi_addr(p)) & (_mi_os_page_size() - 1)) == 0) {  // the same OS page offset (so the OS pages can be remapped)
     _mi_os_move(newp, p, copy_size, !mi_page_is_remappable(page));  // arena pages are refilled
     _mi_page_free_singleton(page);  // free without accessing the (moved) block
   }

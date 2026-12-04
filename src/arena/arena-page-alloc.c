@@ -160,9 +160,10 @@ static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, 
     offset = mi_page_guard_front_block_start(guards->front, block_size);
     page = page_meta;
   }
-  if (page_offset != SIZE_MAX) {  // the requested offset within an OS page (so a moved block can be remapped)
+  if (page_offset != SIZE_MAX) {  // the requested offset within an OS page (so a moved block can be remapped) if it fits
     mi_assert_internal(page_offset < _mi_os_page_size());
-    offset += (page_offset - offset) & (_mi_os_page_size() - 1);
+    const size_t delta = (page_offset - offset) & (_mi_os_page_size() - 1);
+    if (offset + delta < MI_ARENA_SLICE_SIZE) { offset += delta; }
   }
   else if (!remap) {  // remappable blocks keep the same OS page offset when moved
     offset += mi_page_block_cache_offset(slice_start, slice_count, block_size, offset, os_align, _mi_size_of_slices(slice_count) - guards->end);
@@ -847,6 +848,7 @@ bool _mi_arenas_page_can_remap(const mi_page_t* page) {
   MI_UNUSED(page);
   return false;  // as moved blocks need exact bounds alignment (and the same OS page offset)
   #else
+  if (!_mi_os_has_remap()) return false;
   if (mi_heap_qsbr_is_enabled(mi_page_heap(page))) return false;  // as readers may still access the old block
   if (page->memid.is_memtag) return false;  // as a remap or refill does not preserve the memory tagging of the mapping
   if (mi_page_is_remappable(page)) return true;

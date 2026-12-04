@@ -498,7 +498,7 @@ int main(void) {
     result = ok;
   };
 
-  CHECK_BODY("remap-xthread") { result = test_remap_xthread(); };
+  CHECK_THREADS("remap-xthread", test_remap_xthread());
   CHECK_BODY("realloc-expand-arena") { result = test_realloc_expand_arena(); };
   CHECK_BODY("realloc-move-arena") { result = test_realloc_move_arena(); };
 
@@ -1340,7 +1340,10 @@ static bool test_realloc_move_arena(void) {
   bool ok = (p != NULL && blocker != NULL);
   if (ok) { for (size_t i = 0; i < 6*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } p[6*MiB-1] = 1; }
   uint8_t* q = (ok ? (uint8_t*)mi_heap_realloc(heap, p, 12*MiB) : NULL);
-  ok = ok && q != NULL && q != p && ((uintptr_t)q - (uintptr_t)p) % 4096 == 0 && q[6*MiB-1] == 1;
+  ok = ok && q != NULL && q != p && q[6*MiB-1] == 1;
+  #if !MI_CHERI && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
+  ok = ok && ((uintptr_t)q - (uintptr_t)p) % 4096 == 0;  // the same OS page offset where the OS can remap
+  #endif
   for (size_t i = 0; ok && i < 6*MiB; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
   if (ok) { q[12*MiB-1] = 2; }
   mi_free(q != NULL ? q : p);

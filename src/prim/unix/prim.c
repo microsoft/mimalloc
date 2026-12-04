@@ -117,6 +117,10 @@ terms of the MIT license. A copy of the license can be found in the file
   #include <sys/syscall.h>
 #endif
 
+#if defined(__linux__) && defined(MI_HAS_SYSCALL_H) && defined(SYS_mremap)
+  #define MI_UNIX_LINUX_REMAP  1
+#endif
+
 // MSan does not intercept raw syscalls, so memory they write must be marked as initialized
 #if defined(__has_feature)
   #if __has_feature(memory_sanitizer)
@@ -413,6 +417,9 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   config->has_virtual_reserve = true; // todo: check if this true for NetBSD?  (for anonymous mmap with PROT_NONE)
   #if defined(MAP_ALIGNED) || defined(MAP_ALIGN)
   config->has_aligned_alloc = true;   // see `unix_mmap_prim_aligned`
+  #endif
+  #if defined(MI_UNIX_LINUX_REMAP) || defined(MI_UNIX_MACH_REMAP)
+  config->has_remap = true;           // see `_mi_prim_remap_move`
   #endif
   config->large_page_size = unix_detect_large_page_size();
   config->has_transparent_huge_pages = (config->large_page_size <= MI_UNIX_MAX_THP_PAGE_SIZE) && unix_detect_thp();
@@ -850,7 +857,7 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
   return err;
 }
 
-#if defined(__linux__) && defined(MI_HAS_SYSCALL_H) && defined(SYS_mremap)
+#if defined(MI_UNIX_LINUX_REMAP)
 #ifndef MREMAP_MAYMOVE
 #define MREMAP_MAYMOVE  1
 #endif
