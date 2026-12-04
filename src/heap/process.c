@@ -215,7 +215,7 @@ void _mi_process_seal(void) {
 
 // Set a callback `fun` with `arg` in the sealed fields `pfun` and `parg` (using a seqlock so readers always see a consistent pair).
 // The fields must be in the sealed process data (and are writable once unsealed).
-void _mi_process_set_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void* fun, void* arg) {
+void _mi_process_set_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void* fun, void* arg) {
   mi_process_sealed_t* const sealed = _mi_process_unseal();
   const size_t seq = mi_atomic_load_relaxed(&sealed->callbacks_seq);
   mi_atomic_store_relaxed(&sealed->callbacks_seq, seq + 1);           // odd while updating
@@ -226,7 +226,7 @@ void _mi_process_set_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* 
 }
 
 // Get a consistent callback pair from the sealed fields `pfun` and `parg`.
-void* _mi_process_get_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void** arg) {
+void* _mi_process_get_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void** arg) {
   const mi_process_sealed_t* const sealed = mi_process_get_sealed();
   size_t seq;
   void* fun;

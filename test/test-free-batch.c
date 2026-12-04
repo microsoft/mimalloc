@@ -265,7 +265,7 @@ static mi_theap_t* consumer_theap;
 
 // use the heap (so this thread has a theap for it) and free a block of it
 static void free_separate_block(size_t h, size_t i) {
-  (void)mi_heap_theap(separate_heaps[h]);
+  if (mi_heap_theap(separate_heaps[h]) == NULL) return;
   mi_free(separate_blocks[h][i]);
 }
 

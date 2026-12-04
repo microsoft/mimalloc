@@ -272,8 +272,8 @@ mi_process_sealed_t* _mi_process_unseal(void);
 void                 _mi_process_seal(void);
 
 // Set or get a callback function and argument pair in the sealed process data (as a consistent pair).
-void  _mi_process_set_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void* fun, void* arg);
-void* _mi_process_get_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void** arg);
+void  _mi_process_set_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void* fun, void* arg);
+void* _mi_process_get_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void** arg);
 
 // Write the sealed-once process data (and take a lock); must be followed by `_mi_process_seal_once`.
 // This is only allowed during process initialization (and is a fatal error afterwards).
