@@ -139,7 +139,9 @@ static bool test_remap(bool protected_heap) {
   if (protected_heap) {  // the old page is delayed and stays readable
     const mi_page_t* const page = mi_ptr_page(p);
     require(page->qsbr.goal != 0);
+    #if !MI_TRACK_ENABLED  // the freed block is poisoned by the tracker
     volatile uint8_t* const vp = p; (void)vp[0]; (void)vp[MI_MiB-1];
+    #endif
   }
   #if defined(__unix__) || defined(__APPLE__)
   else {  // map the range right after the reservation so it cannot be extended in place and the block must move

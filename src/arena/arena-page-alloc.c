@@ -396,11 +396,15 @@ static bool mi_arenas_page_commit_first_block(mi_theap_t* theap, mi_memid_t memi
 }
 
 // Commit a remappable page up to `commit_end` (including its end guard page) while the rest stays reserved.
+// With overcommit, the full reservation is committed at once (as on macOS each commit creates a separate VM map entry).
 // The committed size is kept in the memid (as it can be too large for `page->slice_pcommitted`).
 static bool mi_arenas_page_commit_remap(mi_subproc_t* subproc, mi_memid_t* memid, uint8_t* slice_start, size_t commit_end) {
   mi_assert_internal(memid->memkind == MI_MEM_OS_REMAP);
   const size_t committed = (memid->initially_committed ? mi_memid_os_committed(*memid) : 0);
   if (commit_end <= committed) return true;
+  if (_mi_os_has_overcommit()) {
+    commit_end = mi_memid_os_size(*memid) - (size_t)(slice_start - (uint8_t*)memid->mem.os.base);
+  }
   if mi_unlikely(!_mi_os_commit(subproc, slice_start + committed, commit_end - committed, NULL)) return false;
   memid->initially_committed = true;
   mi_memid_os_set_committed(memid, commit_end);
@@ -567,7 +571,8 @@ static bool mi_arenas_page_register(mi_theap_t* theap, mi_page_t* page, mi_arena
 }
 
 // Allocate a fresh page with the given guard pages (see `mi_theap_page_guards`).
-// A `remap` page is a singleton allocated from the OS where only the block is committed and the rest of the slices are reserved.
+// A `remap` page is a singleton allocated from the OS where only the block is committed and the rest of the slices are reserved
+// (see `mi_arenas_page_commit_remap`).
 // If `page_offset != SIZE_MAX`, the block starts at that offset within an OS page (see `mi_page_meta_select`).
 static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards, bool remap, size_t page_offset)
 {

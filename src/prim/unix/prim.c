@@ -857,15 +857,33 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
 #ifndef MREMAP_FIXED
 #define MREMAP_FIXED    2
 #endif
-int _mi_prim_remap(void* src, void* dst, size_t size, bool refill) {
+int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill) {
   if (refill) return ENOTSUP;
   // use the syscall as `mremap` is only declared with `_GNU_SOURCE` (fails with `EFAULT` if `src` spans multiple mappings)
   const long res = syscall(SYS_mremap, src, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, dst);
-  if (res == -1) return errno;
-  return ((void*)res == dst ? 0 : EFAULT);
+  if (res != -1) return ((void*)res == dst ? 0 : EFAULT);
+  const int err = errno;
+  // kernels before 6.17 unmap `dst` before failing on a `src` that spans multiple mappings, so map it again if needed
+  if (msync(dst, size, MS_ASYNC) != 0) {
+    void* const p = unix_mmap_prim(dst, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, unix_mmap_fd());
+    if (p != dst) { _mi_fatal_error("unable to restore memory at %p after a failed remap (size: 0x%zx bytes)\n", dst, size); }
+  }
+  return err;
 }
-#elif defined(MI_UNIX_MACH_REMAP)
-int _mi_prim_remap(void* src, void* dst, size_t size, bool refill) {
+
+int _mi_prim_remap_extend(void* addr, size_t size, size_t extra) {
+  // grow the mapping of the last page without moving it (which fails if the range after it is in use)
+  const size_t psize = _mi_os_page_size();
+  const long res = syscall(SYS_mremap, (uint8_t*)addr + size - psize, psize, psize + extra, 0);
+  return (res == -1 ? errno : 0);
+}
+#else
+int _mi_prim_remap_extend(void* addr, size_t size, size_t extra) {
+  MI_UNUSED(addr); MI_UNUSED(size); MI_UNUSED(extra);
+  return ENOTSUP;
+}
+#if defined(MI_UNIX_MACH_REMAP)
+int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill) {
   vm_address_t target = (vm_address_t)dst;
   vm_prot_t cur_prot;
   vm_prot_t max_prot;
@@ -885,10 +903,11 @@ int _mi_prim_remap(void* src, void* dst, size_t size, bool refill) {
   return 0;
 }
 #else
-int _mi_prim_remap(void* src, void* dst, size_t size, bool refill) {
+int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill) {
   MI_UNUSED(src); MI_UNUSED(dst); MI_UNUSED(size); MI_UNUSED(refill);
   return ENOTSUP;
 }
+#endif
 #endif
 
 int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) {

@@ -162,8 +162,13 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
   return 0;
 }
 
-int _mi_prim_remap(void* src, void* dst, size_t size, bool refill) {
+int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill) {
   MI_UNUSED(src); MI_UNUSED(dst); MI_UNUSED(size); MI_UNUSED(refill);
+  return ENOTSUP;
+}
+
+int _mi_prim_remap_extend(void* addr, size_t size, size_t extra) {
+  MI_UNUSED(addr); MI_UNUSED(size); MI_UNUSED(extra);
   return ENOTSUP;
 }
 

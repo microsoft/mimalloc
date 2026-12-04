@@ -512,12 +512,21 @@ bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
   const size_t size = mi_memid_os_size(*memid);
   if (extra == 0 || extra > SIZE_MAX - size || !mi_memid_os_size_fits(size + extra)) return false;
   uint8_t* const end = (uint8_t*)memid->mem.os.base + size;
-  bool is_large = false;
-  bool is_zero = false;
-  void* const p = mi_os_prim_alloc_at(subproc, end, extra, 1, false /* commit */, false /* allow large */, &is_large, &is_zero);
-  if (p != end) {
-    mi_os_prim_free(subproc, p, extra, 0, true /* adjust */);
+  const int err = _mi_prim_remap_extend(memid->mem.os.base, size, extra);
+  if (err == 0) {
+    mi_os_stat_increase(subproc, reserved, extra);
+  }
+  else if (err != ENOTSUP) {
     return false;
+  }
+  else {  // otherwise try to reserve the range right after it
+    bool is_large = false;
+    bool is_zero = false;
+    void* const p = mi_os_prim_alloc_at(subproc, end, extra, 1, false /* commit */, false /* allow large */, &is_large, &is_zero);
+    if (p != end) {
+      mi_os_prim_free(subproc, p, extra, 0, true /* adjust */);
+      return false;
+    }
   }
   memid->mem.os.psize = mi_memid_os_pages(size + extra);
   return true;
@@ -905,7 +914,7 @@ void _mi_os_move(void* dst, void* src, size_t size, bool refill) {
   if (end > start && ((mi_addr(dst) ^ mi_addr(src)) & (psize - 1)) == 0) {  // same OS page offset
     const size_t head = (size_t)(start - (uint8_t*)src);
     const size_t tail = (size_t)((uint8_t*)src + size - end);
-    const int err = _mi_prim_remap(start, (uint8_t*)dst + head, (size_t)(end - start), refill);
+    const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start), refill);
     if (err == 0) {
       mi_memcpy(dst, src, head);
       mi_memcpy((uint8_t*)dst + size - tail, end, tail);
