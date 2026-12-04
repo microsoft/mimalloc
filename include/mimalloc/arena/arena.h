@@ -19,6 +19,13 @@ mi_heap_t*    _mi_arena_heap_main(const mi_arena_t* arena);
 size_t        _mi_slice_count_of_size(size_t size);
 size_t        _mi_size_of_slices(size_t bcount);
 
+// Request for a singleton page (for remappable blocks, or blocks that are moved by remapping)
+typedef struct mi_singleton_req_s {
+  size_t reserve_size;  // if > 0, the page is remappable (if possible) and can expand in place up to `reserve_size`
+  size_t page_offset;   // if not `SIZE_MAX`, the block starts at this offset within an OS page (so a moved block can be remapped)
+} mi_singleton_req_t;
+
+
 // The arena of an arena memid (signed with the slice index as the salt since a memid is copied by value)
 static inline mi_addr_t mi_memid_arena_salt(const mi_memid_arena_info_t* info) {
   return mi_salt_of(info->slice_index);

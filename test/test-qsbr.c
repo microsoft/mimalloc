@@ -132,13 +132,29 @@ static bool test_remap(bool protected_heap) {
   uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
   require(p != NULL && mi_page_is_remappable(mi_ptr_page(p)) == !protected_heap);
   p[0] = 1; p[MI_MiB-1] = 2;
-  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, 8*MI_MiB);  // beyond the reserve so it moves
-  require(q != NULL && q != p && q[0] == 1 && q[MI_MiB-1] == 2);
+  // beyond the reserve so it is extended in place or moved (a protected heap must move it from the remap threshold)
+  const size_t newsize = (protected_heap ? mi_max(8*MI_MiB, mi_option_get_size(mi_option_remap_threshold)) : 8*MI_MiB);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, newsize);
+  require(q != NULL && (q != p || !protected_heap) && q[0] == 1 && q[MI_MiB-1] == 2);
   if (protected_heap) {  // the old page is delayed and stays readable
     const mi_page_t* const page = mi_ptr_page(p);
     require(page->qsbr.goal != 0);
     volatile uint8_t* const vp = p; (void)vp[0]; (void)vp[MI_MiB-1];
   }
+  #if defined(__unix__) || defined(__APPLE__)
+  else {  // map the range right after the reservation so it cannot be extended in place and the block must move
+    const mi_page_t* const page = mi_ptr_page(q);
+    uint8_t* const end = (uint8_t*)page->memid.mem.os.base + mi_memid_os_size(page->memid);
+    const size_t psize = _mi_os_page_size();
+    void* const blocker = mmap(end, psize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    require(blocker != MAP_FAILED);
+    uint8_t* const r = (uint8_t*)mi_heap_realloc(heap, q, 64*MI_MiB);
+    const bool moved = (r != NULL && (r != q || blocker != end) && r[0] == 1 && r[MI_MiB-1] == 2);
+    munmap(blocker, psize);
+    require(moved);
+    q = r;
+  }
+  #endif
   mi_free(q);
   qsbr_complete();
   mi_heap_destroy(heap);

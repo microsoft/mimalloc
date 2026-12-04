@@ -20,13 +20,13 @@ terms of the MIT license. A copy of the license can be found in the file
 mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_theap_t*            _mi_theap_init_for_alloc(mi_theap_t* theap);
-mi_decl_restrict void* _mi_malloc_generic_remappable(mi_theap_t* theap, size_t size, size_t reserve_size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
+mi_decl_restrict void* _mi_malloc_generic_singleton(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 
 void          _mi_page_retire(mi_page_t* page) mi_attr_noexcept;       // free the page if there are no other pages with many free blocks
 void          _mi_page_unfull(mi_page_t* page);
 bool          _mi_page_free(mi_page_t* page, mi_page_queue_t* pq);     // false if page release is delayed
-bool          _mi_page_remap_acquire(mi_theap_t* theap, mi_page_t* page);
-void          _mi_page_remap_release(mi_page_t* page);
+bool          _mi_page_singleton_acquire(mi_theap_t* theap, mi_page_t* page);
+void          _mi_page_singleton_release(mi_page_t* page);
 void          _mi_page_free_singleton(mi_page_t* page);                // free the block of a singleton page without accessing it
 void          _mi_page_set_block_size(mi_page_t* page, size_t block_size);  // expand the block of a singleton page
 void          _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done);  // abandon the page, to be picked up by another thread...

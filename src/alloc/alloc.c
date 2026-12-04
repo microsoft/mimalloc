@@ -586,7 +586,8 @@ static size_t mi_remap_reserve_size(size_t size) {
 static void* mi_theap_malloc_remappable(mi_theap_t* theap, size_t size, size_t reserve_size, bool zero, mi_page_t** ppage) mi_attr_noexcept {
   if (reserve_size == 0) { reserve_size = mi_remap_reserve_size(size); }
   if (reserve_size > MI_MAX_ALLOC_SIZE) { reserve_size = MI_MAX_ALLOC_SIZE; }
-  return _mi_malloc_generic_remappable(theap, size + MI_PADDING_SIZE, reserve_size + MI_PADDING_SIZE, zero, ppage);
+  const mi_singleton_req_t req = { reserve_size + MI_PADDING_SIZE, SIZE_MAX };
+  return _mi_malloc_generic_singleton(theap, size + MI_PADDING_SIZE, zero, &req, ppage);
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_heap_malloc_reserve(mi_heap_t* heap, size_t size, size_t reserve_size) mi_attr_noexcept {
@@ -605,30 +606,37 @@ mi_decl_nodiscard mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t r
   return mi_theap_malloc_remappable(_mi_theap_default(), size, reserve_size, true, NULL);
 }
 
-// Use remappable memory to grow a block? Remappable blocks stay remappable; others from the threshold size
-// (but at least beyond `MI_LARGE_MAX_OBJ_SIZE` so we can avoid reading the option for smaller sizes).
-static inline bool mi_realloc_use_remap(const mi_page_t* page, size_t newsize) {
+// Use remappable memory to grow a block to `newsize`? Remappable blocks stay remappable; others from the threshold size.
+static bool mi_realloc_use_remap(const mi_page_t* page, size_t newsize) {
   if (mi_page_is_remappable(page)) return true;
-  if (newsize <= MI_LARGE_MAX_OBJ_SIZE) return false;
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
-  return (threshold != 0 && newsize >= threshold);
+  return (threshold > 0 && newsize >= threshold);
 }
 
-// Grow a large block using remappable memory: expand it in place if it fits its reserved area, or otherwise
-// allocate a fresh remappable block and move the contents (where the OS can remap the pages instead of copying).
-// Returns NULL if not applicable (or out of memory) in which case `p` is still valid.
-static mi_decl_noinline void* mi_theap_realloc_remap(mi_theap_t* theap, void* p, const mi_page_t* cpage, size_t size, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_post) mi_attr_noexcept {
-  mi_assert_internal(p != NULL && newsize > size && oldsize <= size);
+// Move a block by remapping its OS pages instead of copying? Arena blocks only from 1/8th of the threshold
+// as their arena range is refilled with fresh pages that are faulted in again later.
+static bool mi_realloc_use_move(const mi_page_t* page, size_t copy_size) {
+  if (!_mi_arenas_page_can_remap(page)) return false;
+  if (mi_page_is_remappable(page)) return true;
+  const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
+  return (threshold > 0 && copy_size >= threshold/8);
+}
+
+// Grow a large block: expand it in place if its singleton page can (in its reserved area, or in its arena below
+// the remap threshold), or otherwise allocate a fresh (remappable from the remap threshold) block and move the
+// contents (where the OS can remap the pages instead of copying). Returns NULL if not applicable (or out of memory) in which case `p` is still valid.
+static mi_decl_noinline void* mi_theap_realloc_large(mi_theap_t* theap, void* p, const mi_page_t* cpage, size_t size, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_post) mi_attr_noexcept {
+  mi_assert_internal(p != NULL && newsize > size && oldsize <= size && newsize > MI_LARGE_MAX_OBJ_SIZE);
   MI_UNUSED(size);
-  mi_assert_internal(mi_realloc_use_remap(cpage, newsize));
   if (newsize > MI_MAX_ALLOC_SIZE) return NULL;
   mi_page_t* const page = (mi_page_t*)cpage;
   theap = _mi_theap_init_for_alloc(theap);  // as a thread may realloc before it allocates
   if (theap == NULL) return NULL;
-  // any thread can expand or move the block of a remappable page (as the caller owns its only block)
-  const bool owned = (mi_addr(p) == mi_addr(mi_page_start(page)) && _mi_page_remap_acquire(theap, page));
+  // any thread can expand or move the block of a singleton page (as the caller owns its only block)
+  const bool owned = (mi_addr(p) == mi_addr(mi_page_start(page)) && _mi_page_singleton_acquire(theap, page));
   const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
-  if (owned && _mi_arenas_page_remap_expand(page, _mi_os_good_alloc_size(newsize + MI_PADDING_SIZE))) {
+  const bool use_remap = mi_realloc_use_remap(page, newsize);
+  if (owned && (!use_remap || mi_page_is_remappable(page)) && _mi_arenas_page_expand(page, _mi_os_good_alloc_size(newsize + MI_PADDING_SIZE), mi_remap_reserve_size(newsize) + MI_PADDING_SIZE)) {
     #if MI_PADDING
     mi_page_block_setup_padding(page, (mi_block_t*)p, newsize + MI_PADDING_SIZE);
     #endif
@@ -636,21 +644,27 @@ static mi_decl_noinline void* mi_theap_realloc_remap(mi_theap_t* theap, void* p,
     mi_track_resize(p, size, usable);
     if (zero) { mi_memzero((uint8_t*)p + copy_size, usable - copy_size); }
     if (pusable_size_post != NULL) { *pusable_size_post = usable; }
-    _mi_page_remap_release(page);
+    _mi_page_singleton_release(page);
     return p;
   }
-  // allocate a fresh remappable block
+  const bool move = (owned && mi_realloc_use_move(page, copy_size));
+  if (!use_remap && !move) {
+    if (owned) { _mi_page_singleton_release(page); }
+    return NULL;
+  }
+  // allocate a fresh block (at the same OS page offset if moved)
   mi_page_t* newpage;
-  void* const newp = mi_theap_malloc_remappable(theap, newsize, 0, zero, &newpage);
+  const mi_singleton_req_t req = { (use_remap ? mi_remap_reserve_size(newsize) + MI_PADDING_SIZE : 0), (move ? mi_addr(p) & (_mi_os_page_size() - 1) : SIZE_MAX) };
+  void* const newp = _mi_malloc_generic_singleton(theap, newsize + MI_PADDING_SIZE, zero, &req, &newpage);
   if (newp == NULL) {
-    if (owned) { _mi_page_remap_release(page); }
+    if (owned) { _mi_page_singleton_release(page); }
     return NULL;
   }
   if (pusable_size_post != NULL) { *pusable_size_post = _mi_page_usable_size(newpage, newp); }
   mi_track_mem_defined(p, copy_size);
-  if (owned && mi_page_is_remappable(newpage)) {
-    mi_assert_internal(!mi_heap_qsbr_is_enabled(mi_page_heap(page)));  // as the old block is unmapped right away
-    _mi_os_move(newp, p, copy_size);
+  if (move && mi_page_is_huge(newpage) && _mi_arenas_page_can_remap(newpage)) {
+    mi_assert_internal(((mi_addr(newp) ^ mi_addr(p)) & (_mi_os_page_size() - 1)) == 0);  // so the OS pages can be remapped
+    _mi_os_move(newp, p, copy_size, !mi_page_is_remappable(page));  // arena pages are refilled
     _mi_page_free_singleton(page);  // free without accessing the (moved) block
   }
   else {
@@ -703,9 +717,9 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
       }
     }
   }
-  // grow large blocks using remappable memory
-  if (page != NULL && newsize > size && mi_realloc_use_remap(page, newsize)) {
-    void* const q = mi_theap_realloc_remap(theap, p, page, size, oldsize, newsize, zero, pusable_size_post);
+  // grow large blocks in place or using remappable memory
+  if (page != NULL && newsize > size && newsize > MI_LARGE_MAX_OBJ_SIZE && (mi_page_is_huge(page) || mi_realloc_use_remap(page, newsize))) {
+    void* const q = mi_theap_realloc_large(theap, p, page, size, oldsize, newsize, zero, pusable_size_post);
     if (q != NULL) return q;
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part

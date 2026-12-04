@@ -505,6 +505,24 @@ static void* mi_os_prim_alloc(mi_subproc_t* subproc, size_t size, size_t try_ali
   return mi_os_prim_alloc_at(subproc, NULL /* hint addr */, size, try_alignment, commit, allow_large, is_large, is_zero);
 }
 
+// Try to extend OS memory in place by reserving `extra` bytes right after it (only if the OS can free it as a whole later on).
+bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
+  mi_assert_internal(mi_memid_is_os(*memid) && (extra % _mi_os_page_size()) == 0);
+  if (!mi_os_mem_config()->has_partial_free || memid->is_pinned || memid->memkind == MI_MEM_OS_HUGE) return false;
+  const size_t size = mi_memid_os_size(*memid);
+  if (extra == 0 || extra > SIZE_MAX - size || !mi_memid_os_size_fits(size + extra)) return false;
+  uint8_t* const end = (uint8_t*)memid->mem.os.base + size;
+  bool is_large = false;
+  bool is_zero = false;
+  void* const p = mi_os_prim_alloc_at(subproc, end, extra, 1, false /* commit */, false /* allow large */, &is_large, &is_zero);
+  if (p != end) {
+    mi_os_prim_free(subproc, p, extra, 0, true /* adjust */);
+    return false;
+  }
+  memid->mem.os.psize = mi_memid_os_pages(size + extra);
+  return true;
+}
+
 
 // Primitive aligned allocation from the OS.
 // This function guarantees the allocated memory is aligned.
@@ -878,15 +896,16 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
 
 // Move `size` bytes from `src` to `dst` (where both are committed and do not overlap).
 // The OS pages inside `src` are remapped if possible (instead of copied) which can leave them
-// unmapped in `src`; afterwards `src` can therefore only be freed.
-void _mi_os_move(void* dst, void* src, size_t size) {
+// unmapped in `src`; afterwards `src` can therefore only be freed. If `refill` is set, the remapped
+// OS pages in `src` are replaced by fresh zero pages instead (or they are copied if that is not supported).
+void _mi_os_move(void* dst, void* src, size_t size, bool refill) {
   const size_t psize = _mi_os_page_size();
   uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
   uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
-  if (end > start && (mi_addr(dst) % psize) == (mi_addr(src) % psize)) {
+  if (end > start && ((mi_addr(dst) ^ mi_addr(src)) & (psize - 1)) == 0) {  // same OS page offset
     const size_t head = (size_t)(start - (uint8_t*)src);
     const size_t tail = (size_t)((uint8_t*)src + size - end);
-    const int err = _mi_prim_remap(start, (uint8_t*)dst + head, (size_t)(end - start));
+    const int err = _mi_prim_remap(start, (uint8_t*)dst + head, (size_t)(end - start), refill);
     if (err == 0) {
       mi_memcpy(dst, src, head);
       mi_memcpy((uint8_t*)dst + size - tail, end, tail);

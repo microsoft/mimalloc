@@ -103,10 +103,11 @@ typedef enum mi_protect_e {
 int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect);
 
 // Move the committed pages of `[src,src+size)` to `dst` without copying (replacing the committed memory at `dst`).
-// Afterwards the source range may be unmapped and can only be freed. Returns error code or 0 on success;
+// Afterwards the source range may be unmapped and can only be freed, or, if `refill` is set, it is mapped again
+// with fresh committed zero pages. Returns error code or 0 on success;
 // on error (e.g. `ENOTSUP` if remapping is not supported) nothing was moved.
 // pre: `src`, `dst`, and `size` are OS page aligned and the ranges do not overlap.
-int _mi_prim_remap(void* src, void* dst, size_t size);
+int _mi_prim_remap(void* src, void* dst, size_t size, bool refill);
 
 // Allocate huge (1GiB) pages possibly associated with a NUMA node.
 // `is_zero` is set to true if the memory was zero initialized (as on most OS's)

@@ -81,15 +81,9 @@ static void mi_arena_stat_touched(mi_arena_t* arena, size_t touched_slices) {
   }
 }
 
-static mi_decl_noinline void* mi_arena_try_alloc_at(
-  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
+// Set up the memid, dirty and commit state of claimed slices; releases the slices again on failure.
+static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_t slice_count, bool commit, mi_memid_t* memid)
 {
-  mi_assert_internal(arena!=NULL);
-  mi_assert_internal(slice_count>0);
-  size_t slice_index;
-  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, &slice_index)) return NULL;
-
-  // claimed it!
   void* p = mi_arena_slice_start(arena, slice_index);
   *memid = mi_memid_create_arena(arena, slice_index, slice_count);
   memid->is_pinned = arena->memid.is_pinned;
@@ -176,6 +170,41 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
   mi_assert_internal(mi_bitmap_is_setN(arena->slices_dirty, slice_index, slice_count));
 
   return p;
+}
+
+static mi_decl_noinline void* mi_arena_try_alloc_at(
+  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
+{
+  mi_assert_internal(arena!=NULL);
+  mi_assert_internal(slice_count>0);
+  size_t slice_index;
+  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, &slice_index)) return NULL;
+  return mi_arena_alloc_claimed(arena, slice_index, slice_count, commit, memid);
+}
+
+// Try to extend an arena allocation in place with `extra_slices` (committed) free slices right after it.
+bool _mi_arenas_try_extend(mi_memid_t* memid, size_t extra_slices) {
+  mi_assert_internal(memid->memkind == MI_MEM_ARENA && extra_slices > 0);
+  size_t slice_index;
+  size_t slice_count;
+  mi_arena_t* const arena = mi_arena_from_memid(*memid, &slice_index, &slice_count);
+  const size_t ext_index = slice_index + slice_count;
+  if (ext_index + extra_slices > arena->slice_count || slice_count + extra_slices > UINT32_MAX) return false;
+  // claim chunk by chunk (as a claim cannot cross a bitmap chunk)
+  size_t claimed = 0;
+  while (claimed < extra_slices) {
+    const size_t idx = ext_index + claimed;
+    const size_t n = mi_min(extra_slices - claimed, MI_BCHUNK_BITS - (idx % MI_BCHUNK_BITS));
+    if (!mi_bbitmap_try_clearNC(arena->slices_free, idx, n)) {
+      if (claimed > 0) { mi_bbitmap_setN(arena->slices_free, ext_index, claimed); }
+      return false;
+    }
+    claimed += n;
+  }
+  mi_memid_t ext_memid;
+  if (mi_arena_alloc_claimed(arena, ext_index, extra_slices, true, &ext_memid) == NULL) return false;
+  memid->mem.arena.slice_count = (uint32_t)(slice_count + extra_slices);
+  return true;
 }
 
 /* -----------------------------------------------------------
