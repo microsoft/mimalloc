@@ -320,7 +320,7 @@ void _mi_page_update_sample_countdown(mi_page_t* page)
     #if MI_SIZE_SIZE >= 8
       page->xused.used_alloc = (alloc_count << 48) | (page->xused.used_alloc & (~MI_ZU(0) >> 16));
     #else
-      page->xlast_alloc = (uint16_t)alloc_count;
+      page->xused.last_alloc = (uint16_t)alloc_count;
     #endif
     mi_assert_internal(mi_page_alloc_count(page) + mi_page_last_used(page) >= mi_page_used(page));
     mi_assert_internal(mi_page_alloc_count(page) >= mi_page_last_alloc(page));
