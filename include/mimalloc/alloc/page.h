@@ -244,7 +244,7 @@ static inline size_t mi_page_last_used(const mi_page_t* page) {
   #if MI_SIZE_SIZE >= 8
   return (page->xused.used_alloc >> 32) & 0xFFFF;
   #else
-  return page->xlast_used;
+  return page->xused.last_used;
   #endif
 }
 
@@ -252,7 +252,7 @@ static inline size_t mi_page_last_alloc(const mi_page_t* page) {
   #if MI_SIZE_SIZE >= 8
   return (page->xused.used_alloc >> 48) & 0xFFFF;
   #else
-  return page->xlast_alloc;
+  return page->xused.last_alloc;
   #endif
 }
 

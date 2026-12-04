@@ -158,8 +158,8 @@ static void mi_page_reset_alloc_count(mi_page_t* page) {
   page->xused.used_alloc = (used << 32) | used;
   #else
   page->xused.used_alloc = used;
-  page->xlast_used = (uint16_t)used;
-  page->xlast_alloc = 0;
+  page->xused.last_used = (uint16_t)used;
+  page->xused.last_alloc = 0;
   #endif
   mi_assert_internal(mi_page_alloc_count(page) + mi_page_last_used(page) >= mi_page_used(page));
   mi_assert_internal(mi_page_alloc_count(page) >= mi_page_last_alloc(page));

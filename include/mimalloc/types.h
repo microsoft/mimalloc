@@ -188,17 +188,12 @@ typedef uintptr_t mi_thread_free_t;
 // is a separate field in `mi_page_t` but on 64-bit we use the upper 32-bits to store them.
 // We need the `alloc_count` and `last_used` to efficiently calculate allocation and free statistics even
 // in a release build; this way we can update the stats in the slow path (`_mi_page_update_stats`).
-typedef union mi_used_s {
-  size_t      used_alloc;         // used + alloc_count
-  // the following struct is unused but nice for debugging
-  struct {
-    uint16_t used_count;
-    uint16_t alloc_count;
-    #if MI_SIZE_SIZE >= 8
-    uint16_t last_used;
-    uint16_t last_alloc;
-    #endif
-  } le;  // little-endian layout
+typedef struct mi_used_s {
+  size_t      used_alloc;         // bits [0..15] used, [16..31] alloc_count, and on 64-bit: [32..47] last_used, [48..63] last_alloc (packed as 16-bit numbers)
+  #if MI_SIZE_SIZE < 8
+  uint16_t    last_used;          // for statistics; on 64-bit platforms this is stored in bits [32..47] of `used_alloc`
+  uint16_t    last_alloc;         // for statistics; on 64-bit platforms this is stored in bits [48..63] of `used_alloc`
+  #endif
 } mi_used_t;
 
 static inline size_t mi_xused_used_count(mi_used_t xused)    { return (xused.used_alloc & 0xFFFF); }
@@ -234,20 +229,16 @@ static inline mi_used_t mi_xused_used_reset(mi_used_t xused) { xused.used_alloc 
 // - the alignment must be at least the memory tag unit with MTE.
 
 typedef struct mi_decl_align(64) mi_page_s {
+  _Atomic(mi_thread_id_t)   xthread_id;        // thread this page belongs to. (= `theap->thread_id (or 0 or 4 if abandoned) | page_flags`)
+  uint8_t*                  page_start;        // const: start of the blocks (on CHERI, the capability from which all blocks are derived)
+  mi_block_t*               free;              // list of available free blocks (`malloc` allocates from this list)
+  mi_used_t                 xused;             // number of blocks in use (including blocks in `thread_free`) (and the allocated count for statistics)
+  mi_block_t*               local_free;        // list of deferred free blocks by this thread (migrates to `free`)
+  size_t                    block_size;        // const: size available in each block (always `>0`)
   #if (MI_PAGE_META_IS_ALIGNED)
   _Atomic(struct mi_page_s*) self;             // points to the actual page info (for pages that span multiple slices)
   #endif
-  _Atomic(mi_thread_id_t)   xthread_id;        // thread this page belongs to. (= `theap->thread_id (or 0 or 4 if abandoned) | page_flags`)
-  mi_block_t*               free;              // list of available free blocks (`malloc` allocates from this list)
-  mi_block_t*               local_free;        // list of deferred free blocks by this thread (migrates to `free`)
-  size_t                    block_size;        // const: size available in each block (always `>0`)
-  mi_used_t                 xused;             // number of blocks in use (including blocks in `thread_free`) (and the allocated count for statistics)
-  #if MI_SIZE_SIZE < 8
-  uint16_t                  xlast_used;        // for statistics; on 64-bit platforms it is in bits 32..47 of xused.
-  uint16_t                  xlast_alloc;       // for sampling; on 64-bit platforms it is in bits 48..63 of xused.
-  #endif
 
-  uint8_t*                  page_start;        // const: start of the blocks (on CHERI, the capability from which all blocks are derived)
   #if MI_FREE_IS_CHECKED
   _Atomic(size_t)           capacity_size;     // byte size of committed blocks (read by non-owning threads on free)
   #endif
@@ -257,7 +248,8 @@ typedef struct mi_decl_align(64) mi_page_s {
   uint8_t                   retire_expire;     // expiration count for retired blocks
   bool                      free_is_zero;      // `true` if the blocks in the free list are zero initialized
 
-  // next cache line
+  // next cache line (so concurrent frees by other threads do not interfere with the owner's fields above)
+  mi_decl_align(64)
   _Atomic(mi_thread_free_t) xthread_free;      // list of deferred free blocks freed by other threads (= `mi_block_t* | (1 if owned)`)
   mi_theap_t*               theap;             // the theap owning this page (may not be valid or NULL for abandoned pages)
   mi_heap_t*                heap;              // const: the heap owning this page
