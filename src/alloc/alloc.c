@@ -633,10 +633,10 @@ static void mi_realloc_sample_count(mi_theap_t* theap, size_t newsize) {
 }
 
 // Sample an in-place reallocation of `p` to `newsize` (see `mi_realloc_sample_in_place`).
-bool _mi_page_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
-  if (mi_page_has_interior_pointers(page)) {
+mi_decl_noinline bool _mi_page_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
+  if mi_unlikely(mi_page_has_interior_pointers(page)) {
     mi_block_t* const block = _mi_page_ptr_unalign(page, p);
-    if (mi_block_ptr_is_profiled(block, p)) {
+    if mi_unlikely(mi_block_ptr_is_profiled(block, p)) {
       _mi_page_profile_on_free(page, block, p);
       _mi_theap_profile_resample(theap, block, p, newsize);
       return true;

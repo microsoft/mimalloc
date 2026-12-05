@@ -65,7 +65,7 @@ static inline void mi_realloc_shrink_in_place(const mi_page_t* page, void* p, si
 
 // Sample an in-place reallocation of `p` to `newsize`; returns false if it should be reallocated afresh instead.
 // The common case is inlined: a block that is not profiled where no sample is due (never the empty theap as it always samples).
-static inline bool mi_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
+static mi_decl_forceinline bool mi_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
   #if MI_SAMPLE
   if mi_likely(!mi_page_has_interior_pointers(page) && !mi_theap_should_sample(theap, newsize)) {
     theap->sample_countdown -= newsize;
