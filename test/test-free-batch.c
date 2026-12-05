@@ -52,7 +52,8 @@ static LONG WINAPI report_crash(EXCEPTION_POINTERS* exception) {
     struct {
       SYMBOL_INFO info;
       char name[256];
-    } symbol = { 0 };
+    } symbol;
+    memset(&symbol, 0, sizeof(symbol));
     symbol.info.SizeOfStruct = sizeof(SYMBOL_INFO);
     symbol.info.MaxNameLen = sizeof(symbol.name);
     const DWORD64 address = (DWORD64)(uintptr_t)record->ExceptionAddress;
@@ -63,7 +64,8 @@ static LONG WINAPI report_crash(EXCEPTION_POINTERS* exception) {
     else {
       fprintf(stderr, "  free-batch: symbol lookup failed (error %lu)\n", GetLastError());
     }
-    IMAGEHLP_LINE64 line = { 0 };
+    IMAGEHLP_LINE64 line;
+    memset(&line, 0, sizeof(line));
     line.SizeOfStruct = sizeof(line);
     DWORD line_displacement = 0;
     if (SymGetLineFromAddr64(process, address, &line_displacement, &line)) {
