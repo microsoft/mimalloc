@@ -629,39 +629,42 @@ mi_decl_nodiscard mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t r
 // Sampling of reallocations
 // ----------------------------------------------------------
 
-// For profiling, a reallocation is a free followed by an allocation of the new size. A profiled block is sampled again
-// in place, and otherwise a new size that should be profiled is reallocated afresh. Else the new size is counted with
-// `mi_realloc_sample_count` (and a due guarded sample is deferred to the next allocation).
+// For profiling, a reallocation is a free followed by an allocation of the new size. A reallocated block is sampled
+// again in place (reusing its profile header if it is profiled), except that a block without a header is reallocated
+// afresh if a due profile sample needs one; blocks in OS memory defer such sample to the next allocation instead (to
+// keep extending in place or by remapping). A due guarded sample is always deferred to the next allocation.
 // The countdown is only meaningful if sampling is enabled.
-static bool mi_realloc_should_sample(mi_theap_t* theap, size_t newsize) {
+static bool mi_realloc_should_sample_afresh(mi_theap_t* theap, const mi_page_t* page, size_t newsize) {
   #if MI_SAMPLE
-  return (theap->sample_rate != 0 && mi_theap_should_sample(theap, newsize) && _mi_theap_profile_is_due(theap, newsize));
+  return (theap->sample_rate != 0 && mi_theap_should_sample(theap, newsize) && !mi_page_is_os_singleton(page) &&
+          _mi_theap_profile_header_is_due(theap, newsize));
   #else
-  MI_UNUSED(theap); MI_UNUSED(newsize);
+  MI_UNUSED(theap); MI_UNUSED(page); MI_UNUSED(newsize);
   return false;
   #endif
 }
 
-static void mi_realloc_sample_count(mi_theap_t* theap, size_t newsize) {
+// Sample a reallocated block `p` of `newsize` bytes in place (where `block` is its profiled block, or NULL if not profiled)
+static void mi_realloc_sample(mi_theap_t* theap, mi_block_t* block, void* p, size_t newsize) {
   #if MI_SAMPLE
-  if (theap->sample_rate != 0) { mi_theap_sample_countdown_sub(theap, newsize); }
+  _mi_theap_profile_resample(theap, block, p, newsize);
   #else
-  MI_UNUSED(theap); MI_UNUSED(newsize);
+  MI_UNUSED(theap); MI_UNUSED(block); MI_UNUSED(p); MI_UNUSED(newsize);
   #endif
 }
 
 // Sample an in-place reallocation of `p` to `newsize` (see `mi_realloc_sample_in_place`).
 mi_decl_noinline bool _mi_page_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
+  mi_block_t* pblock = NULL;
   if mi_unlikely(mi_page_has_interior_pointers(page)) {
     mi_block_t* const block = _mi_page_ptr_unalign(page, p);
     if mi_unlikely(mi_block_ptr_is_profiled(block, p)) {
       _mi_page_profile_on_free(page, block, p);
-      _mi_theap_profile_resample(theap, block, p, newsize);
-      return true;
+      pblock = block;
     }
   }
-  if (mi_realloc_should_sample(theap, newsize)) return false;
-  mi_realloc_sample_count(theap, newsize);
+  if (pblock == NULL && mi_realloc_should_sample_afresh(theap, page, newsize)) return false;
+  mi_realloc_sample(theap, pblock, p, newsize);
   return true;
 }
 
@@ -742,13 +745,14 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   if (theap == NULL) return NULL;
   *ptheap = theap;
   // any thread can extend or move the block of a singleton page (as the caller owns its only block); `p` can point
-  // into the block at an offset (aligned or profiled). Sampled blocks are reallocated afresh except for profiled
-  // blocks: these keep their profile header (in front of `p`) and are sampled again.
+  // into the block at an offset (aligned or profiled). Guarded blocks are reallocated afresh, and so are others if
+  // a due profile sample needs a profile header (see `mi_realloc_should_sample_afresh`); profiled blocks keep their
+  // profile header (in front of `p`) and are sampled again.
   mi_page_t* const page   = (mi_page_t*)cpage;
   mi_block_t* const block = _mi_page_ptr_unalign(page, p);
   mi_assert_internal(mi_addr(block) == mi_addr(mi_page_start(page)));
   const bool profiled = mi_block_ptr_is_profiled(block, p);
-  if (mi_block_ptr_is_guarded(block, p) || (!profiled && mi_realloc_should_sample(theap, newsize))) return NULL;
+  if (mi_block_ptr_is_guarded(block, p) || (!profiled && mi_realloc_should_sample_afresh(theap, page, newsize))) return NULL;
   if (!_mi_page_singleton_acquire(theap, page)) return NULL;
   if (profiled) { _mi_page_profile_on_free(page, block, p); }  // the new size is sampled again below
   const size_t prefix = (profiled ? mi_addr(p) - mi_addr(block) : 0);
@@ -761,8 +765,7 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
     newp = mi_theap_try_move(theap, page, p, prefix, oldsize, newsize, alignment, zero, &newpage);
   }
   if (newp != NULL) {
-    if (profiled) { _mi_theap_profile_resample(theap, (mi_block_t*)mi_page_start(newpage), newp, newsize); }
-             else { mi_realloc_sample_count(theap, newsize); }
+    mi_realloc_sample(theap, (profiled ? (mi_block_t*)mi_page_start(newpage) : NULL), newp, newsize);
     if (pusable_size_post != NULL) { *pusable_size_post = _mi_page_usable_size(newpage, newp); }
   }
   if (newp == p || newp == NULL) { _mi_page_singleton_release(page); }  // (unless the old page was freed)

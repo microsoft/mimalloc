@@ -293,6 +293,60 @@ static void test_profiler_realloc(void) {
   }
 }
 
+static size_t mi_cdecl on_alloc_nofree(mi_profiler_t* profiler, mi_profiler_sample_data_t* data, void* ptr, size_t requested_size, size_t threshold, uint64_t bytes_since_last_sample, mi_heap_t* heap) {
+  MI_UNUSED(threshold); MI_UNUSED(bytes_since_last_sample); MI_UNUSED(heap); MI_UNUSED(data);
+  assert(data == NULL);
+  my_profiler_t* prof = downcast(profiler);
+  prof->alloc_count++;
+  prof->last_ptr  = ptr;
+  prof->last_size = requested_size;
+  return TEST_THRESHOLD;
+}
+
+static my_profiler_t my_profiler_nofree = {
+  { MI_PROFILE_VERSION, "test-nofree", NULL, 0, 0, true, &on_alloc_nofree, NULL, NULL, NULL, NULL, NULL },
+  0, 0, 0, 0, NULL
+};
+
+static void test_profiler_realloc_unprofiled(void) {
+  CHECK_BODY("profiler: a realloc is sampled in place if the profiler has no on_free") {
+    void* p = mi_malloc(1000);
+    void* prev;
+    do { prev = p; p = mi_realloc(p, 1000); } while (p != prev && p != NULL);  // until not guarded (as those are reallocated afresh)
+    mi_profile(&my_profiler_nofree.profiler);
+    mi_profiler_start(&my_profiler_nofree.profiler);
+    const uint64_t before = my_profiler_nofree.alloc_count;
+    void* q = p;
+    for (int count = 0; result && my_profiler_nofree.alloc_count == before && count < MAXLOOP; count++) {
+      q = mi_realloc(p, 1000);
+      result = (q == p);
+    }
+    result = result && my_profiler_nofree.alloc_count == before + 1 && my_profiler_nofree.last_ptr == p && my_profiler_nofree.last_size == 1000;
+    mi_free(q);
+    mi_profiler_stop(&my_profiler_nofree.profiler);
+    mi_profile(NULL);
+  }
+  CHECK_BODY("profiler: a sampled realloc of a block in OS memory without profile header is deferred") {
+    const size_t MiB = 1024*1024;
+    uint8_t* p = (uint8_t*)mi_malloc(8*MiB);
+    uint8_t* const q = (uint8_t*)mi_realloc(p, 64*MiB);  // moves to (extendable) OS memory
+    result = (q != NULL);
+    if (q != NULL) { p = q; p[0] = 42; }
+    mi_profile(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler.profiler);
+    const uint64_t alloc_before = my_profiler.alloc_count;
+    uint8_t* const r = (uint8_t*)mi_realloc(p, 80*MiB);
+    result = result && r != NULL && r[0] == 42;
+    if (r != NULL) { p = r; }
+    if (MI_TEST_HAS_RESERVE) { result = result && r == q && my_profiler.alloc_count == alloc_before; }
+    const uint64_t free_before = my_profiler.free_count;
+    mi_free(p);
+    if (MI_TEST_HAS_RESERVE) { result = result && my_profiler.free_count == free_before; }
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+}
+
 static void test_profiler_reserve(void) {
   CHECK_BODY("profiler: an extendable allocation is sampled and extended in place with its profile data") {
     const size_t MiB = 1024*1024;
@@ -447,6 +501,7 @@ int main(void) {
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
   test_profiler_realloc();
+  test_profiler_realloc_unprofiled();
   test_profiler_reserve();
   test_profiler_disabled_heap();
   test_profiler_multiple();

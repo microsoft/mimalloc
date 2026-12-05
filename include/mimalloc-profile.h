@@ -66,7 +66,8 @@ extern "C" {
 
 // attach a profiler to a particular heap only (this stops the profiler; use `mi_profiler_start` to start sampling).
 // Multiple profilers (up to 4 by default) can be attached at the same time where each samples at its own rate.
-// Fails if the profiler is already attached, or if no more profilers can be attached. Use NULL to detach all profilers.
+// Fails if the profiler is already attached, if no more profilers can be attached, or if mimalloc is built without
+// profiling support (`MI_PROFILE=OFF`). Use NULL to detach all profilers.
 // `on_free` is only called for allocations sampled by the profiler after it was (last) attached;
 // this makes it safe to switch profilers, or to re-attach a profiler after re-initializing its state.
 mi_decl_export bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
