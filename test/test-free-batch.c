@@ -458,7 +458,8 @@ int main(void) {
   #if MI_TEST_CRASH_INFO
   const LPTOP_LEVEL_EXCEPTION_FILTER previous_filter = SetUnhandledExceptionFilter(report_crash);
   #endif
-  mi_option_set(mi_option_guarded_sample_rate, 0);
+  mi_option_set(mi_option_guarded_sample_rate, 0);  // for new threads
+  mi_theap_guarded_set_sample_rate(mi_theap_get_default(), 0, 0);  // the main theap is already initialized
   CHECK_THREADS("remote free explicit collect", test_remote_free(0));
   #if MI_TEST_CRASH_INFO
   SetUnhandledExceptionFilter(previous_filter);
