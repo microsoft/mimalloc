@@ -492,6 +492,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CI_CMAKE: emcmake cmake
+      EMCC_CFLAGS: -Wno-version-check   # emsdk releases can bundle a newer binaryen than emcc expects
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
