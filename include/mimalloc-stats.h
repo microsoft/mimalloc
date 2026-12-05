@@ -86,6 +86,8 @@ typedef struct mi_stat_counter_s {
   MI_STAT_COUNTER(pages_stat_updates)      /* calls to successful page_stat_update */ \
   MI_STAT_COUNTER(pages_stat_update_count) /* total free/allocs */ \
   MI_STAT_COUNTER(profile_samples)         /* total sampled profiled allocations */ \
+  MI_STAT_COUNTER(page_os_extended)        /* times an os allocation was extended */ \
+  MI_STAT_COUNTER(page_os_remapped)        /* times an os allocation was remapped */ \
   /* deprecated */ \
   MI_STAT_COUNT(malloc_normal)              /* allocated bytes <= MI_LARGE_OBJ_SIZE_MAX */ \
   MI_STAT_COUNT(malloc_huge)                /* allocated bytes in huge pages */ \

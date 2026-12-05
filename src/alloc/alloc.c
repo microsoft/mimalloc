@@ -718,7 +718,7 @@ static void* mi_theap_try_move(mi_theap_t* theap, mi_page_t* page, void* p, size
   }
   mi_track_mem_defined(src, copy_size);
   if (move && _mi_arenas_page_can_remap(*newpage) && mi_is_same_offset(dst, src, _mi_os_page_size())) {  // the same OS page offset
-    _mi_os_move(dst, src, copy_size);
+    _mi_os_move(mi_theap_subproc(theap), dst, src, copy_size);
     _mi_page_free_singleton(page);  // free without accessing the (moved) block contents
   }
   else {

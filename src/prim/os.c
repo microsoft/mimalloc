@@ -520,6 +520,7 @@ bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
   const int err = _mi_prim_remap_extend(memid->mem.os.base, size, extra);
   if (err == 0) {
     mi_os_stat_increase(subproc, reserved, extra);
+    mi_os_stat_counter_increase(subproc, page_os_extended, 1);
   }
   else if (err != ENOTSUP) {
     return false;
@@ -532,6 +533,7 @@ bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
       mi_os_prim_free(subproc, p, extra, 0, true /* adjust */);
       return false;
     }
+    mi_os_stat_counter_increase(subproc, page_os_extended, 1);
   }
   memid->mem.os.psize = mi_memid_os_pages(size + extra);
   return true;
@@ -911,7 +913,7 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
 // Move `size` bytes from `src` to `dst` (where both are committed and do not overlap).
 // The OS pages inside `src` are remapped if possible (instead of copied) which can leave them
 // unmapped in `src`; afterwards `src` can therefore only be freed.
-void _mi_os_move(void* dst, void* src, size_t size) {
+void _mi_os_move(mi_subproc_t* subproc, void* dst, void* src, size_t size) {
   const size_t psize = _mi_os_page_size();
   uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
   uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
@@ -920,11 +922,14 @@ void _mi_os_move(void* dst, void* src, size_t size) {
     const size_t tail = (size_t)((uint8_t*)src + size - end);
     const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start));
     if (err == 0) {
+      mi_os_stat_counter_increase(subproc, page_os_remapped, 1);
       mi_memcpy(dst, src, head);
       mi_memcpy((uint8_t*)dst + size - tail, end, tail);
       return;
     }
-    if (err != ENOTSUP) _mi_trace_message("unable to remap OS memory, falling back to copying (error: %d, address: %p, size: 0x%zx bytes)\n", err, src, size);
+    if (err != ENOTSUP) {
+      _mi_trace_message("unable to remap OS memory, falling back to copying (error: %d, address: %p, size: 0x%zx bytes)\n", err, src, size);
+    }
   }
   mi_memcpy(dst, src, size);
 }
