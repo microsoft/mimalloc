@@ -395,11 +395,11 @@ static bool mi_arenas_page_commit_first_block(mi_theap_t* theap, mi_memid_t memi
   return true;
 }
 
-// Commit a remappable page up to `commit_end` (including its end guard page) while the rest stays reserved.
+// Commit an OS singleton page up to `commit_end` (including its end guard page) while the rest stays reserved.
 // With overcommit, the full reservation is committed at once (as on macOS each commit creates a separate VM map entry).
 // The committed size is kept in the memid (as it can be too large for `page->slice_pcommitted`).
-static bool mi_arenas_page_commit_remap(mi_subproc_t* subproc, mi_memid_t* memid, uint8_t* slice_start, size_t commit_end) {
-  mi_assert_internal(memid->memkind == MI_MEM_OS_REMAP);
+static bool mi_arenas_page_commit_os(mi_subproc_t* subproc, mi_memid_t* memid, uint8_t* slice_start, size_t commit_end) {
+  mi_assert_internal(memid->memkind == MI_MEM_OS);
   const size_t committed = (memid->initially_committed ? mi_memid_os_committed(*memid) : 0);
   if (commit_end <= committed) return true;
   if (_mi_os_has_overcommit()) {
@@ -487,7 +487,7 @@ static void mi_page_meta_memtag_done(mi_page_t* page, mi_memid_t memid) {
 
 // Initialize the fields of the page meta data.
 static void mi_arenas_page_init_meta(mi_theap_t* theap, mi_page_t* page, uint8_t* slice_start, size_t block_start, size_t block_size,
-                                     size_t reserved, size_t commit_size, mi_memid_t memid)
+                                     size_t reserved, size_t commit_size, mi_memid_t memid, bool remap)
 {
   mi_assert_internal(reserved > 0 && reserved <= UINT16_MAX);
 
@@ -512,7 +512,7 @@ static void mi_arenas_page_init_meta(mi_theap_t* theap, mi_page_t* page, uint8_t
   #if MI_DEBUG>0
   mi_atomic_store_relaxed(&page->debug_fill_preserve, mi_atomic_load_relaxed(&page->heap->debug_fill_preserve));
   #endif
-  if (block_size <= MI_LARGE_MAX_OBJ_SIZE && memid.memkind != MI_MEM_OS_REMAP && mi_memtag_use_for(memid.is_memtag, block_size)) {  // huge blocks are not tagged (but have an end guard page in secure mode); over-aligned singletons up to this size are tagged
+  if (block_size <= MI_LARGE_MAX_OBJ_SIZE && !remap && mi_memtag_use_for(memid.is_memtag, block_size)) {  // huge and remappable blocks are not tagged (but have an end guard page in secure mode); over-aligned singletons up to this size are tagged
     mi_page_flags_set(page, true, MI_PAGE_IS_MEMTAGGED);
   }
   mi_page_set_theap(page,theap);
@@ -572,7 +572,7 @@ static bool mi_arenas_page_register(mi_theap_t* theap, mi_page_t* page, mi_arena
 
 // Allocate a fresh page with the given guard pages (see `mi_theap_page_guards`).
 // A `remap` page is a singleton allocated from the OS where only the block is committed and the rest of the slices are reserved
-// (see `mi_arenas_page_commit_remap`).
+// (see `mi_arenas_page_commit_os`), without memory tagging or a cache offset (so a moved block keeps its slice offset).
 // If `page_offset != SIZE_MAX`, the block starts at that offset within the first slice if it fits (see `mi_page_meta_select`).
 static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards, bool remap, size_t page_offset)
 {
@@ -588,7 +588,6 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   mi_page_t* page_meta          = NULL;
   uint8_t* const slice_start    = mi_arenas_page_alloc_fresh_area(theap,slice_count,max_page_meta_count,block_alignment,os_align,remap,commit || guards.front > 0,allow_large,&memid,&arena_pages,&page_meta);
   if (!slice_start) return NULL;
-  if (remap) { memid.memkind = MI_MEM_OS_REMAP; }
   // in a torn forked child, the free slices may still have a guard page of a page (or guarded block) that was freed
   // during the fork (as the fork may not copy the memory protection atomically with the memory contents)
   #if MI_SECURE >= 1 || MI_GUARDED
@@ -617,7 +616,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
 
   // commit the first block (if needed)
   size_t commit_size = 0;
-  if (remap ? !mi_arenas_page_commit_remap(mi_theap_subproc(theap), &memid, slice_start, page_end + guards.end)
+  if (remap ? !mi_arenas_page_commit_os(mi_theap_subproc(theap), &memid, slice_start, page_end + guards.end)
             : !mi_arenas_page_commit_first_block(theap, memid, slice_start, block_start, block_size, page_end, &commit_size)) {
     _mi_arenas_free(mi_theap_subproc(theap), slice_start, alloc_size, memid);
     return NULL;
@@ -627,7 +626,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   // initialize the page memory and meta data
   mi_arenas_page_init_memory(theap, page, slice_start, slice_count, block_start, page_end, &memid);
   page = mi_page_meta_memtag(page, slice_start, memid);
-  mi_arenas_page_init_meta(theap, page, slice_start, block_start, block_size, reserved, commit_size, memid);
+  mi_arenas_page_init_meta(theap, page, slice_start, block_start, block_size, reserved, commit_size, memid, remap);
   #if MI_PAGE_META_IS_ALIGNED
   mi_arenas_page_link_aligned_meta(page, slice_start, slice_count, max_page_meta_count);
   #endif
@@ -800,22 +799,22 @@ static size_t mi_page_full_size(mi_page_t* page) {
 }
 
 // Expand the block of an owned singleton page in place to `block_size` if it fits in its slices (or reserved area),
-// or otherwise if it can claim the free arena slices right after it (or extend its reserved area to `reserve_size`).
+// or otherwise if it can claim the free arena slices right after it (or extend its OS reserved area to `reserve_size`).
 bool _mi_arenas_page_expand(mi_page_t* page, size_t block_size, size_t reserve_size) {
   mi_assert_internal(mi_page_is_huge(page) && mi_page_is_singleton(page) && mi_page_is_owned(page));
   mi_assert_internal(block_size >= mi_page_block_size(page));
   #if MI_CHERI
   return false;  // as the block bounds cannot be expanded in place
   #endif
-  const bool remap = mi_page_is_remappable(page);
-  if (!remap && (page->memid.memkind != MI_MEM_ARENA || mi_page_is_memtag(page) || mi_page_slice_committed(page) > 0)) return false;
+  const bool os = mi_page_is_os_singleton(page);
+  if ((!os && page->memid.memkind != MI_MEM_ARENA) || mi_page_is_memtag(page) || mi_page_slice_committed(page) > 0) return false;
   mi_subproc_t* const subproc = mi_page_subproc(page);
   uint8_t* const slice_start  = mi_page_slice_start(page);
   const size_t page_end   = mi_align_up(mi_page_slice_offset_of(page, block_size), _mi_os_page_size());
   const size_t guard_size = (page->memid.guard_end ? _mi_os_secure_guard_page_size() : 0);
   const size_t full_size  = mi_page_full_size(page);
   if (page_end + guard_size > full_size) {
-    if (!remap) {
+    if (!os) {
       if (!_mi_arenas_try_extend(&page->memid, _mi_slice_count_of_size(page_end + guard_size - full_size))) return false;
     }
     else {
@@ -823,7 +822,7 @@ bool _mi_arenas_page_expand(mi_page_t* page, size_t block_size, size_t reserve_s
       if (!_mi_os_extend(subproc, &page->memid, reserve_end - full_size)) return false;
     }
   }
-  if (remap && !mi_arenas_page_commit_remap(subproc, &page->memid, slice_start, page_end + guard_size)) return false;
+  if (os && !mi_arenas_page_commit_os(subproc, &page->memid, slice_start, page_end + guard_size)) return false;
   const size_t old_block_size = mi_page_block_size(page);
   const size_t old_guard_end  = mi_page_guard_end_offset(page);
   _mi_page_set_block_size(page, block_size);
@@ -840,7 +839,7 @@ bool _mi_arenas_page_expand(mi_page_t* page, size_t block_size, size_t reserve_s
   return true;
 }
 
-// Can the block of an owned singleton page be moved by remapping its OS pages (see `_mi_os_move`)? Remappable pages
+// Can the block of an owned singleton page be moved by remapping its OS pages (see `_mi_os_move`)? OS singleton pages
 // are unmapped afterwards, while arena pages are refilled with fresh pages (only in plain OS memory of our own).
 bool _mi_arenas_page_can_remap(const mi_page_t* page) {
   #if MI_CHERI
@@ -850,10 +849,11 @@ bool _mi_arenas_page_can_remap(const mi_page_t* page) {
   if (!_mi_os_has_remap()) return false;
   if (mi_heap_qsbr_is_enabled(mi_page_heap(page))) return false;  // as readers may still access the old block
   if (page->memid.is_memtag) return false;  // as a remap or refill does not preserve the memory tagging of the mapping
-  if (mi_page_is_remappable(page)) return true;
+  if (page->memid.is_pinned) return false;  // as large OS pages cannot be remapped partially
+  if (mi_page_is_os_singleton(page)) return true;
   if (page->memid.memkind != MI_MEM_ARENA) return false;
   const mi_arena_t* const arena = mi_memid_arena(page->memid);
-  return (arena->memid.memkind == MI_MEM_OS && !arena->memid.is_pinned);
+  return (arena->memid.memkind == MI_MEM_OS);
   #endif
 }
 

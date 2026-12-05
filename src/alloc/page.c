@@ -782,7 +782,7 @@ void _mi_page_free_singleton(mi_page_t* page, void* p) {
   mi_assert_internal(freed); MI_UNUSED(freed);
 }
 
-// Change the block size of an owned singleton page (to expand a remappable block in place).
+// Change the block size of an owned singleton page (to expand its block in place).
 // For statistics, this is accounted as a free of the old block and an allocation of the new one.
 void _mi_page_set_block_size(mi_page_t* page, size_t block_size) {
   mi_assert_internal(page->reserved == 1 && page->capacity == 1 && mi_page_used(page) == 1);

@@ -79,13 +79,12 @@ typedef enum mi_memkind_e {
   MI_MEM_STATIC,    // allocated in a static area and should not be freed (the initial main theap data for example (`heap/process.c`))
   MI_MEM_OS,        // allocated from the OS
   MI_MEM_OS_HUGE,   // allocated as huge OS pages (usually 1GiB, pinned to physical memory)
-  MI_MEM_OS_REMAP,  // allocated in a remapable area (i.e. using `mremap`)
   MI_MEM_ARENA,     // allocated from an arena (the usual case) (`arena/arena-alloc.c`)
   MI_MEM_MALLOC     // allocated with mi_malloc
 } mi_memkind_t;
 
 static inline bool mi_memkind_is_os(mi_memkind_t memkind) {
-  return (memkind >= MI_MEM_OS && memkind <= MI_MEM_OS_REMAP);
+  return (memkind >= MI_MEM_OS && memkind <= MI_MEM_OS_HUGE);
 }
 
 static inline bool mi_memkind_needs_no_free(mi_memkind_t memkind) {

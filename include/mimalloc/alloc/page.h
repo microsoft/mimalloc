@@ -320,9 +320,9 @@ static inline bool mi_page_is_huge(const mi_page_t* page) {
   return page->memid.is_huge;
 }
 
-// A remappable page is a singleton OS page that reserves room to expand its block in place
-static inline bool mi_page_is_remappable(const mi_page_t* page) {
-  return (page->memid.memkind == MI_MEM_OS_REMAP);
+// A singleton page in its own OS memory (that can be extended in place or moved by remapping)
+static inline bool mi_page_is_os_singleton(const mi_page_t* page) {
+  return (page->memid.memkind == MI_MEM_OS && mi_page_is_singleton(page));
 }
 
 static inline size_t mi_page_min_commit_size(void) {

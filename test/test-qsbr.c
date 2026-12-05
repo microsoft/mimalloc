@@ -135,7 +135,7 @@ static bool test_remap(bool protected_heap) {
   mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
   require(heap != NULL);
   uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
-  require(p != NULL && mi_page_is_remappable(mi_ptr_page(p)) == !protected_heap);
+  require(p != NULL && mi_page_is_os_singleton(mi_ptr_page(p)) == !protected_heap);
   p[0] = 1; p[MI_MiB-1] = 2;
   // beyond the reserve so it is extended in place or moved (a protected heap must move it from the remap threshold)
   const size_t newsize = (protected_heap ? mi_max(8*MI_MiB, mi_option_get_size(mi_option_remap_threshold)) : 8*MI_MiB);

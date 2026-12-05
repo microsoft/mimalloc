@@ -606,9 +606,9 @@ mi_decl_nodiscard mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t r
   return mi_theap_malloc_remappable(_mi_theap_default(), size, reserve_size, true, NULL);
 }
 
-// Use remappable memory to grow a block to `newsize`? Remappable blocks stay remappable; others from the threshold size.
+// Use remappable memory to grow a block to `newsize`? Blocks in OS memory stay there; others from the threshold size.
 static bool mi_realloc_use_remap(const mi_page_t* page, size_t newsize) {
-  if (mi_page_is_remappable(page)) return true;
+  if (mi_page_is_os_singleton(page)) return true;
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
   return (threshold > 0 && newsize >= threshold);
 }
@@ -617,7 +617,7 @@ static bool mi_realloc_use_remap(const mi_page_t* page, size_t newsize) {
 // as their arena range is refilled with fresh pages that are faulted in again later.
 static bool mi_realloc_use_move(const mi_page_t* page, size_t copy_size) {
   if (!_mi_arenas_page_can_remap(page)) return false;
-  if (mi_page_is_remappable(page)) return true;
+  if (mi_page_is_os_singleton(page)) return true;
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
   return (threshold > 0 && copy_size >= threshold/8);
 }
@@ -642,7 +642,7 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   const bool owned = (mi_page_is_huge(page) && !mi_block_ptr_is_guarded(block, p) && _mi_page_singleton_acquire(theap, page));
   const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
   const bool use_remap = mi_realloc_use_remap(page, newsize);
-  if (owned && (!use_remap || mi_page_is_remappable(page)) && _mi_arenas_page_expand(page, _mi_os_good_alloc_size(ofs + newsize + MI_PADDING_SIZE), mi_remap_reserve_size(ofs + newsize) + MI_PADDING_SIZE)) {
+  if (owned && (!use_remap || mi_page_is_os_singleton(page)) && _mi_arenas_page_expand(page, _mi_os_good_alloc_size(ofs + newsize + MI_PADDING_SIZE), mi_remap_reserve_size(ofs + newsize) + MI_PADDING_SIZE)) {
     #if MI_PADDING
     mi_page_block_setup_padding(page, block, ofs + newsize + MI_PADDING_SIZE);
     #endif
@@ -674,7 +674,7 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   mi_track_mem_defined(p, copy_size);
   if (move && mi_page_is_huge(newpage) && _mi_arenas_page_can_remap(newpage) &&
       ((mi_addr(newp) ^ mi_addr(p)) & (_mi_os_page_size() - 1)) == 0) {  // the same OS page offset (so the OS pages can be remapped)
-    _mi_os_move(newp, p, copy_size, !mi_page_is_remappable(page));  // arena pages are refilled
+    _mi_os_move(newp, p, copy_size, page->memid.memkind == MI_MEM_ARENA);  // arena pages are refilled
     _mi_page_free_singleton(page, p);  // free without accessing the (moved) block contents
   }
   else {
