@@ -761,14 +761,11 @@ void _mi_page_singleton_release(mi_page_t* page) {
   _mi_page_to_full(page, mi_page_queue_of(page));
 }
 
-// Free the single block (pointed into by `p`) of an owned singleton page and release the page without accessing
-// the block contents from `p` (as they may have been moved by a remap; any prefix before `p` is still intact).
-void _mi_page_free_singleton(mi_page_t* page, void* p) {
+// Free the single block of an owned singleton page and release the page without accessing the block contents
+// (as they may have been moved by a remap).
+void _mi_page_free_singleton(mi_page_t* page) {
   mi_assert_internal(page->reserved == 1 && page->capacity == 1 && mi_page_used(page) == 1);
   mi_assert_internal(mi_page_is_owned(page) && mi_page_theap(page) != NULL);
-  mi_block_t* const block = (mi_block_t*)mi_page_start(page);
-  mi_assert_internal(!mi_block_ptr_is_guarded(block, p));
-  if (mi_block_ptr_is_profiled(block, p)) { _mi_page_profile_on_free(page, block, p); }
   mi_track_free_size(mi_page_start(page), mi_page_usable_block_size(page));
   page->xused.used_alloc--;
   page->capacity = 0;  // the block is no longer part of the page (so it is not expected in the free lists)

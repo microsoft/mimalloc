@@ -76,7 +76,7 @@ static my_profiler_t my_profiler = {
     true,            // fixed sample rate (deterministic)
     &on_alloc,
     &on_free,
-    NULL,            // on_realloc
+    NULL,            // reserved
     NULL,            // on_snapshot
     NULL, NULL,      // reserved
   },
@@ -257,27 +257,37 @@ bool test_profiler_switch(void) {
   return true;
 }
 
-static void test_profiler_realloc_large(void) {
-  CHECK_BODY("profiler: on_free is called once for a sampled large block that grows in place or moves") {
+static void test_profiler_realloc(void) {
+  CHECK_BODY("profiler: a realloc frees the sampled block and samples the new size") {
     const size_t MiB = 1024*1024;
-    const size_t sizes[] = { 16*MiB, 48*MiB, 96*MiB };  // move out of the arena (blocked), into extendable memory, and extend
+    const size_t sizes[] = { 7*MiB, 16*MiB, 48*MiB, 96*MiB, 64*MiB };  // shrink, grow, extend, shrink (in place or moved with the profile data)
     mi_profile(&my_profiler.profiler);
     mi_profiler_start(&my_profiler.profiler);
-    const uint64_t free_before = my_profiler.free_count;
     uint8_t* p = (uint8_t*)mi_malloc(8*MiB);
     result = (p != NULL && my_profiler.last_ptr == p);
-    void* const blocker = mi_malloc(8*MiB);  // so `p` cannot expand in place
-    result = result && blocker != NULL && my_profiler.last_ptr == blocker;
-    if (result) { for (size_t i = 0; i < 8*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } }
+    if (result) { for (size_t i = 0; i < 4*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } }
     for (size_t k = 0; result && k < sizeof(sizes)/sizeof(sizes[0]); k++) {
+      const uint64_t alloc_before = my_profiler.alloc_count;
+      const uint64_t free_before  = my_profiler.free_count;
       uint8_t* const q = (uint8_t*)mi_realloc(p, sizes[k]);
-      result = (q != NULL);
-      if (result) { p = q; }
-      for (size_t i = 0; result && i < 8*MiB; i += 4096) { result = (p[i] == (uint8_t)(i/4096)); }
+      result = (q != NULL && my_profiler.alloc_count == alloc_before + 1 && my_profiler.free_count == free_before + 1 &&
+                my_profiler.last_ptr == q && my_profiler.last_size == sizes[k]);
+      if (q != NULL) { p = q; }
+      for (size_t i = 0; result && i < 4*MiB; i += 4096) { result = (p[i] == (uint8_t)(i/4096)); }
     }
-    mi_free(blocker);
+    uint64_t free_before = my_profiler.free_count;
     mi_free(p);
-    result = result && my_profiler.free_count == free_before + 2;
+    result = result && my_profiler.free_count == free_before + 1;
+    // a small profiled block is reallocated in place as well
+    void* const s = allocate_sampled(&my_profiler);
+    free_before = my_profiler.free_count;
+    const uint64_t alloc_before = my_profiler.alloc_count;
+    void* const t = mi_realloc(s, mi_usable_size(s) - 16);
+    result = result && s != NULL && t == s && my_profiler.free_count == free_before + 1;
+    const uint64_t resampled = my_profiler.alloc_count - alloc_before;
+    free_before = my_profiler.free_count;
+    mi_free(t);
+    result = result && my_profiler.free_count == free_before + resampled;
     mi_profiler_stop(&my_profiler.profiler);
     mi_profile(NULL);
   }
@@ -383,7 +393,7 @@ int main(void) {
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
-  test_profiler_realloc_large();
+  test_profiler_realloc();
   test_profiler_disabled_heap();
   test_profiler_multiple();
   test_profiler_version();

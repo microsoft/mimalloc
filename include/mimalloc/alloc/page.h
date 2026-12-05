@@ -27,7 +27,7 @@ void          _mi_page_unfull(mi_page_t* page);
 bool          _mi_page_free(mi_page_t* page, mi_page_queue_t* pq);     // false if page release is delayed
 bool          _mi_page_singleton_acquire(mi_theap_t* theap, mi_page_t* page);
 void          _mi_page_singleton_release(mi_page_t* page);
-void          _mi_page_free_singleton(mi_page_t* page, void* p);       // free the block of a singleton page without accessing its contents
+void          _mi_page_free_singleton(mi_page_t* page);                // free the block of a singleton page without accessing its contents
 void          _mi_page_set_block_size(mi_page_t* page, size_t block_size);  // expand the block of a singleton page
 void          _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done);  // abandon the page, to be picked up by another thread...
 void          _mi_deferred_free(mi_theap_t* theap, bool force);

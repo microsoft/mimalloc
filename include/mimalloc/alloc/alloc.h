@@ -12,12 +12,14 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../util/libc.h"
 #include "../util/options.h"
 #include "page.h"     // mi_page_is_small
+#include "../profile/sample-profile.h"
 
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
 bool                   _mi_page_can_reset_tail(const mi_page_t* page);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
+bool                   _mi_page_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize);
 void*                  _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, const mi_page_t* page, size_t size, size_t oldsize, size_t newsize, size_t alignment, bool zero, size_t* pusable_size_post) mi_attr_noexcept;
 void                   _mi_error_count_size_overflow(size_t count, size_t size);   // sets `errno` to `ENOMEM`
 
@@ -59,6 +61,21 @@ static inline bool mi_realloc_is_in_place(const mi_page_t* page, size_t size, si
 // Shrink a block in place; for huge blocks we reset the unused tail.
 static inline void mi_realloc_shrink_in_place(const mi_page_t* page, void* p, size_t newsize, size_t size) {
   if mi_unlikely(size > MI_LARGE_MAX_OBJ_SIZE && newsize < size) { _mi_page_reset_tail(page, p, newsize, size); }
+}
+
+// Sample an in-place reallocation of `p` to `newsize`; returns false if it should be reallocated afresh instead.
+// The common case is inlined: a block that is not profiled where no sample is due (never the empty theap as it always samples).
+static inline bool mi_realloc_sample_in_place(mi_theap_t* theap, const mi_page_t* page, void* p, size_t newsize) {
+  #if MI_SAMPLE
+  if mi_likely(!mi_page_has_interior_pointers(page) && !mi_theap_should_sample(theap, newsize)) {
+    theap->sample_countdown -= newsize;
+    return true;
+  }
+  return _mi_page_realloc_sample_in_place(theap, page, p, newsize);
+  #else
+  MI_UNUSED(theap); MI_UNUSED(page); MI_UNUSED(p); MI_UNUSED(newsize);
+  return true;
+  #endif
 }
 
 #endif
