@@ -109,6 +109,9 @@ static bool mem_is_zero(const void* p, size_t size) {
 // small size sweeps stay dense around the `MI_SMALL_SIZE_MAX` boundary
 #define MI_TEST_SMALL_SIZE_STEP(size) ((size) + 8 >= MI_SMALL_SIZE_MAX && (size) <= MI_SMALL_SIZE_MAX + 8 ? 1 : MI_TEST_SIZE_STEP(size,1))
 
+// the arena slice size (64 KiB, or 32 KiB on 32-bit)
+#define MI_TEST_SLICE_SIZE            (8*1024*sizeof(size_t))
+
 // ---------------------------------------------------------------------------
 // Main testing
 // ---------------------------------------------------------------------------
@@ -503,7 +506,7 @@ int main(void) {
   CHECK_THREADS("realloc-huge-fresh-thread", test_realloc_huge_fresh_thread());
   CHECK_BODY("realloc-expand-arena") { result = test_realloc_expand_arena(0, 0, false); };
   CHECK_BODY("realloc-move-arena") { result = test_realloc_move_arena(0, 0, false); };
-  const size_t slice_align = 8*1024*sizeof(size_t);  // the arena slice size (64 KiB, or 32 KiB on 32-bit)
+  const size_t slice_align = MI_TEST_SLICE_SIZE;
   CHECK_BODY("realloc-expand-arena-interior") { result = test_realloc_expand_arena(slice_align, 0, false); };  // aligned inside the block
   CHECK_BODY("realloc-move-arena-interior") { result = test_realloc_move_arena(slice_align, 0, false); };
   CHECK_BODY("realloc-aligned-expand-arena") { result = test_realloc_expand_arena(slice_align, 0, true); };
@@ -1384,7 +1387,7 @@ static bool test_realloc_move_arena(size_t alignment, size_t offset, bool reallo
   uint8_t* q = (ok ? heap_realloc_large(heap, p, newsize, alignment, offset, realloc_aligned) : NULL);
   ok = ok && q != NULL && q != p && q[size-1] == 1;
   #if !MI_CHERI && !MI_MTE && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
-  ok = ok && ((uintptr_t)q - (uintptr_t)p) % (64*1024) == 0;  // the same slice offset where the OS can remap (not with memory tagging)
+  ok = ok && ((uintptr_t)q - (uintptr_t)p) % MI_TEST_SLICE_SIZE == 0;  // the same slice offset where the OS can remap (not with memory tagging)
   #endif
   for (size_t i = 0; ok && i < size; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
   if (ok) { q[newsize-1] = 2; }
