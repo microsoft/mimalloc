@@ -512,8 +512,8 @@ static void* mi_os_prim_alloc(mi_subproc_t* subproc, size_t size, size_t try_ali
 
 // Try to extend OS memory in place by reserving `extra` bytes right after it (only if the OS can free it as a whole later on).
 bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
-  mi_assert_internal(mi_memid_is_os(*memid) && (extra % _mi_os_page_size()) == 0);
   if (!mi_os_mem_config()->has_partial_free || memid->is_pinned) return false;
+  mi_assert_internal(mi_memid_is_os(*memid) && (extra % _mi_os_page_size()) == 0);
   const size_t size = mi_memid_os_size(*memid);
   if (extra == 0 || extra > SIZE_MAX - size || !mi_memid_os_size_fits(size + extra)) return false;
   uint8_t* const end = (uint8_t*)memid->mem.os.base + size;
