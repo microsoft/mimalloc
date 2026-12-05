@@ -138,7 +138,7 @@ bool _mi_page_is_valid(mi_page_t* page) {
     {
       mi_page_queue_t* pq = mi_page_queue_of(page);
       mi_assert_internal(mi_page_queue_contains(pq, page));
-      mi_assert_internal(pq->block_size==mi_page_block_size(page) || mi_page_is_huge(page) || mi_page_is_in_full(page));
+      mi_assert_internal(pq->block_size==mi_page_block_size(page) || mi_page_is_singleton(page) || mi_page_is_in_full(page));
       // mi_assert_internal(mi_theap_contains_queue(mi_page_theap(page),pq));
     }
   }
@@ -586,11 +586,9 @@ void _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done) {
 
 // allocate a fresh page from an arena
 mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment, const mi_singleton_req_t* req) {
-  #if !MI_HUGE_PAGE_ABANDON
   mi_assert_internal(pq != NULL);
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
   mi_assert_internal(page_alignment > 0 || req != NULL || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size);
-  #endif
   mi_page_t* page;
   bool reclaimed;
   do {
@@ -748,7 +746,7 @@ bool _mi_page_free(mi_page_t* page, mi_page_queue_t* pq) {
 // abandoned (as it is full) and we reclaim it (which is safe as the caller owns its only block).
 bool _mi_page_singleton_acquire(mi_theap_t* theap, mi_page_t* page) {
   mi_assert_internal(mi_theap_is_initialized(theap));
-  if (!mi_page_is_huge(page) || mi_page_heap(page) != mi_theap_heap(theap)) return false;
+  if (!mi_page_is_singleton(page) || mi_page_heap(page) != mi_theap_heap(theap)) return false;
   if (mi_page_thread_id(page) == _mi_thread_id() && page->theap == theap) return true;
   if (!mi_page_is_abandoned(page) || !mi_page_claim_ownership(page)) return false;  // fails if it is visited concurrently
   mi_assert_internal(mi_page_is_abandoned(page) && mi_page_used(page) == 1);

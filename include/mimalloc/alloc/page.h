@@ -141,6 +141,7 @@ static inline bool mi_page_is_in_arena(const mi_page_t* page) {
   return (page->memid.memkind == MI_MEM_ARENA);
 }
 
+// A page with one block: a huge block, a block with a large alignment, or a singleton request (see `mi_singleton_req_t`)
 static inline bool mi_page_is_singleton(const mi_page_t* page) {
   return (page->reserved == 1);
 }
@@ -314,10 +315,6 @@ static inline bool mi_page_reuse_is_delayed(const mi_page_t* page) {
 
 static inline bool mi_page_is_small(const mi_page_t* page) {
   return (page->block_size <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
-}
-
-static inline bool mi_page_is_huge(const mi_page_t* page) {
-  return page->memid.is_huge;
 }
 
 // A singleton page in its own OS memory (that can be extended in place or moved by remapping)

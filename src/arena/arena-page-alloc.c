@@ -574,10 +574,10 @@ static bool mi_arenas_page_register(mi_theap_t* theap, mi_page_t* page, mi_arena
 // A `remap` page is a singleton allocated from the OS where only the block is committed and the rest of the slices are reserved
 // (see `mi_arenas_page_commit_os`), without memory tagging or a cache offset (so a moved block keeps its slice offset).
 // If `page_offset != SIZE_MAX`, the block starts at that offset within the first slice if it fits (see `mi_page_meta_select`).
-static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards, bool remap, size_t page_offset)
+static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards, bool singleton, bool remap, size_t page_offset)
 {
   const bool os_align           = (block_alignment > MI_PAGE_MAX_OVERALLOC_ALIGN);
-  const bool singleton          = (os_align || remap || block_size > MI_LARGE_MAX_OBJ_SIZE);
+  mi_assert_internal(singleton || (!os_align && !remap && block_size <= MI_LARGE_MAX_OBJ_SIZE));
   const size_t max_page_meta_count = (singleton && slice_count > 2 ? 2 : slice_count);
   const bool allow_large        = (guards.front == 0 && guards.end == 0 && !remap);  // large OS pages cannot be protected (or partially committed)
   mi_assert_internal(!remap || (!commit && !os_align));
@@ -600,13 +600,12 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   size_t block_start            = 0;
   mi_page_t* page               = mi_page_meta_select(slice_start, slice_count, page_meta, block_size, os_align, remap, page_offset, &guards, &block_start);
   const size_t alloc_size       = _mi_size_of_slices(slice_count);
-  const size_t reserved         = (os_align || remap ? 1 : (alloc_size - guards.end - block_start) / block_size);
+  const size_t reserved         = (singleton ? 1 : (alloc_size - guards.end - block_start) / block_size);
   const size_t page_end         = (guards.end > 0 || remap ? mi_align_up(block_start + reserved*block_size, _mi_os_page_size()) : alloc_size);  // the end guard is right after the blocks
   mi_assert_internal(page_end + guards.end <= alloc_size);
   memid.guard_front = (guards.front > 0);
   memid.guard_end   = (guards.end > 0);
-  memid.is_huge     = singleton;
-  mi_assert_internal(!memid.is_huge || reserved == 1);
+  mi_assert_internal(singleton || reserved > 1);
   mi_assert_internal(block_size < MI_MAX_ALIGN_SIZE || block_start % MI_MAX_ALIGN_SIZE == 0);
   // all blocks must be naturally aligned (as relied upon by `mi_malloc_aligned`) except for a requested page offset
   mi_assert_internal(block_size % mi_natural_alignment_of_size(block_size) == 0);
@@ -677,7 +676,7 @@ static mi_page_t* mi_arenas_page_regular_alloc(mi_theap_t* theap, size_t slice_c
   const bool commit = (mi_page_min_commit_size() >= slice_count * MI_ARENA_SLICE_SIZE ||           // always commit small pages
                        (slice_count >= _mi_slice_count_of_size(UINT16_MAX * _mi_os_page_size())) ||   // always commit pages too large to hold a 32-bit slice_committed
                         (commit_on_demand == 2 && _mi_os_has_overcommit()) || (commit_on_demand == 0));
-  page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, 1, commit, guards, false, SIZE_MAX);
+  page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, 1, commit, guards, false, false, SIZE_MAX);
   if (page == NULL) return NULL;
 
   mi_assert_internal(page->memid.memkind != MI_MEM_ARENA || page->memid.mem.arena.slice_count == slice_count);
@@ -729,7 +728,7 @@ static mi_page_t* mi_arenas_page_singleton_alloc(mi_theap_t* theap, size_t block
   #endif
   const size_t slice_count = _mi_slice_count_of_size(mi_page_guard_front_block_start(guards.front, block_size) + size + memtag_slack + guards.end);
 
-  mi_page_t* page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, !remap /* commit singletons always (except the reserve) */, guards, remap, page_offset);
+  mi_page_t* page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, !remap /* commit singletons always (except the reserve) */, guards, true, remap, page_offset);
   if (page == NULL) return NULL;
 
   mi_assert(page->reserved == 1);
@@ -801,7 +800,7 @@ static size_t mi_page_full_size(mi_page_t* page) {
 // Expand the block of an owned singleton page in place to `block_size` if it fits in its slices (or reserved area),
 // or otherwise if it can claim the free arena slices right after it (or extend its OS reserved area to `reserve_size`).
 bool _mi_arenas_page_expand(mi_page_t* page, size_t block_size, size_t reserve_size) {
-  mi_assert_internal(mi_page_is_huge(page) && mi_page_is_singleton(page) && mi_page_is_owned(page));
+  mi_assert_internal(mi_page_is_singleton(page) && mi_page_is_owned(page));
   mi_assert_internal(block_size >= mi_page_block_size(page));
   #if MI_CHERI
   return false;  // as the block bounds cannot be expanded in place

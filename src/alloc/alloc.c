@@ -39,7 +39,7 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
   padding->canary = mi_ptr_encode_canary(page,block);
   padding->delta  = (uint32_t)(delta);
   #if MI_PADDING_CHECK_BYTES
-  if (!mi_page_is_huge(page)) {
+  if (!mi_page_is_singleton(page)) {
     uint8_t* fill = (uint8_t*)padding - delta;
     const size_t maxpad = (delta > MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : delta); // set at most N initial padding bytes
     for (size_t i = 0; i < maxpad; i++) { fill[i] = MI_DEBUG_PADDING; }
@@ -153,7 +153,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
 
   // in debug mode initialize with 0xD0
   #if (MI_DEBUG>0) && !MI_TRACK_ENABLED && !MI_TSAN
-  if mi_likely(!zero && !mi_page_is_huge(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
+  if mi_likely(!zero && !mi_page_is_singleton(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
   #endif
 
   // zero the block? note: we need to zero the full block size (issue #63)
@@ -630,7 +630,7 @@ static bool mi_realloc_use_move(const mi_page_t* page, size_t copy_size) {
 mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, const mi_page_t* cpage, size_t size, size_t oldsize, size_t newsize, size_t alignment, bool zero, size_t* pusable_size_post) mi_attr_noexcept {
   mi_assert_internal(p != NULL && newsize > size && oldsize <= size && newsize > MI_LARGE_MAX_OBJ_SIZE && mi_is_power_of_two(alignment));
   MI_UNUSED(size);
-  if (newsize > MI_MAX_ALLOC_SIZE || !(mi_page_is_huge(cpage) || mi_realloc_use_remap(cpage, newsize))) return NULL;
+  if (newsize > MI_MAX_ALLOC_SIZE || !(mi_page_is_singleton(cpage) || mi_realloc_use_remap(cpage, newsize))) return NULL;
   mi_theap_t* const theap = _mi_theap_init_for_alloc(*ptheap);
   if (theap == NULL) return NULL;
   *ptheap = theap;
@@ -639,7 +639,7 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   // `p` can point into the block at an offset (aligned or sampled) but guarded blocks cannot grow
   mi_block_t* const block = (mi_block_t*)mi_page_start(page);
   const size_t ofs = mi_addr(p) - mi_addr(block);
-  const bool owned = (mi_page_is_huge(page) && !mi_block_ptr_is_guarded(block, p) && _mi_page_singleton_acquire(theap, page));
+  const bool owned = (mi_page_is_singleton(page) && !mi_block_ptr_is_guarded(block, p) && _mi_page_singleton_acquire(theap, page));
   const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
   const bool use_remap = mi_realloc_use_remap(page, newsize);
   if (owned && (!use_remap || mi_page_is_os_singleton(page)) && _mi_arenas_page_expand(page, _mi_os_good_alloc_size(ofs + newsize + MI_PADDING_SIZE), mi_remap_reserve_size(ofs + newsize) + MI_PADDING_SIZE)) {
@@ -672,7 +672,7 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   }
   if (pusable_size_post != NULL) { *pusable_size_post = _mi_page_usable_size(newpage, newp); }
   mi_track_mem_defined(p, copy_size);
-  if (move && mi_page_is_huge(newpage) && _mi_arenas_page_can_remap(newpage) &&
+  if (move && mi_page_is_singleton(newpage) && _mi_arenas_page_can_remap(newpage) &&
       ((mi_addr(newp) ^ mi_addr(p)) & (_mi_os_page_size() - 1)) == 0) {  // the same OS page offset (so the OS pages can be remapped)
     _mi_os_move(newp, p, copy_size, page->memid.memkind == MI_MEM_ARENA);  // arena pages are refilled
     _mi_page_free_singleton(page, p);  // free without accessing the (moved) block contents

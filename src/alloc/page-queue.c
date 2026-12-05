@@ -139,7 +139,7 @@ bool _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq) {
     if (mi_page_is_in_full(page)) {
       mi_assert_internal(mi_wsize_from_size(pq->block_size) == MI_LARGE_MAX_OBJ_WSIZE + 2);
     }
-    else if (mi_page_is_huge(page)) {
+    else if (mi_page_is_singleton(page)) {
       mi_assert_internal(mi_wsize_from_size(pq->block_size) == MI_LARGE_MAX_OBJ_WSIZE + 1);
     }
     else {
@@ -157,14 +157,14 @@ bool _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq) {
 }
 
 static size_t mi_page_bin(const mi_page_t* page) {
-  const size_t bin = (mi_page_is_in_full(page) ? MI_BIN_FULL : (mi_page_is_huge(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page))));
+  const size_t bin = (mi_page_is_in_full(page) ? MI_BIN_FULL : (mi_page_is_singleton(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page))));
   mi_assert_internal(bin <= MI_BIN_FULL);
   return bin;
 }
 
 // returns the page bin without using MI_BIN_FULL for statistics
 size_t _mi_page_stats_bin(const mi_page_t* page) {
-  const size_t bin = (mi_page_is_huge(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page)));
+  const size_t bin = (mi_page_is_singleton(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page)));
   mi_assert_internal(bin <= MI_BIN_HUGE);
   return bin;
 }
@@ -174,7 +174,7 @@ mi_page_queue_t* mi_theap_page_queue_of(mi_theap_t* theap, const mi_page_t* page
   const size_t bin = mi_page_bin(page);
   mi_page_queue_t* pq = &theap->pages[bin];
   mi_assert_internal((mi_page_block_size(page) == pq->block_size) ||
-                       (mi_page_is_huge(page) && mi_page_queue_is_huge(pq)) ||
+                       (mi_page_is_singleton(page) && mi_page_queue_is_huge(pq)) ||
                          (mi_page_is_in_full(page) && mi_page_queue_is_full(pq)));
   return pq;
 }
@@ -232,7 +232,7 @@ void mi_page_queue_remove(mi_page_queue_t* queue, mi_page_t* page) {
   mi_assert_expensive(mi_page_queue_contains(queue, page));
   mi_assert_internal(queue->count >= 1);
   mi_assert_internal(mi_page_block_size(page) == queue->block_size ||
-                      (mi_page_is_huge(page) && mi_page_queue_is_huge(queue)) ||
+                      (mi_page_is_singleton(page) && mi_page_queue_is_huge(queue)) ||
                         (mi_page_is_in_full(page) && mi_page_queue_is_full(queue)));
   mi_theap_t* theap = mi_page_theap(page);
   mi_list_unlink_check(page, prev, next, queue->first, queue->last);
@@ -260,11 +260,8 @@ void mi_page_queue_remove(mi_page_queue_t* queue, mi_page_t* page) {
 void mi_page_queue_push(mi_theap_t* theap, mi_page_queue_t* queue, mi_page_t* page) {
   mi_assert_internal(mi_page_theap(page) == theap);
   mi_assert_internal(!mi_page_queue_contains(queue, page));
-  #if MI_HUGE_PAGE_ABANDON
-  mi_assert_internal(_mi_page_segment(page)->page_kind != MI_PAGE_HUGE);
-  #endif
   mi_assert_internal(mi_page_block_size(page) == queue->block_size ||
-                      (mi_page_is_huge(page) && mi_page_queue_is_huge(queue)) ||
+                      (mi_page_is_singleton(page) && mi_page_queue_is_huge(queue)) ||
                         (mi_page_is_in_full(page) && mi_page_queue_is_full(queue)));
 
   mi_page_set_in_full(page, mi_page_queue_is_full(queue));
@@ -292,7 +289,7 @@ void mi_page_queue_push_at_end(mi_theap_t* theap, mi_page_queue_t* queue, mi_pag
   mi_assert_internal(!mi_page_queue_contains(queue, page));
 
   mi_assert_internal(mi_page_block_size(page) == queue->block_size ||
-                      (mi_page_is_huge(page) && mi_page_queue_is_huge(queue)) ||
+                      (mi_page_is_singleton(page) && mi_page_queue_is_huge(queue)) ||
                        (mi_page_is_in_full(page) && mi_page_queue_is_full(queue)));
 
   mi_page_set_in_full(page, mi_page_queue_is_full(queue));
@@ -329,8 +326,8 @@ static void mi_page_queue_enqueue_from_ex(mi_page_queue_t* to, mi_page_queue_t* 
   mi_assert_internal((bsize == to->block_size && bsize == from->block_size) ||
                      (bsize == to->block_size && mi_page_queue_is_full(from)) ||
                      (bsize == from->block_size && mi_page_queue_is_full(to)) ||
-                     (mi_page_is_huge(page) && mi_page_queue_is_huge(to)) ||
-                     (mi_page_is_huge(page) && mi_page_queue_is_full(to)));
+                     (mi_page_is_singleton(page) && mi_page_queue_is_huge(to)) ||
+                     (mi_page_is_singleton(page) && mi_page_queue_is_full(to)));
 
   mi_theap_t* theap = mi_page_theap(page);
 

@@ -302,7 +302,7 @@ void _mi_arenas_page_abandon(mi_page_t* page, mi_theap_t* current_theapx) {
   mi_heap_t* heap = mi_page_heap(page);
   if (page->memid.memkind==MI_MEM_ARENA && !mi_page_is_full(page)
       #if MI_QSBR
-      && !mi_page_is_singleton(page) // an arena singleton has size > MI_LARGE_MAX_OBJ_SIZE and bin==MI_BIN_HUGE
+      && !mi_page_is_singleton(page) // a singleton is never reclaimed for its size class
       #endif
      ) {
     // make available for allocations

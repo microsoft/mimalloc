@@ -125,10 +125,9 @@ typedef struct mi_memid_s {
   bool          is_memtag : 1;      // `true` if the memory supports memory tagging (MTE)
   bool          guard_front : 1;    // `true` if a page has a guard page in front of its blocks (see `arena/arena-page-alloc.c:mi_theap_page_guards`)
   bool          guard_end : 1;      // `true` if a page has a guard page right after its blocks
-  bool          is_huge : 1;        // `true` if a page is a singleton for a huge block or a block with a large alignment (see `mi_page_is_huge`)
 } mi_memid_t;
 
-#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false, false /* guard front and end */, false /* huge */ }
+#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false, false /* guard front and end */ }
 #define MI_MEMID_STATIC       MI_MEMID_INIT(MI_MEM_STATIC)
 
 
