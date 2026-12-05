@@ -910,16 +910,15 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
 
 // Move `size` bytes from `src` to `dst` (where both are committed and do not overlap).
 // The OS pages inside `src` are remapped if possible (instead of copied) which can leave them
-// unmapped in `src`; afterwards `src` can therefore only be freed. If `refill` is set, the remapped
-// OS pages in `src` are replaced by fresh zero pages instead (or they are copied if that is not supported).
-void _mi_os_move(void* dst, void* src, size_t size, bool refill) {
+// unmapped in `src`; afterwards `src` can therefore only be freed.
+void _mi_os_move(void* dst, void* src, size_t size) {
   const size_t psize = _mi_os_page_size();
   uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
   uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
   if (end > start && mi_is_same_offset(dst, src, psize)) {  // same OS page offset
     const size_t head = (size_t)(start - (uint8_t*)src);
     const size_t tail = (size_t)((uint8_t*)src + size - end);
-    const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start), refill);
+    const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start));
     if (err == 0) {
       mi_memcpy(dst, src, head);
       mi_memcpy((uint8_t*)dst + size - tail, end, tail);

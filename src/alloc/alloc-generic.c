@@ -404,7 +404,7 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
 {
   // find (or allocate) a page of the right size
   mi_page_t* page = mi_find_page(theap, size, huge_alignment, req);
-  if mi_unlikely(page == NULL) { // first time out of memory, try to collect and retry the allocation once more
+  if mi_unlikely(page == NULL && req == NULL) { // first time out of memory, try to collect and retry the allocation once more (singleton requests have a fallback)
     mi_theap_collect(theap, true /* force? */);
     page = mi_find_page(theap, size, huge_alignment, req);
   }

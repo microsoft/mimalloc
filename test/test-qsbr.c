@@ -146,8 +146,8 @@ static bool test_remap_moved(uint8_t* p, uint8_t* q, bool protected_heap) {
 static bool test_remap(bool protected_heap) {
   mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
   require(heap != NULL);
-  // an arena block is moved from half the remap threshold
-  uint8_t* a = (uint8_t*)mi_heap_malloc(heap, mi_max(16*MI_MiB, mi_option_get_size(mi_option_remap_threshold)/2));
+  // an arena block moves to (extendable) OS memory from the remap threshold
+  uint8_t* a = (uint8_t*)mi_heap_malloc(heap, 16*MI_MiB);
   require(a != NULL);
   a[0] = 1; a[MI_MiB-1] = 2;
   uint8_t* const b = (uint8_t*)mi_heap_realloc(heap, a, mi_max(32*MI_MiB, mi_option_get_size(mi_option_remap_threshold)));

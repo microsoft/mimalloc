@@ -628,7 +628,7 @@ mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t b
 // Get a fresh page to use
 mi_page_t* _mi_page_fresh(mi_theap_t* theap, mi_page_queue_t* pq) {
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0, 0);
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0, NULL);
   if (page==NULL) return NULL;
   mi_assert_internal(pq->block_size==mi_page_block_size(page));
   mi_assert_internal(pq==mi_theap_page_queue_of(theap, page));

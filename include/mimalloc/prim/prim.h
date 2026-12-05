@@ -104,11 +104,10 @@ typedef enum mi_protect_e {
 int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect);
 
 // Move the committed pages of `[src,src+size)` to `dst` without copying (replacing the committed memory at `dst`).
-// Afterwards the source range may be unmapped and can only be freed, or, if `refill` is set, it is mapped again
-// with fresh committed zero pages. Returns error code or 0 on success;
+// Afterwards the source range may be unmapped and can only be freed. Returns error code or 0 on success;
 // on error (e.g. `ENOTSUP` if remapping is not supported) nothing was moved.
 // pre: `src`, `dst`, and `size` are OS page aligned and the ranges do not overlap.
-int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill);
+int _mi_prim_remap_move(void* src, void* dst, size_t size);
 
 // Extend the mapping `[addr,addr+size)` in place by `extra` bytes, as part of the same mapping as its last page
 // (so it can be remapped as a whole later on). Returns error code or 0 on success;

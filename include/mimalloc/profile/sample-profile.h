@@ -94,7 +94,12 @@ static inline bool mi_block_ptr_is_profiled(const mi_block_t* block, const void*
 }
 
 static inline bool mi_block_ptr_is_guarded(const mi_block_t* block, const void* p) {
+  #if MI_GUARDED
   return (mi_block_ptr_tag(block, p) == MI_BLOCK_TAG_GUARDED);
+  #else
+  MI_UNUSED(block); MI_UNUSED(p);
+  return false;
+  #endif
 }
 
 // The profiler state is stored in its `reserved` field as `(generation << 1) | enabled`,

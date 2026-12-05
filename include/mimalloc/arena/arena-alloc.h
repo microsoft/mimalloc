@@ -13,7 +13,6 @@ terms of the MIT license. A copy of the license can be found in the file
 void*         _mi_arenas_alloc(mi_heap_t* heap, size_t size, bool commit, bool allow_pinned, mi_arena_t* req_arena, size_t tseq, int numa_node, mi_memid_t* memid);
 void*         _mi_arenas_alloc_aligned(mi_heap_t* heap, size_t size, size_t alignment, size_t align_offset, bool commit, bool allow_pinned, mi_arena_t* req_arena, size_t tseq, int numa_node, mi_memid_t* memid);
 void          _mi_arenas_free(mi_subproc_t* subproc, void* p, size_t size, mi_memid_t memid);
-bool          _mi_arenas_try_extend(mi_memid_t* memid, size_t extra_slices);
 void          _mi_arenas_collect(bool force_purge, bool visit_all, mi_tld_t* tld);
 
 #endif

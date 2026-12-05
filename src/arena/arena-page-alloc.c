@@ -806,13 +806,14 @@ static size_t mi_page_full_size(mi_page_t* page) {
 }
 
 // Extend the block of an owned singleton page in place to `block_size` if it fits in its slices (or reserved area),
-// or otherwise if it can claim the free arena slices right after it (or extend its OS reserved area to `reserve_size`).
+// or otherwise, for an OS singleton, if it can extend its OS reserved area to `reserve_size`.
 bool _mi_arenas_page_extend(mi_page_t* page, size_t block_size, size_t reserve_size) {
   mi_assert_internal(mi_page_is_singleton(page) && mi_page_is_owned(page));
   mi_assert_internal(block_size >= mi_page_block_size(page));
   #if MI_CHERI
+  MI_UNUSED(reserve_size);
   return false;  // as the block bounds cannot be extended in place
-  #endif
+  #else
   const bool os = mi_page_is_os_singleton(page);
   if ((!os && page->memid.memkind != MI_MEM_ARENA) || mi_page_is_memtag(page) || mi_page_slice_committed(page) > 0) return false;
   mi_subproc_t* const subproc = mi_page_subproc(page);
@@ -821,13 +822,9 @@ bool _mi_arenas_page_extend(mi_page_t* page, size_t block_size, size_t reserve_s
   const size_t guard_size = (page->memid.guard_end ? _mi_os_secure_guard_page_size() : 0);
   const size_t full_size  = mi_page_full_size(page);
   if (page_end + guard_size > full_size) {
-    if (!os) {
-      if (!_mi_arenas_try_extend(&page->memid, _mi_slice_count_of_size(page_end + guard_size - full_size))) return false;
-    }
-    else {
-      const size_t reserve_end = mi_align_up(mi_page_slice_offset_of(page, mi_max(block_size, reserve_size)) + guard_size, _mi_os_page_size());
-      if (!_mi_os_extend(subproc, &page->memid, reserve_end - full_size)) return false;
-    }
+    if (!os) return false;
+    const size_t reserve_end = mi_align_up(mi_page_slice_offset_of(page, mi_max(block_size, reserve_size)) + guard_size, _mi_os_page_size());
+    if (!_mi_os_extend(subproc, &page->memid, reserve_end - full_size)) return false;
   }
   if (os && !mi_arenas_page_commit_os(subproc, &page->memid, slice_start, page_end + guard_size)) return false;
   const size_t old_block_size = mi_page_block_size(page);
@@ -844,10 +841,11 @@ bool _mi_arenas_page_extend(mi_page_t* page, size_t block_size, size_t reserve_s
     _mi_os_secure_guard_page_set_at(subproc, slice_start + page_end, page->memid);
   }
   return true;
+  #endif
 }
 
-// Can the block of an owned singleton page be moved by remapping its OS pages (see `_mi_os_move`)? OS singleton pages
-// are unmapped afterwards, while arena pages are refilled with fresh pages (only in plain OS memory of our own).
+// Can the block of an owned singleton page be moved by remapping its OS pages (see `_mi_os_move`)?
+// Only for OS singleton pages (that are unmapped afterwards).
 bool _mi_arenas_page_can_remap(const mi_page_t* page) {
   #if MI_CHERI
   MI_UNUSED(page);
@@ -855,12 +853,9 @@ bool _mi_arenas_page_can_remap(const mi_page_t* page) {
   #else
   if (!_mi_os_has_remap()) return false;
   if (mi_heap_qsbr_is_enabled(mi_page_heap(page))) return false;  // as readers may still access the old block
-  if (page->memid.is_memtag) return false;  // as a remap or refill does not preserve the memory tagging of the mapping
+  if (page->memid.is_memtag) return false;  // as a remap does not preserve the memory tagging of the mapping
   if (page->memid.is_pinned) return false;  // as large OS pages cannot be remapped partially
-  if (mi_page_is_os_singleton(page)) return true;
-  if (page->memid.memkind != MI_MEM_ARENA) return false;
-  const mi_arena_t* const arena = mi_memid_arena(page->memid);
-  return (arena->memid.memkind == MI_MEM_OS);
+  return mi_page_is_os_singleton(page);
   #endif
 }
 

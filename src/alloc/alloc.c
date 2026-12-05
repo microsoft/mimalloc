@@ -679,16 +679,7 @@ static bool mi_realloc_can_use_os_extend(const mi_page_t* page, size_t newsize) 
   return (threshold > 0 && newsize >= threshold);
 }
 
-// Move a block by remapping its OS pages instead of copying? Arena blocks only from half the threshold
-// as their arena range is refilled with fresh pages that are faulted in again later.
-static bool mi_realloc_can_use_move(const mi_page_t* page, size_t copy_size) {
-  if (!_mi_arenas_page_can_remap(page)) return false;
-  if (mi_page_is_os_singleton(page)) return true;
-  const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
-  return (threshold > 0 && copy_size >= threshold/2);
-}
-
-// Extend the block of a singleton page in place: in its reserved OS area, or in its arena below the remap threshold.
+// Extend the block of a singleton page in place: in its reserved OS area, or within its arena slices below the remap threshold.
 static bool mi_theap_try_page_extend(mi_page_t* page, mi_block_t* block, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
   MI_UNUSED(size);
   if (!mi_page_is_os_singleton(page) && mi_realloc_can_use_os_extend(page, newsize)) return false;  // an arena block moves to OS memory
@@ -704,15 +695,15 @@ static bool mi_theap_try_page_extend(mi_page_t* page, mi_block_t* block, void* p
 }
 
 // Move the block of a singleton page to a fresh block (extendable OS memory from the remap threshold) by remapping the
-// OS pages if possible (or copying), and free the old page. The `prefix` bytes in front of `p` (a profile header) move
-// along. The fresh block keeps the offset of `p` within a slice if it moves or is aligned (as pages are slice aligned).
+// OS pages of an OS singleton if possible (or copying), and free the old page. The `prefix` bytes in front of `p` (a profile
+// header) move along. The fresh block keeps the offset of `p` within a slice if it can remap or is aligned (as pages are slice aligned).
 // Returns NULL if out of memory or if `p` modulo `alignment` is not kept.
 static void* mi_theap_try_move(mi_theap_t* theap, mi_page_t* page, void* p, size_t prefix, size_t oldsize, size_t newsize, size_t alignment, bool zero, mi_page_t** newpage) {
   if (alignment > MI_ARENA_SLICE_SIZE) return NULL;
   uint8_t* const src = (uint8_t*)p - prefix;
   const size_t copy_size = prefix + oldsize;
   const bool use_os = mi_realloc_can_use_os_extend(page, newsize);
-  const bool move   = mi_realloc_can_use_move(page, oldsize);
+  const bool move   = _mi_arenas_page_can_remap(page);
   const mi_singleton_req_t req = { (use_os ? mi_good_reserve_size(prefix + newsize) : 0), (move || alignment > 1 ? mi_addr(src) & (MI_ARENA_SLICE_SIZE - 1) : SIZE_MAX) };
   uint8_t* const dst = (uint8_t*)_mi_malloc_generic_no_sample(theap, prefix + newsize + MI_PADDING_SIZE, zero, &req, newpage);
   if (dst == NULL) return NULL;
@@ -721,10 +712,13 @@ static void* mi_theap_try_move(mi_theap_t* theap, mi_page_t* page, void* p, size
     mi_free(dst);
     return NULL;
   }
-  if (prefix > 0) { mi_page_set_has_interior_pointers(*newpage, true); }
+  if (prefix > 0) {
+    mi_page_set_has_interior_pointers(*newpage, true);
+    _mi_page_profile_on_free(page, (mi_block_t*)src, p);  // the move cannot fail anymore (and the header moves along with a count of 0)
+  }
   mi_track_mem_defined(src, copy_size);
   if (move && _mi_arenas_page_can_remap(*newpage) && mi_is_same_offset(dst, src, _mi_os_page_size())) {  // the same OS page offset
-    _mi_os_move(dst, src, copy_size, page->memid.memkind == MI_MEM_ARENA);  // arena pages are refilled
+    _mi_os_move(dst, src, copy_size);
     _mi_page_free_singleton(page);  // free without accessing the (moved) block contents
   }
   else {
@@ -747,18 +741,18 @@ mi_decl_noinline void* _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, con
   // any thread can extend or move the block of a singleton page (as the caller owns its only block); `p` can point
   // into the block at an offset (aligned or profiled). Guarded blocks are reallocated afresh, and so are others if
   // a due profile sample needs a profile header (see `mi_realloc_should_sample_afresh`); profiled blocks keep their
-  // profile header (in front of `p`) and are sampled again.
+  // profile header (in front of `p`) and are sampled again (where `on_free` is called once the extend or move succeeds).
   mi_page_t* const page   = (mi_page_t*)cpage;
   mi_block_t* const block = _mi_page_ptr_unalign(page, p);
   mi_assert_internal(mi_addr(block) == mi_addr(mi_page_start(page)));
   const bool profiled = mi_block_ptr_is_profiled(block, p);
   if (mi_block_ptr_is_guarded(block, p) || (!profiled && mi_realloc_should_sample_afresh(theap, page, newsize))) return NULL;
   if (!_mi_page_singleton_acquire(theap, page)) return NULL;
-  if (profiled) { _mi_page_profile_on_free(page, block, p); }  // the new size is sampled again below
   const size_t prefix = (profiled ? mi_addr(p) - mi_addr(block) : 0);
   void* newp = NULL;
   mi_page_t* newpage = page;
   if (mi_theap_try_page_extend(page, block, p, size, oldsize, newsize, zero)) {
+    if (profiled) { _mi_page_profile_on_free(page, block, p); }  // the new size is sampled again below
     newp = p;
   }
   else {
