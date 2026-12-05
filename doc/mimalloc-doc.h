@@ -1616,6 +1616,21 @@ void mi_stats_merge(void);
 /// all associated heaps and subprocesses, and ensure no other thread can still
 /// invoke its callbacks.
 ///
+/// **Page accounting**
+///
+/// A profiler with an `on_page` callback is notified whenever a page is acquired for,
+/// or released from, a heap it is attached to, even while sampling is stopped. This can
+/// be used to track or limit the memory of a heap. This has little overhead.
+/// Returning `false` for a fresh page vetoes it, and the allocation fails like
+/// out-of-memory; other page profilers that accepted the page are released again. The
+/// return value is ignored for releases and for pages that move to another heap
+/// (as on mi_heap_delete()). Attach a page profiler with mi_heap_profile() before the
+/// heap allocates, and keep it attached until the heap is deleted or destroyed;
+/// otherwise acquisitions and releases do not balance. All releases are reported before
+/// mi_heap_delete() or mi_heap_destroy() returns. The `on_page` callback is not guarded
+/// against reentrancy: it must either not allocate from or free to the profiled heap, or
+/// be reentrant.
+///
 /// **Environment-based profiling**
 ///
 /// When both `MI_SECURE=0` and `MI_SECURE_ENV=0`, `MIMALLOC_PROFILE=<basename>`

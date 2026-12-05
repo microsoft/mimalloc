@@ -42,6 +42,16 @@ typedef void   (mi_cdecl mi_profiler_on_free_fun)(mi_profiler_t* profiler, mi_pr
 // Profiling callback invoked on mi_profiler_snapshot()
 typedef void   (mi_cdecl mi_profiler_on_snapshot_fun)(mi_profiler_t* profiler);
 
+// Called when a page of `page_size` bytes is acquired for (`alloc`) or released from a heap the profiler is attached to.
+// It is called even while sampling is stopped, and may be called concurrently from any thread. A profiler with only
+// `on_page` set (and `on_alloc` NULL) never samples. With multiple page profilers, they are called in slot order.
+// Returning `false` for a fresh page vetoes it: the page allocation fails like out-of-memory, and the profilers that
+// accepted the page before are released again. The return value is ignored for releases and for pages that move to
+// another heap (e.g. on `mi_heap_delete`). See `mi_heap_profile` for the lifetime rules.
+// mimalloc does not guard `on_page` against reentrancy: if the callback allocates from or frees to the profiled heap,
+// it can be called again recursively. Either do not use the profiled heap inside the callback, or make it reentrant.
+typedef bool (mi_cdecl mi_profiler_on_page_fun)(mi_profiler_t* profiler, mi_heap_t* heap, bool alloc, size_t page_size, size_t block_size);
+
 // A profiler
 // All fields are considered immutable such that they can be copied and accessed concurrently. All fields except `version` can be NULL/0.
 struct mi_profiler_s {
@@ -57,7 +67,7 @@ struct mi_profiler_s {
   mi_profiler_on_free_fun*            on_free;               // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently)
   mi_profiler_on_realloc_inplace_fun* on_realloc_inplace;    // (as yet unused) called on in-place reallocation of a previous sampled allocation (may be called concurrently)
   mi_profiler_on_snapshot_fun*        on_snapshot;           // called on mi_profiler_snapshot() (only one thread at a time)
-  void*                               reserved2;             // reserved by mimalloc
+  mi_profiler_on_page_fun*            on_page;               // called when a page is acquired for or released from a heap the profiler is attached to (even while sampling is stopped)
   void*                               reserved3;             // reserved by mimalloc
   // ... more user fields allowed
 };
@@ -72,6 +82,9 @@ extern "C" {
 // Fails if the profiler is already attached, or if no more profilers can be attached. Use NULL to detach all profilers.
 // `on_free` is only called for allocations sampled by the profiler after it was (last) attached;
 // this makes it safe to switch profilers, or to re-attach a profiler after re-initializing its state.
+// A profiler with `on_page` must be attached before the heap allocates and stay attached until the heap is deleted
+// or destroyed; otherwise acquisitions and releases do not balance.
+// All releases are reported before `mi_heap_delete` or `mi_heap_destroy` returns, including those of concurrent frees.
 mi_decl_export bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
 
 // detach a profiler from a particular heap (or all profilers if `profiler` is NULL); returns `true` if it was attached (or if `profiler` is NULL).
