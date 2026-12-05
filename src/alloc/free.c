@@ -408,7 +408,7 @@ static mi_decl_forceinline bool mi_ptr_page_is_valid_ex(const void* p, const cha
   }
   #endif
   #if !MI_GUARDED
-  if (free_small) { mi_assert_internal(page->block_size <= MI_SMALL_MAX_OBJ_SIZE); /* free small should only be called on small pages */ }
+  if (free_small) { mi_assert_internal(mi_page_ptr_is_small(page,p)); /* free small should only be called on small pages (or the first slice of an extendable page) */ }
   #endif
   #if MI_FREE_IS_CHECKED
   // the page map maps all slices of a page, so `p` may still point below the page start (into the page meta data,
