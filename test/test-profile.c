@@ -304,8 +304,11 @@ static void test_profiler_reserve(void) {
     if (p != NULL) { p[0] = 42; }
     const uint64_t free_before = my_profiler.free_count;
     uint8_t* const q = (uint8_t*)mi_realloc(p, 32*MiB);
-    result = result && q == p && q[0] == 42 && my_profiler.free_count == free_before + 1 && my_profiler.last_ptr == q && my_profiler.last_size == 32*MiB;
-    mi_free(q);
+    result = result && q != NULL && q[0] == 42 && my_profiler.free_count == free_before + 1 && my_profiler.last_ptr == q && my_profiler.last_size == 32*MiB;
+    #if !MI_CHERI
+    result = result && q == p;  // (with CHERI the block moves as its bounds grow)
+    #endif
+    mi_free(q != NULL ? q : p);
     result = result && my_profiler.free_count == free_before + 2;
     mi_profiler_stop(&my_profiler.profiler);
     mi_profile(NULL);

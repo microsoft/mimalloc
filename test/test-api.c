@@ -1365,18 +1365,22 @@ static bool test_realloc_expand_arena(size_t alignment, size_t offset, bool real
 static bool test_realloc_move_arena(size_t alignment, size_t offset, bool realloc_aligned) {
   const size_t MiB = 1024*1024;
   mi_arena_id_t arena_id;
-  if (mi_reserve_os_memory_ex(64*MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id) != 0) return false;
+  if (mi_reserve_os_memory_ex(128*MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id) != 0) return false;
   mi_heap_t* heap = mi_heap_new_in_arena(arena_id);
   mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
   if (theap == NULL) return false;
   mi_theap_guarded_set_sample_rate(theap, 0, 0);
   const size_t size = 16*MiB;  // arena blocks move by remapping from half the remap threshold
-  uint8_t* const filler = (uint8_t*)mi_heap_malloc(heap, 6*MiB);   // fills the first arena chunk on 32-bit (8 MiB chunks)
   uint8_t* p = heap_malloc_large(heap, size, alignment, offset);
-  uint8_t* const blocker = (uint8_t*)mi_heap_malloc(heap, 6*MiB);  // so `p` cannot expand in place
-  bool ok = (filler != NULL && p != NULL && blocker != NULL);
+  // allocate blocks until one is placed after `p` so it cannot expand in place (the arena layout depends on the platform)
+  uint8_t* blockers[8];
+  size_t n = 0;
+  while (p != NULL && n < 8 && (blockers[n] = (uint8_t*)mi_heap_malloc(heap, 6*MiB)) != NULL) {
+    if ((uintptr_t)blockers[n++] > (uintptr_t)p) break;
+  }
+  bool ok = (n > 0 && (uintptr_t)blockers[n-1] > (uintptr_t)p);
   if (ok) { for (size_t i = 0; i < size; i += 4096) { p[i] = (uint8_t)(i/4096); } p[size-1] = 1; }
-  const size_t newsize = 5*size/4;  // fits in an arena on 32-bit
+  const size_t newsize = 5*size/4;  // fits in an arena on 32-bit (8 MiB chunks in 32 MiB areas)
   uint8_t* q = (ok ? heap_realloc_large(heap, p, newsize, alignment, offset, realloc_aligned) : NULL);
   ok = ok && q != NULL && q != p && q[size-1] == 1;
   #if !MI_CHERI && !MI_MTE && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
@@ -1385,8 +1389,7 @@ static bool test_realloc_move_arena(size_t alignment, size_t offset, bool reallo
   for (size_t i = 0; ok && i < size; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
   if (ok) { q[newsize-1] = 2; }
   mi_free(q != NULL ? q : p);
-  mi_free(blocker);
-  mi_free(filler);
+  for (size_t i = 0; i < n; i++) { mi_free(blockers[i]); }
   mi_heap_delete(heap);
   return ok;
 }

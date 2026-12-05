@@ -162,7 +162,7 @@ static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, 
   }
   if (page_offset != SIZE_MAX) {  // the requested offset within a slice (so a moved block keeps its alignment and can be remapped) if it fits
     mi_assert_internal(page_offset < MI_ARENA_SLICE_SIZE);
-    if (page_offset >= offset && (page_offset % MI_MAX_ALIGN_SIZE) == 0) { offset = page_offset; }
+    if (page_offset >= offset && (page_offset % MI_MAX_ALIGN_SIZE) == 0 && (page_offset % mi_bounds_align(block_size)) == 0) { offset = page_offset; }
   }
   else {
     offset += mi_page_block_cache_offset(slice_start, slice_count, block_size, offset, os_align, _mi_size_of_slices(slice_count) - guards->end);
