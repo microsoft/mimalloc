@@ -1369,17 +1369,18 @@ static bool test_realloc_move_arena(size_t alignment, size_t offset, bool reallo
   mi_theap_t* theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
   if (theap == NULL) return false;
   mi_theap_guarded_set_sample_rate(theap, 0, 0);
-  uint8_t* p = heap_malloc_large(heap, 6*MiB, alignment, offset);
+  const size_t size = 16*MiB;  // arena blocks move by remapping from half the remap threshold
+  uint8_t* p = heap_malloc_large(heap, size, alignment, offset);
   uint8_t* const blocker = (uint8_t*)mi_heap_malloc(heap, 6*MiB);  // so `p` cannot expand in place
   bool ok = (p != NULL && blocker != NULL);
-  if (ok) { for (size_t i = 0; i < 6*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } p[6*MiB-1] = 1; }
-  uint8_t* q = (ok ? heap_realloc_large(heap, p, 12*MiB, alignment, offset, realloc_aligned) : NULL);
-  ok = ok && q != NULL && q != p && q[6*MiB-1] == 1;
+  if (ok) { for (size_t i = 0; i < size; i += 4096) { p[i] = (uint8_t)(i/4096); } p[size-1] = 1; }
+  uint8_t* q = (ok ? heap_realloc_large(heap, p, 3*size/2, alignment, offset, realloc_aligned) : NULL);
+  ok = ok && q != NULL && q != p && q[size-1] == 1;
   #if !MI_CHERI && !MI_MTE && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
   ok = ok && ((uintptr_t)q - (uintptr_t)p) % (64*1024) == 0;  // the same slice offset where the OS can remap (not with memory tagging)
   #endif
-  for (size_t i = 0; ok && i < 6*MiB; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
-  if (ok) { q[12*MiB-1] = 2; }
+  for (size_t i = 0; ok && i < size; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
+  if (ok) { q[3*size/2-1] = 2; }
   mi_free(q != NULL ? q : p);
   mi_free(blocker);
   mi_heap_delete(heap);

@@ -916,7 +916,7 @@ void _mi_os_move(void* dst, void* src, size_t size, bool refill) {
   const size_t psize = _mi_os_page_size();
   uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
   uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
-  if (end > start && ((mi_addr(dst) ^ mi_addr(src)) & (psize - 1)) == 0) {  // same OS page offset
+  if (end > start && mi_is_same_offset(dst, src, psize)) {  // same OS page offset
     const size_t head = (size_t)(start - (uint8_t*)src);
     const size_t tail = (size_t)((uint8_t*)src + size - end);
     const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start), refill);

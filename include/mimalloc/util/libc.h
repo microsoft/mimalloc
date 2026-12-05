@@ -53,6 +53,12 @@ static inline bool mi_is_aligned(const void* p, size_t alignment) {
   return (alignment==0 || (mi_addr(p) % alignment) == 0);
 }
 
+// Do two pointers have the same offset modulo `alignment` (a power of two)?
+static inline bool mi_is_same_offset(const void* p, const void* q, size_t alignment) {
+  mi_assert_internal(mi_is_power_of_two(alignment));
+  return (((mi_addr(p) ^ mi_addr(q)) & (alignment - 1)) == 0);
+}
+
 // Align upwards
 static inline size_t mi_align_up(size_t sz, size_t alignment) {
   mi_assert_internal(alignment != 0);
