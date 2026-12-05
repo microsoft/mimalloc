@@ -411,7 +411,7 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
 
   if mi_unlikely(page == NULL) { // out of memory
     theap->sample_countdown -= sample_countdown_adjust;  // unadjust again if we failed to find a page
-    _mi_error_message(ENOMEM, "unable to allocate memory (%zu bytes)\n", size - MI_PADDING_SIZE);
+    if (req == NULL) { _mi_error_message(ENOMEM, "unable to allocate memory (%zu bytes)\n", size - MI_PADDING_SIZE); }  // singleton requests have a fallback
     return NULL;
   }
 
@@ -437,11 +437,11 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
 }
 
 // Called when the sample countdown is reached: take a sample if possible, or otherwise allocate from a page
-static mi_decl_noinline void* mi_malloc_generic_sample(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, const mi_singleton_req_t* req, mi_page_t** ppage)
+static mi_decl_noinline void* mi_malloc_generic_sample(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage)
 {
   const size_t req_size = size - MI_PADDING_SIZE;
   if (huge_alignment==0 && theap->sample_rate!=0) {
-    return _mi_theap_malloc_sampled(theap,req_size,zero,req,ppage);
+    return _mi_theap_malloc_sampled(theap,req_size,zero,ppage);
   }
   mi_assert_internal(!_mi_is_empty_theap(theap));       // cannot write to the empty theap
   mi_assert_internal(req_size <= MI_SAMPLE_COUNTDOWN_MAX);
@@ -458,7 +458,7 @@ static mi_decl_noinline void* mi_malloc_generic_sample(mi_theap_t* theap, size_t
     theap->sample_countdown += req_size;                // adjust such that after `_mi_page_malloc_zero` the countdown is correct again
   }
   #endif
-  return mi_malloc_generic_from_page(theap, size, zero, huge_alignment, req, ppage, sample_countdown_adjust);
+  return mi_malloc_generic_from_page(theap, size, zero, huge_alignment, NULL, ppage, sample_countdown_adjust);
 }
 
 // Allocate on a thread after `mi_thread_done` (for example in thread-local destructors)
@@ -480,7 +480,7 @@ mi_theap_t* _mi_theap_init_for_alloc(mi_theap_t* theap) {
   return (mi_theap_is_thread_done(theap) ? NULL : mi_theap_init(theap));
 }
 
-static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, const mi_singleton_req_t* req, mi_page_t** ppage)
+static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage)
 {
   if mi_unlikely(mi_theap_is_thread_done(theap)) {
     return mi_malloc_generic_thread_done(size, zero, huge_alignment, ppage);
@@ -495,11 +495,11 @@ static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* theap, size_t size
 
   if mi_unlikely(mi_theap_should_sample(theap, size - MI_PADDING_SIZE)) {
     // sampled allocation
-    return mi_malloc_generic_sample(theap, size, zero, huge_alignment, req, ppage);
+    return mi_malloc_generic_sample(theap, size, zero, huge_alignment, ppage);
   }
   else {
     // direct allocation
-    return mi_malloc_generic_from_page(theap, size, zero, huge_alignment, req, ppage, 0);
+    return mi_malloc_generic_from_page(theap, size, zero, huge_alignment, NULL, ppage, 0);
   }
 }
 
@@ -508,7 +508,7 @@ static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* theap, size_t size
 // the error handler (which may be more specific, like `EOVERFLOW`).
 static mi_decl_func_align mi_decl_noinline void* mi_malloc_generic_fallback(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage)
 {
-  void* const p = mi_malloc_generic_fallback_ex(theap, size, zero, huge_alignment, NULL, ppage);
+  void* const p = mi_malloc_generic_fallback_ex(theap, size, zero, huge_alignment, ppage);
   if mi_unlikely(p==NULL) { errno = ENOMEM; }
   return p;
 }
@@ -598,12 +598,4 @@ mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t si
   if (req==NULL) return mi_malloc_generic_no_sample(theap, size, zero, NULL, ppage);
   const mi_singleton_req_t sreq = mi_singleton_req_good(size, req);
   return mi_malloc_generic_no_sample(theap, size, zero, &sreq, ppage);
-}
-
-// Allocate a block in a singleton page (see `mi_singleton_req_t`); it is sampled like any allocation (but never guarded).
-mi_decl_restrict void* _mi_malloc_generic_singleton(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept {
-  const mi_singleton_req_t sreq = mi_singleton_req_good(size, req);
-  void* const p = mi_malloc_generic_fallback_ex(theap, size, zero, 0, &sreq, ppage);
-  if mi_unlikely(p==NULL) { errno = ENOMEM; }
-  return p;
 }

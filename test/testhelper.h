@@ -25,6 +25,13 @@ static int skipped = 0;
 #define MI_TEST_HAS_THREADS  1
 #endif
 
+// does `mi_malloc_reserve` reserve virtual memory? (so a realloc stays in place up to the reserve size)
+#if defined(__EMSCRIPTEN__) || defined(__wasi__) || defined(__CHERI_PURE_CAPABILITY__)
+#define MI_TEST_HAS_RESERVE  0
+#else
+#define MI_TEST_HAS_RESERVE  1
+#endif
+
 static bool check_result(bool result, const char* testname, const char* fname, long lineno) {
   if (!(result)) {
     failed++;

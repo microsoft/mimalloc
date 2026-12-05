@@ -61,6 +61,7 @@ bool test_stl_theap_allocator4(void);
 
 static bool test_zero_aligned_first(void);
 static bool test_remap_xthread(void);
+static bool test_realloc_reserve(size_t size, size_t reserve_size);
 static bool test_realloc_huge_fresh_thread(void);
 static bool test_realloc_expand_arena(size_t alignment, size_t offset, bool realloc_aligned);
 static bool test_realloc_move_arena(size_t alignment, size_t offset, bool realloc_aligned);
@@ -502,6 +503,21 @@ int main(void) {
     result = ok;
   };
 
+  CHECK_BODY("realloc-reserve-in-place") { result = test_realloc_reserve(100, 4*1024*1024) && test_realloc_reserve(64*1024, 64*1024*1024); };
+  CHECK_BODY("free-small-reserve") {
+    mi_free_small(mi_malloc_reserve(100, 1024*1024));
+    mi_free_sized(mi_malloc_reserve(1024, 1024*1024), 1024);
+    void* const p = mi_malloc_reserve(1000, 100);  // a regular allocation
+    result = (p != NULL && mi_usable_size(p) >= 1000);
+    mi_free_sized(p, 1000);
+  };
+  CHECK_BODY("reserve-too-large") {  // the reservation fails and falls back to a regular allocation
+    void* p = mi_malloc_reserve(100, PTRDIFF_MAX);
+    result = (p != NULL && mi_usable_size(p) >= 100);
+    p = mi_realloc(p, 1000);
+    result = result && (p != NULL && mi_usable_size(p) >= 1000);
+    mi_free(p);
+  };
   CHECK_THREADS("remap-xthread", test_remap_xthread());
   CHECK_THREADS("realloc-huge-fresh-thread", test_realloc_huge_fresh_thread());
   CHECK_BODY("realloc-expand-arena") { result = test_realloc_expand_arena(0, 0, false); };
@@ -1291,9 +1307,7 @@ static bool xthread_remap_fun(void) {
   uint8_t* q = (uint8_t*)mi_realloc(p, 3*MiB);
   if (q == NULL) return false;
   xthread_remap_block = q;
-  #if !MI_CHERI
-  if (q != p) return false;
-  #endif
+  if (MI_TEST_HAS_RESERVE && q != p) return false;
   if (q[0] != 1 || q[MiB-1] != 2) return false;
   q[3*MiB-1] = 3;
   q = (uint8_t*)mi_realloc(q, 12*MiB);
@@ -1310,6 +1324,23 @@ static bool test_remap_xthread(void) {
   xthread_remap_block = p;
   const bool ok = mi_run_on_thread(&xthread_remap_fun);
   mi_free(xthread_remap_block);
+  return ok;
+}
+
+// a reserved block is reallocated in place up to the reserve size (also when shrinking and growing again)
+static bool test_realloc_reserve(size_t size, size_t reserve_size) {
+  const size_t sizes[] = { size + 1, 3*size, 100, 50*1024, reserve_size/3, 1000, reserve_size, 100 };
+  uint8_t* const p = (uint8_t*)mi_malloc_reserve(size, reserve_size);
+  if (p == NULL) return false;
+  p[0] = 1;
+  bool ok = true;
+  uint8_t* q = p;
+  for (size_t i = 0; ok && i < sizeof(sizes)/sizeof(sizes[0]); i++) {
+    uint8_t* const r = (uint8_t*)mi_realloc(q, sizes[i]);
+    ok = (r != NULL && r[0] == 1 && (!MI_TEST_HAS_RESERVE || r == p));
+    if (r != NULL) { q = r; q[sizes[i]-1] = 2; }
+  }
+  mi_free_sized(q, 100);
   return ok;
 }
 

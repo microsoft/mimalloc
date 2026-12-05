@@ -138,7 +138,7 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_mallocn(size_t count,
 mi_decl_nodiscard mi_decl_export void* mi_reallocn(void* p, size_t count, size_t size)        mi_attr_noexcept mi_attr_alloc_size2(2,3);
 mi_decl_nodiscard mi_decl_export void* mi_reallocf(void* p, size_t newsize)                   mi_attr_noexcept mi_attr_alloc_size(2);
 
-// Allocate an extendable block that `mi_realloc` can extend in place up to `reserve_size` bytes (or `2*size` if 0), and that is moved by remapping its memory (if possible) beyond that.
+// Allocate an extendable block that `mi_realloc` extends in place up to `reserve_size` bytes, and that is moved by remapping its memory (if possible) beyond that.
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_malloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(1);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(1);
 

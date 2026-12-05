@@ -112,7 +112,8 @@ int _mi_prim_remap_move(void* src, void* dst, size_t size, bool refill);
 
 // Extend the mapping `[addr,addr+size)` in place by `extra` bytes, as part of the same mapping as its last page
 // (so it can be remapped as a whole later on). Returns error code or 0 on success;
-// returns `ENOTSUP` if not supported (and the caller may reserve the range after it instead).
+// returns `ENOTSUP` if not supported. Note that this primitive is mostly for robustness and preventing VMA splits
+// on systems that have `mremap` (but and on other systems the fallback in `_mi_os_extend` will mmap the range after it instead).
 // pre: `addr`, `size`, and `extra` are OS page aligned.
 int _mi_prim_remap_extend(void* addr, size_t size, size_t extra);
 

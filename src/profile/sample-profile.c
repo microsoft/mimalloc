@@ -104,11 +104,10 @@ static void mi_theap_sample_profiled(mi_theap_t* theap, const mi_sample_due_t* d
   if (due->guarded_excess > 0) { theap->guarded_sample_countdown = 0; }
 }
 
-static void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage);
+static void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage);
 
 // Called when the theap sample countdown <= req_size; should call guarded or profiled allocation.
-// A singleton request (`req != NULL`) is never guarded.
-static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage)
+static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage)
 {
   // the size has not yet been counted against the countdown (and does not include MI_PADDING_SIZE)
   mi_assert_internal(req_size <= MI_MAX_ALLOC_SIZE);
@@ -121,11 +120,11 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
     if (!_mi_is_empty_theap(theap)) {                    // avoid writing to the initial empty theap
       theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX; // avoid the sampling path for a long time
     }
-    return _mi_malloc_generic_no_sample(theap,size,zero,req,ppage);
+    return _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage);
   }
   // never sample allocations made by a profiler `on_alloc` callback (e.g. by `backtrace`) to avoid recursion
   if mi_unlikely(theap->tld->in_profiler) {
-    return _mi_malloc_generic_no_sample(theap,size,zero,req,ppage);
+    return _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage);
   }
 
   mi_assert_internal(!_mi_is_empty_theap(theap));
@@ -138,29 +137,29 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
   mi_theap_sample_count(theap, req_size, &due);
   void* p;
   if (due.profile_due) {
-    p = mi_theap_malloc_profiled(theap,size,due.profile_requested,zero,req,ppage);  // can update the profile sample rates
+    p = mi_theap_malloc_profiled(theap,size,due.profile_requested,zero,ppage);  // can update the profile sample rates
     mi_theap_sample_profiled(theap, &due);
   }
   else if (due.guarded_excess > 0) {
-    if (req==NULL && req_size >= theap->guarded_size_min && req_size <= theap->guarded_size_max) {
+    if (req_size >= theap->guarded_size_min && req_size <= theap->guarded_size_max) {
       p = _mi_theap_malloc_guarded(theap,size,zero,ppage);
       theap->guarded_sample_countdown = mi_sample_countdown_next(theap->guarded_sample_rate, mi_sample_carry(due.guarded_excess, req_size, theap->guarded_sample_rate));
     }
     else {
-      p = _mi_malloc_generic_no_sample(theap,size,zero,req,ppage);
+      p = _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage);
       theap->guarded_sample_countdown = 0;  // retry at the next allocation
     }
   }
   else {
-    p = _mi_malloc_generic_no_sample(theap,size,zero,req,ppage);
+    p = _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage);
   }
   mi_theap_sample_countdown_restart(theap);
   return p;
 }
 
-mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept
+mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) mi_attr_noexcept
 {
-  void* const p = mi_theap_malloc_sampled_ex(theap, req_size, zero, req, ppage);
+  void* const p = mi_theap_malloc_sampled_ex(theap, req_size, zero, ppage);
   if mi_unlikely(p==NULL) { errno = ENOMEM; }  // as in `alloc/alloc-generic.c:mi_malloc_generic_fallback`
   return p;
 }
@@ -328,7 +327,7 @@ static void mi_theap_profiled_init(mi_theap_t* theap, mi_profiled_block_t* pbloc
 }
 
 // Allocate and call `on_alloc` for each due profiler (where `requested_since_last_sample[i]!=0`)
-static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage)
+static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage)
 {
   mi_assert_internal(theap!=NULL);
   mi_assert_internal(size>=MI_PADDING_SIZE);
@@ -338,13 +337,13 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
   mi_profiler_t* profs[MI_PROFILERS_MAX];
   size_t count = 0;
   const size_t header_size = mi_theap_profilers_due(theap, requested_since_last_sample, profs, &count);
-  if (header_size==0) { return _mi_malloc_generic_no_sample(theap,size,zero,req,ppage); }
+  if (header_size==0) { return _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage); }
 
   void* p;
   mi_profiled_block_t* pblock = NULL;
   if (count==0) {
     // just allocate without profiler data (as no profiler has an `on_free`)
-    p = _mi_malloc_generic_no_sample(theap,size,zero,req,ppage);
+    p = _mi_malloc_generic_no_sample(theap,size,zero,NULL,ppage);
     if (p==NULL) { return p; }
   }
   else {
@@ -353,13 +352,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     const size_t user_offset = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
     const size_t oversize    = user_offset + size;
     mi_page_t* page = NULL;
-    mi_singleton_req_t oreq;
-    if (req!=NULL) {
-      mi_assert_internal(req->page_offset==SIZE_MAX);  // (only extendable blocks are sampled)
-      oreq.reserve_size = req->reserve_size + user_offset;
-      oreq.page_offset  = SIZE_MAX;
-    }
-    pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,zero,(req!=NULL ? &oreq : NULL),&page);
+    pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,zero,NULL,&page);
     if (pblock==NULL) return NULL;
     mi_block_t* const block = &pblock->block;
     mi_assert_internal(page!=NULL);
@@ -367,7 +360,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     #if MI_PAGE_META_SMALL_IS_ALIGNED
     // we should never allocate something allocated as small in a non-small page or otherwise aligned mi_free_small may fail.
     // (that is why we need to limit the profiler_data_size and `MI_PROFILERS_MAX` as well)
-    if (req==NULL && size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE); }
+    if (size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE); }
     #endif
 
     // Set up the profiled block as an interior pointer so the interior "slow" path is taken on mi_free (where we catch it to call on_free)
@@ -394,8 +387,16 @@ bool _mi_theap_profile_is_due(mi_theap_t* theap, size_t req_size) {
   return false;
 }
 
+// Defer the due profile (and guarded) samples to the next allocation
+static void mi_theap_sample_defer(mi_theap_t* theap, const mi_sample_due_t* due) {
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    if (due->profile_requested[i]!=0) { theap->profilers[i].sample_countdown = 0; }
+  }
+  if (due->guarded_excess > 0) { theap->guarded_sample_countdown = 0; }
+}
+
 // Sample a reallocated profiled block again (after `_mi_page_profile_on_free`), as if it is a fresh allocation of `req_size`
-// bytes. The profile header (in front of `p`) is reused if it fits (and otherwise this sample is skipped).
+// bytes. The profile header (in front of `p`) is reused if it fits (and otherwise the sample is deferred to the next allocation).
 void _mi_theap_profile_resample(mi_theap_t* theap, mi_block_t* block, void* p, size_t req_size) {
   mi_assert_internal(mi_block_ptr_is_profiled(block, p) && ((mi_profiled_block_t*)block)->count == 0);
   if (theap->sample_rate==0) return;  // sampling is disabled (as in `mi_realloc_sample_count`)
@@ -407,15 +408,51 @@ void _mi_theap_profile_resample(mi_theap_t* theap, mi_block_t* block, void* p, s
     mi_profiler_t* profs[MI_PROFILERS_MAX];
     size_t count = 0;
     const size_t header_size = mi_theap_profilers_due(theap, due.profile_requested, profs, &count);
-    if (header_size > 0 && header_size <= mi_addr(p) - mi_addr(block)) {
-      mi_theap_profiled_init(theap, (mi_profiled_block_t*)block, count, profs, p, req_size, due.profile_requested);
+    if (header_size > mi_addr(p) - mi_addr(block)) {
+      mi_theap_sample_defer(theap, &due);
     }
-    mi_theap_sample_profiled(theap, &due);
+    else {
+      if (header_size > 0) { mi_theap_profiled_init(theap, (mi_profiled_block_t*)block, count, profs, p, req_size, due.profile_requested); }
+      mi_theap_sample_profiled(theap, &due);
+    }
   }
   else if (due.guarded_excess > 0) {
     theap->guarded_sample_countdown = 0;  // retry at the next allocation
   }
   mi_theap_sample_countdown_restart(theap);
+}
+
+// The header size of a profiled block with room for the sample data of the attached profilers (with an `on_free`)
+static size_t mi_theap_profilers_header_size(mi_theap_t* theap) {
+  size_t header_size = sizeof(mi_profiled_block_t);
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    const mi_profiler_t* const prof = mi_heap_profiler_at(mi_theap_heap(theap), i);
+    if (mi_profiler_is_active(prof) && prof->on_free!=NULL) { header_size += mi_profiled_entry_size(prof); }
+  }
+  return header_size;
+}
+
+// Allocate an extendable block for `req` (which is never guarded). With profiling, it always has a profile header (for the
+// attached profilers) so it is sampled in place, also when it is reallocated later on (see `_mi_theap_profile_resample`).
+mi_decl_restrict void* _mi_theap_malloc_extendable(mi_theap_t* theap, size_t req_size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept {
+  mi_assert_internal(!_mi_is_empty_theap(theap) && req->page_offset == SIZE_MAX);
+  const size_t user_offset = (MI_PROFILE ? mi_align_up(mi_theap_profilers_header_size(theap), MI_MAX_ALIGN_SIZE) : 0);
+  const mi_singleton_req_t oreq = { req->reserve_size + user_offset, SIZE_MAX };
+  mi_page_t* page = NULL;
+  uint8_t* const block = (uint8_t*)_mi_malloc_generic_no_sample(theap, user_offset + req_size + MI_PADDING_SIZE, zero, &oreq, &page);
+  if (block==NULL) { errno = ENOMEM; return NULL; }
+  if (ppage!=NULL) { *ppage = page; }
+  if (user_offset==0) {
+    if (theap->sample_rate!=0) { mi_theap_sample_countdown_sub(theap, req_size); }
+    return block;
+  }
+  mi_profiled_block_t* const pblock = (mi_profiled_block_t*)block;
+  mi_page_set_has_interior_pointers(page, true);
+  mi_atomic_store_relaxed(&pblock->block.next, MI_BLOCK_TAG_PROFILED);
+  pblock->count = 0;
+  void* const p = mi_ptr_bounded(block + user_offset, mi_bounds_user_size(req_size));
+  _mi_theap_profile_resample(theap, &pblock->block, p, req_size);
+  return p;
 }
 
 // Find the profiler attached to the heap with the given generation (with an `on_free`)

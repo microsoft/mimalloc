@@ -132,21 +132,30 @@ static size_t mi_page_block_cache_offset(uint8_t* slice_start, size_t slice_coun
   return mi_page_cache_offset_index(slice_start, slice_count, noffsets) * unit;
 }
 
+// Prefer the page meta data in front of the slices even if separate page meta data is available?
+static bool mi_page_meta_prefer_in_front(size_t block_size, bool os_align, bool extendable, size_t page_offset) {
+  #if MI_PAGE_META_SMALL_IS_ALIGNED
+  // small pages keep the page meta data in front of the slices for a fast `mi_free_small`, and so do extendable
+  // pages as their block can shrink in place to a small size (unless a requested page offset is before the first block)
+  // (note: it is important that the separate `page_meta->block_size == 0` for `mi_arena_page_at_slice`)
+  if (os_align) return false;
+  if (block_size <= MI_SMALL_MAX_OBJ_SIZE) return true;
+  return (extendable && (page_offset == SIZE_MAX || page_offset >= mi_page_meta_in_front_block_start(block_size, false)));
+  #else
+  MI_UNUSED(block_size); MI_UNUSED(os_align); MI_UNUSED(extendable); MI_UNUSED(page_offset);
+  return false;
+  #endif
+}
+
 // Use the separate (zero initialized) `page_meta` if available and not preferring in front of the slices,
 // and otherwise put the page meta data in front of the slices (without a front guard page).
 // Also determines the offset of the first block.
-static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, mi_page_t* page_meta, size_t block_size, bool os_align, size_t page_offset,
+static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, mi_page_t* page_meta, size_t block_size, bool os_align, bool extendable, size_t page_offset,
                                       mi_page_guards_t* guards, size_t* block_start) {
   mi_assert_internal(page_meta == NULL || page_meta->block_size == 0);
   mi_page_t* page;
   size_t offset;
-  if (page_meta == NULL
-      #if MI_PAGE_META_SMALL_IS_ALIGNED
-      // small pages keep the page meta data in front of the slices for a fast `mi_free_small`
-      // (note: it is important that the separate `page_meta->block_size == 0` for `mi_arena_page_at_slice`)
-      || (!os_align && block_size <= MI_SMALL_MAX_OBJ_SIZE)
-      #endif
-  ) {
+  if (page_meta == NULL || mi_page_meta_prefer_in_front(block_size, os_align, extendable, page_offset)) {
     // put the actual page meta info in front of the slices
     // (note: it is not initialized yet since the slices may not be committed yet)
     offset = mi_page_meta_in_front_block_start(block_size, os_align);
@@ -598,7 +607,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
 
   // determine the page meta data, the offset of the first block, and the end of the page
   size_t block_start            = 0;
-  mi_page_t* page               = mi_page_meta_select(slice_start, slice_count, page_meta, block_size, os_align, page_offset, &guards, &block_start);
+  mi_page_t* page               = mi_page_meta_select(slice_start, slice_count, page_meta, block_size, os_align, extendable, page_offset, &guards, &block_start);
   const size_t alloc_size       = _mi_size_of_slices(slice_count);
   const size_t reserved         = (singleton ? 1 : (alloc_size - guards.end - block_start) / block_size);
   const size_t page_end         = (guards.end > 0 || extendable ? mi_align_up(block_start + reserved*block_size, _mi_os_page_size()) : alloc_size);  // the end guard is right after the blocks
@@ -688,13 +697,14 @@ static mi_page_t* mi_arenas_page_regular_alloc(mi_theap_t* theap, size_t slice_c
   return page;
 }
 
-// Can we allocate extendable pages? These are allocated directly from the OS (but not on CHERI as the block bounds cannot be extended in place).
-static bool mi_arenas_can_alloc_extendable(mi_theap_t* theap) {
+// Can we allocate extendable pages? These are allocated directly from the OS with a virtual reserve
+// (but not on CHERI as the block bounds cannot be extended in place).
+bool _mi_arenas_can_alloc_extendable(const mi_theap_t* theap) {
   #if MI_CHERI
   MI_UNUSED(theap);
   return false;
   #else
-  return (mi_theap_heap(theap)->exclusive_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
+  return (_mi_os_has_virtual_reserve() && mi_theap_heap(theap)->exclusive_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
   #endif
 }
 
@@ -703,10 +713,10 @@ static bool mi_arenas_can_alloc_extendable(mi_theap_t* theap) {
 static mi_page_t* mi_arenas_page_singleton_alloc(mi_theap_t* theap, size_t block_size, size_t block_alignment, const mi_singleton_req_t* req)
 {
   const bool os_align = (block_alignment > MI_PAGE_MAX_OVERALLOC_ALIGN);
-  const bool extendable = (req != NULL && req->reserve_size > 0 && !os_align && mi_arenas_can_alloc_extendable(theap));
+  const bool extendable = (req != NULL && req->reserve_size > 0 && !os_align && _mi_arenas_can_alloc_extendable(theap));
   const size_t page_offset = (req != NULL && !os_align ? req->page_offset : SIZE_MAX);
   #if MI_PAGE_META_OS_IS_SEPARATED
-  const size_t info_size = 0;
+  const size_t info_size = (mi_page_meta_prefer_in_front(block_size, os_align, extendable, page_offset) ? mi_page_meta_in_front_block_start(block_size, os_align) : 0);
   #else
   const size_t info_size = (os_align ? MI_PAGE_ALIGN : mi_align_up(mi_page_info_size(), mi_bounds_align(block_size)));  // see `mi_page_meta_in_front_block_start`
   #endif

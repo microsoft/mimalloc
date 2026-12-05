@@ -613,7 +613,7 @@ mi_decl_func_offset_align void mi_free_sized(void* p, size_t size) mi_attr_noexc
         return;
       }
     }
-    else if mi_unlikely(size <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page) && !is_guarded) {
+    else if mi_unlikely(size <= MI_SMALL_SIZE_MAX && !mi_page_ptr_is_small(page,p) && !is_guarded) {
       _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_sized' with size %zu (<= MI_SMALL_SIZE_MAX), but it was allocated in a non-small page with block size %zu -- maybe a mismatched delete operator?\n", p, size, mi_page_block_size(page));
       mi_free(p);
       return;

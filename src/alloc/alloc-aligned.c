@@ -367,7 +367,7 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
   const size_t size = mi_usable_size(p);  // validates `p` (and is 0 if invalid)
   if (oldsize > size) { oldsize = size; }
   const mi_page_t* const page = mi_ptr_page(p);
-  if (mi_realloc_is_in_place(page,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0 &&
+  if (mi_realloc_is_in_place(page,p,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0 &&
       theap != NULL && mi_page_heap(page) == mi_theap_heap_peek(theap) && mi_realloc_sample_in_place(theap, page, p, newsize)) {
     // reallocation still fits, is aligned, in the same heap, is sampled in place, and has not too much waste
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
@@ -375,7 +375,7 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
   }
   else {
-    if (size > 0 && newsize > size && newsize > MI_LARGE_MAX_OBJ_SIZE && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
+    if (size > 0 && newsize > size && mi_realloc_can_use_large(page, newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
       // grow large blocks in place or move them (keeping the alignment)
       void* const q = _mi_theap_realloc_large(&theap, p, page, size, oldsize, newsize, alignment, zero, NULL);
       if (q != NULL) return q;

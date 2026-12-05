@@ -305,11 +305,42 @@ static void test_profiler_reserve(void) {
     const uint64_t free_before = my_profiler.free_count;
     uint8_t* const q = (uint8_t*)mi_realloc(p, 32*MiB);
     result = result && q != NULL && q[0] == 42 && my_profiler.free_count == free_before + 1 && my_profiler.last_ptr == q && my_profiler.last_size == 32*MiB;
-    #if !MI_CHERI
-    result = result && q == p;  // (with CHERI the block moves as its bounds grow)
-    #endif
+    result = result && (!MI_TEST_HAS_RESERVE || q == p);
     mi_free(q != NULL ? q : p);
     result = result && my_profiler.free_count == free_before + 2;
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+  CHECK_BODY("profiler: a sampled realloc of a reserved block stays in place") {
+    const size_t MiB = 1024*1024;
+    const size_t sizes[] = { 20000, 100, 1*MiB, 50000, 16*MiB, 200 };
+    mi_profile(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler.profiler);
+    const uint64_t alloc_before = my_profiler.alloc_count;
+    const uint64_t free_before = my_profiler.free_count;
+    uint8_t* const p = (uint8_t*)mi_malloc_reserve(100, 16*MiB);
+    result = (p != NULL);
+    if (p != NULL) { p[0] = 42; }
+    uint8_t* q = p;
+    for (size_t i = 0; result && i < sizeof(sizes)/sizeof(sizes[0]); i++) {
+      uint8_t* const r = (uint8_t*)mi_realloc(q, sizes[i]);
+      result = (r != NULL && r[0] == 42 && (!MI_TEST_HAS_RESERVE || r == p));
+      if (r != NULL) { q = r; }
+      if (i <= 2 && sizes[i] >= TEST_THRESHOLD) { result = result && my_profiler.last_ptr == q && my_profiler.last_size == sizes[i]; }
+      #if MI_PROFILERS_MAX > 1
+      if (i == 2) {  // attach another profiler whose sample data does not fit the profile header (so its samples are deferred)
+        my_profiler2.alloc_count = my_profiler2.free_count = 0;
+        result = result && mi_profile(&my_profiler2.profiler);
+        mi_profiler_start(&my_profiler2.profiler);
+      }
+      #endif
+    }
+    mi_free(q);
+    result = result && my_profiler.alloc_count - alloc_before == my_profiler.free_count - free_before;
+    #if MI_PROFILERS_MAX > 1
+    result = result && my_profiler2.alloc_count == my_profiler2.free_count;
+    mi_profiler_stop(&my_profiler2.profiler);
+    #endif
     mi_profiler_stop(&my_profiler.profiler);
     mi_profile(NULL);
   }

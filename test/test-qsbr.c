@@ -155,10 +155,10 @@ static bool test_remap(bool protected_heap) {
   mi_free(b);
   // a reserved block is extendable (also in a QSBR heap)
   uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
-  require(p != NULL && mi_page_is_os_singleton(mi_ptr_page(p)));
+  require(p != NULL && (!MI_TEST_HAS_RESERVE || mi_page_is_os_singleton(mi_ptr_page(p))));
   p[0] = 1; p[MI_MiB-1] = 2;
   void* const s = mi_heap_malloc_reserve(heap, 100, 2*MI_MiB);  // a small reserve is a singleton
-  require(s != NULL && mi_page_is_singleton(mi_ptr_page(s)));
+  require(s != NULL && (!MI_TEST_HAS_RESERVE || mi_page_is_singleton(mi_ptr_page(s))));
   mi_free(s);
   // beyond the reserve so it is extended in place or moved
   uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, 8*MI_MiB);

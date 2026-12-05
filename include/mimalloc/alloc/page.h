@@ -20,7 +20,6 @@ terms of the MIT license. A copy of the license can be found in the file
 mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_theap_t*            _mi_theap_init_for_alloc(mi_theap_t* theap);
-mi_decl_restrict void* _mi_malloc_generic_singleton(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 
 void          _mi_page_retire(mi_page_t* page) mi_attr_noexcept;       // free the page if there are no other pages with many free blocks
 void          _mi_page_unfull(mi_page_t* page);
@@ -320,6 +319,18 @@ static inline bool mi_page_is_small(const mi_page_t* page) {
 // A singleton page in its own OS memory (that can be extended in place or moved by remapping)
 static inline bool mi_page_is_os_singleton(const mi_page_t* page) {
   return (page->memid.memkind == MI_MEM_OS && mi_page_is_singleton(page));
+}
+
+// Can `p` be freed by `mi_free_small`? This holds for small pages, and for blocks within the first slice of a page
+// that has its page meta data in front (as extendable pages, see `mi_page_meta_select`).
+// Without `MI_PAGE_META_SMALL_IS_ALIGNED` (where `mi_free_small` is just `mi_free`) we approximate this by allowing any OS singleton.
+static inline bool mi_page_ptr_is_small(const mi_page_t* page, const void* p) {
+  #if MI_PAGE_META_SMALL_IS_ALIGNED
+  return (mi_page_is_small(page) || mi_addr(page) == mi_align_down(mi_addr(p), MI_SMALL_PAGE_SIZE));
+  #else
+  MI_UNUSED(p);
+  return (mi_page_is_small(page) || mi_page_is_os_singleton(page));
+  #endif
 }
 
 static inline size_t mi_page_min_commit_size(void) {

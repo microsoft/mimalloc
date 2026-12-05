@@ -45,22 +45,28 @@ static inline bool mi_count_size_overflow(size_t count, size_t size, size_t* tot
   }
 }
 
-// Can a reallocation to `newsize` keep a block of `size` usable bytes in `page` in place?
-// Only if it fits with at most 12.5% waste, or if the new size is huge and at least half and we can
-// reset the unused tail (see issue #1488).
+// Can a reallocation to `newsize` keep a block `p` of `size` usable bytes in `page` in place?
+// Only if it fits with at most 12.5% waste, if it is in OS memory (to keep its reserve), or if the new size is huge
+// and at least half and we can reset the unused tail (see issue #1488).
 #ifndef MI_REALLOC_SHRINK_FACTOR
 #define MI_REALLOC_SHRINK_FACTOR 8     // size - (size/MI_REALLOC_SHRINK_FACTOR) is the maximum allowed waste when shrinking
 #endif
-static inline bool mi_realloc_is_in_place(const mi_page_t* page, size_t size, size_t newsize) {
+static inline bool mi_realloc_is_in_place(const mi_page_t* page, const void* p, size_t size, size_t newsize) {
   if mi_likely(newsize > size) return false;                                  // grow
-  if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page)) return false;  // keep `mi_free_sized(p,newsize)` valid
+  if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_ptr_is_small(page,p)) return false;  // keep `mi_free_sized(p,newsize)` valid
   if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true; // not too much waste
+  if (mi_page_is_os_singleton(page)) return true;                              // keep the reserve (and reset the unused tail)
   return (newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2 && _mi_page_can_reset_tail(page));  // huge singleton pages
 }
 
-// Shrink a block in place; for huge blocks we reset the unused tail.
+// Grow a block with `_mi_theap_realloc_large`? (huge blocks, and blocks in OS memory to keep using their reserve)
+static inline bool mi_realloc_can_use_large(const mi_page_t* page, size_t newsize) {
+  return (newsize > MI_LARGE_MAX_OBJ_SIZE || mi_page_is_os_singleton(page));
+}
+
+// Shrink a block in place; for singleton pages we reset the unused tail.
 static inline void mi_realloc_shrink_in_place(const mi_page_t* page, void* p, size_t newsize, size_t size) {
-  if mi_unlikely(size > MI_LARGE_MAX_OBJ_SIZE && newsize < size) { _mi_page_reset_tail(page, p, newsize, size); }
+  if mi_unlikely(newsize < size && mi_page_is_singleton(page)) { _mi_page_reset_tail(page, p, newsize, size); }
 }
 
 // Sample an in-place reallocation of `p` to `newsize`; returns false if it should be reallocated afresh instead.
