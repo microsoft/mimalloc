@@ -160,10 +160,9 @@ static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, 
     offset = mi_page_guard_front_block_start(guards->front, block_size);
     page = page_meta;
   }
-  if (page_offset != SIZE_MAX) {  // the requested offset within an OS page (so a moved block can be remapped) if it fits
-    mi_assert_internal(page_offset < _mi_os_page_size());
-    const size_t delta = (page_offset - offset) & (_mi_os_page_size() - 1);
-    if (offset + delta < MI_ARENA_SLICE_SIZE) { offset += delta; }
+  if (page_offset != SIZE_MAX) {  // the requested offset within a slice (so a moved block keeps its alignment and can be remapped) if it fits
+    mi_assert_internal(page_offset < MI_ARENA_SLICE_SIZE);
+    if (page_offset >= offset && (page_offset % MI_MAX_ALIGN_SIZE) == 0) { offset = page_offset; }
   }
   else if (!remap) {  // remappable blocks keep the same OS page offset when moved
     offset += mi_page_block_cache_offset(slice_start, slice_count, block_size, offset, os_align, _mi_size_of_slices(slice_count) - guards->end);
@@ -574,7 +573,7 @@ static bool mi_arenas_page_register(mi_theap_t* theap, mi_page_t* page, mi_arena
 // Allocate a fresh page with the given guard pages (see `mi_theap_page_guards`).
 // A `remap` page is a singleton allocated from the OS where only the block is committed and the rest of the slices are reserved
 // (see `mi_arenas_page_commit_remap`).
-// If `page_offset != SIZE_MAX`, the block starts at that offset within an OS page (see `mi_page_meta_select`).
+// If `page_offset != SIZE_MAX`, the block starts at that offset within the first slice if it fits (see `mi_page_meta_select`).
 static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards, bool remap, size_t page_offset)
 {
   const bool os_align           = (block_alignment > MI_PAGE_MAX_OVERALLOC_ALIGN);
@@ -610,9 +609,9 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   memid.is_huge     = singleton;
   mi_assert_internal(!memid.is_huge || reserved == 1);
   mi_assert_internal(block_size < MI_MAX_ALIGN_SIZE || block_start % MI_MAX_ALIGN_SIZE == 0);
-  // all blocks must be naturally aligned (as relied upon by `mi_malloc_aligned`)
+  // all blocks must be naturally aligned (as relied upon by `mi_malloc_aligned`) except for a requested page offset
   mi_assert_internal(block_size % mi_natural_alignment_of_size(block_size) == 0);
-  mi_assert_internal(mi_is_aligned(slice_start + block_start, mi_natural_alignment_of_size(block_size)));
+  mi_assert_internal(mi_is_aligned(slice_start + block_start, (page_offset != SIZE_MAX ? MI_MAX_ALIGN_SIZE : mi_natural_alignment_of_size(block_size))));
   // on CHERI, all blocks must have exactly representable bounds
   mi_assert_internal(mi_bounds_size(block_size) == block_size && mi_is_aligned(slice_start + block_start, mi_bounds_align(block_size)));
 
@@ -717,8 +716,8 @@ static mi_page_t* mi_arenas_page_singleton_alloc(mi_theap_t* theap, size_t block
   #endif
   // room for the cache offset of the block (committed but not touched) (not for remappable blocks so moved blocks have the same OS page offset)
   const size_t cache_offset_size = (!os_align && !remap && mi_page_block_can_use_large_cache_offset(block_size) ? MI_PAGE_LARGE_CACHE_OFFSET_MAX : 0);
-  // or room for a requested OS page offset
-  const size_t offset_size = (page_offset != SIZE_MAX ? _mi_os_page_size() : cache_offset_size);
+  // or room for a requested offset within the first slice
+  const size_t offset_size = (page_offset != SIZE_MAX ? page_offset : cache_offset_size);
   // determine the guard pages based on the page size without guard pages
   const size_t size = info_size + offset_size + (remap ? mi_max(block_size, req->reserve_size) : block_size);
   const mi_page_guards_t guards = mi_theap_page_guards(theap, _mi_size_of_slices(_mi_slice_count_of_size(size)), true, os_align);

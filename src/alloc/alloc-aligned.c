@@ -364,7 +364,7 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
     return _mi_theap_realloc_zero(theap,p,oldsize,newsize,zero);
   }
   if (p == NULL) return mi_theap_malloc_zero_aligned_at(theap,newsize,alignment,offset,zero,NULL);
-  const size_t size = mi_usable_size(p);
+  const size_t size = mi_usable_size(p);  // validates `p` (and is 0 if invalid)
   if (oldsize > size) { oldsize = size; }
   const mi_page_t* const page = mi_ptr_page(p);
   if (mi_realloc_is_in_place(page,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0 &&
@@ -375,6 +375,11 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
   }
   else {
+    if (size > 0 && newsize > size && newsize > MI_LARGE_MAX_OBJ_SIZE && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
+      // grow large blocks in place or move them (keeping the alignment)
+      void* const q = _mi_theap_realloc_large(&theap, p, page, size, oldsize, newsize, alignment, zero, NULL);
+      if (q != NULL) return q;
+    }
     // note: we don't zero allocate upfront so we only zero initialize the expanded part (at the cost of calling mi_usable_size)
     mi_page_t* newpage;
     void* const newp = mi_theap_malloc_zero_aligned_at(theap,newsize,alignment,offset,false/*zero?*/,&newpage);

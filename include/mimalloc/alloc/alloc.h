@@ -18,6 +18,7 @@ bool                   _mi_page_can_reset_tail(const mi_page_t* page);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
+void*                  _mi_theap_realloc_large(mi_theap_t** ptheap, void* p, const mi_page_t* page, size_t size, size_t oldsize, size_t newsize, size_t alignment, bool zero, size_t* pusable_size_post) mi_attr_noexcept;
 void                   _mi_error_count_size_overflow(size_t count, size_t size);   // sets `errno` to `ENOMEM`
 
 // Safe multiply `count*size` into `total`; return `true` on overflow (and set `errno` to `ENOMEM` as required by POSIX).

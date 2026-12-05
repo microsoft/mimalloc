@@ -257,6 +257,31 @@ bool test_profiler_switch(void) {
   return true;
 }
 
+static void test_profiler_realloc_large(void) {
+  CHECK_BODY("profiler: on_free is called once for a sampled large block that grows in place or moves") {
+    const size_t MiB = 1024*1024;
+    const size_t sizes[] = { 16*MiB, 48*MiB, 96*MiB };  // move out of the arena (blocked), into remappable memory, and expand
+    mi_profile(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler.profiler);
+    const uint64_t free_before = my_profiler.free_count;
+    uint8_t* p = (uint8_t*)mi_malloc(8*MiB);
+    result = (p != NULL && my_profiler.last_ptr == p);
+    void* const blocker = mi_malloc(8*MiB);  // so `p` cannot expand in place
+    result = result && blocker != NULL && my_profiler.last_ptr == blocker;
+    if (result) { for (size_t i = 0; i < 8*MiB; i += 4096) { p[i] = (uint8_t)(i/4096); } }
+    for (size_t k = 0; result && k < sizeof(sizes)/sizeof(sizes[0]); k++) {
+      uint8_t* const q = (uint8_t*)mi_realloc(p, sizes[k]);
+      result = (q != NULL);
+      if (result) { p = q; }
+      for (size_t i = 0; result && i < 8*MiB; i += 4096) { result = (p[i] == (uint8_t)(i/4096)); }
+    }
+    mi_free(blocker);
+    mi_free(p);
+    result = result && my_profiler.free_count == free_before + 2;
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // main
@@ -358,6 +383,7 @@ int main(void) {
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
+  test_profiler_realloc_large();
   test_profiler_disabled_heap();
   test_profiler_multiple();
   test_profiler_version();

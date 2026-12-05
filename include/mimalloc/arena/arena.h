@@ -22,7 +22,7 @@ size_t        _mi_size_of_slices(size_t bcount);
 // Request for a singleton page (for remappable blocks, or blocks that are moved by remapping)
 typedef struct mi_singleton_req_s {
   size_t reserve_size;  // if > 0, the page is remappable (if possible) and can expand in place up to `reserve_size`
-  size_t page_offset;   // if not `SIZE_MAX`, the block starts at this offset within an OS page (so a moved block can be remapped)
+  size_t page_offset;   // if not `SIZE_MAX`, the block starts at this offset within a slice (so a moved block keeps its alignment and can be remapped)
 } mi_singleton_req_t;
 
 
