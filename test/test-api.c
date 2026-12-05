@@ -1279,7 +1279,7 @@ static void xthread_count_efault(int err, void* arg) {
   if (err == EFAULT) { xthread_efault_count++; }
 }
 
-// grow a remappable block from another thread: in place within the reserve, and then by moving it
+// grow an extendable block from another thread: in place within the reserve, and then by moving it
 static uint8_t* xthread_remap_block;
 static bool xthread_remap_fun(void) {
   const size_t MiB = 1024*1024;

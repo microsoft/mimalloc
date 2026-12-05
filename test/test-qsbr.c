@@ -130,38 +130,51 @@ static bool test_unprotected_heap(void) {
   return true;
 }
 
-// remappable pages are unmapped when moved so a QSBR heap never uses them (and the old block stays readable)
-static bool test_remap(bool protected_heap) {
-  mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
-  require(heap != NULL);
-  uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
-  require(p != NULL && mi_page_is_os_singleton(mi_ptr_page(p)) == !protected_heap);
-  p[0] = 1; p[MI_MiB-1] = 2;
-  void* const s = mi_heap_malloc_reserve(heap, 100, 2*MI_MiB);  // a small reserve is a singleton even if it cannot remap
-  require(s != NULL && mi_page_is_singleton(mi_ptr_page(s)));
-  mi_free(s);
-  // beyond the reserve so it is extended in place or moved (a protected heap must move it from the remap threshold)
-  const size_t newsize = (protected_heap ? mi_max(8*MI_MiB, mi_option_get_size(mi_option_remap_threshold)) : 8*MI_MiB);
-  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, newsize);
-  require(q != NULL && (q != p || !protected_heap) && q[0] == 1 && q[MI_MiB-1] == 2);
-  if (protected_heap) {  // the old page is delayed and stays readable
+// the old block of a moved block is not unmapped in a QSBR heap (it is copied and the old page is delayed so it stays readable)
+static bool test_remap_moved(uint8_t* p, uint8_t* q, bool protected_heap) {
+  require(q != NULL && q != p && q[0] == 1 && q[MI_MiB-1] == 2);
+  if (protected_heap) {
     const mi_page_t* const page = mi_ptr_page(p);
     require(page->qsbr.goal != 0);
     #if !MI_TRACK_ENABLED  // the freed block is poisoned by the tracker
     volatile uint8_t* const vp = p; (void)vp[0]; (void)vp[MI_MiB-1];
     #endif
   }
+  return true;
+}
+
+static bool test_remap(bool protected_heap) {
+  mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
+  require(heap != NULL);
+  // an arena block is moved from the remap threshold
+  uint8_t* a = (uint8_t*)mi_heap_malloc(heap, 8*MI_MiB);
+  require(a != NULL);
+  a[0] = 1; a[MI_MiB-1] = 2;
+  uint8_t* const b = (uint8_t*)mi_heap_realloc(heap, a, mi_max(16*MI_MiB, mi_option_get_size(mi_option_remap_threshold)));
+  require(test_remap_moved(a, b, protected_heap));
+  mi_free(b);
+  // a reserved block is extendable (also in a QSBR heap)
+  uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, MI_MiB, 2*MI_MiB);
+  require(p != NULL && mi_page_is_os_singleton(mi_ptr_page(p)));
+  p[0] = 1; p[MI_MiB-1] = 2;
+  void* const s = mi_heap_malloc_reserve(heap, 100, 2*MI_MiB);  // a small reserve is a singleton
+  require(s != NULL && mi_page_is_singleton(mi_ptr_page(s)));
+  mi_free(s);
+  // beyond the reserve so it is extended in place or moved
+  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, 8*MI_MiB);
+  require(q != NULL && q[0] == 1 && q[MI_MiB-1] == 2);
   #if defined(MI_TEST_MMAP)
-  else {  // map the range right after the reservation so it cannot be extended in place and the block must move
+  {  // map the range right after the reservation so it cannot be extended in place and the block must move
     const mi_page_t* const page = mi_ptr_page(q);
     uint8_t* const end = (uint8_t*)page->memid.mem.os.base + mi_memid_os_size(page->memid);
     const size_t psize = _mi_os_page_size();
     void* const blocker = mmap(end, psize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     require(blocker != MAP_FAILED);
     uint8_t* const r = (uint8_t*)mi_heap_realloc(heap, q, 64*MI_MiB);
-    const bool moved = (r != NULL && (r != q || blocker != end) && r[0] == 1 && r[MI_MiB-1] == 2);
+    const bool blocked = (blocker == end);
     munmap(blocker, psize);
-    require(moved);
+    if (blocked) { require(test_remap_moved(q, r, protected_heap)); }
+    else { require(r != NULL && r[0] == 1 && r[MI_MiB-1] == 2); }
     q = r;
   }
   #endif
@@ -976,8 +989,8 @@ int main(void) {
   mi_option_set(mi_option_guarded_sample_rate, 0);
   mi_option_set(mi_option_page_reclaim_on_free, 1);
   CHECK("ordinary heap with runtime metadata stays unprotected", test_unprotected_heap());
-  CHECK("QSBR heap does not use remappable pages", test_remap(true));
-  CHECK("ordinary heap uses remappable pages", test_remap(false));
+  CHECK("QSBR heap copies moved blocks", test_remap(true));
+  CHECK("ordinary heap moves blocks by remapping", test_remap(false));
   CHECK("QSBR cap preserves originating-theap reclaim", test_origin_reclaim(1));
   CHECK("QSBR cap preserves disabled reclaim", test_origin_reclaim(-1));
   CHECK("delayed prefix beyond retirement cache", test_delayed_prefix());

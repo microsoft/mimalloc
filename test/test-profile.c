@@ -260,7 +260,7 @@ bool test_profiler_switch(void) {
 static void test_profiler_realloc_large(void) {
   CHECK_BODY("profiler: on_free is called once for a sampled large block that grows in place or moves") {
     const size_t MiB = 1024*1024;
-    const size_t sizes[] = { 16*MiB, 48*MiB, 96*MiB };  // move out of the arena (blocked), into remappable memory, and expand
+    const size_t sizes[] = { 16*MiB, 48*MiB, 96*MiB };  // move out of the arena (blocked), into extendable memory, and extend
     mi_profile(&my_profiler.profiler);
     mi_profiler_start(&my_profiler.profiler);
     const uint64_t free_before = my_profiler.free_count;

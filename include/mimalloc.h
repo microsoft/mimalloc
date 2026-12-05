@@ -138,7 +138,7 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_mallocn(size_t count,
 mi_decl_nodiscard mi_decl_export void* mi_reallocn(void* p, size_t count, size_t size)        mi_attr_noexcept mi_attr_alloc_size2(2,3);
 mi_decl_nodiscard mi_decl_export void* mi_reallocf(void* p, size_t newsize)                   mi_attr_noexcept mi_attr_alloc_size(2);
 
-// Allocate a remappable block that `mi_realloc` can initially expand in place up to `reserve_size` bytes (or `2*size` if 0), and that is moved by remapping its memory beyond that.
+// Allocate an extendable block that `mi_realloc` can extend in place up to `reserve_size` bytes (or `2*size` if 0), and that is moved by remapping its memory (if possible) beyond that.
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_malloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(1);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t reserve_size) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(1);
 
@@ -583,7 +583,7 @@ typedef enum mi_option_e {
   mi_option_stats_merge_threshold,      // on a page stats update, merge theap stats into the parent heap if N bytes were freed/allocated; 0 disables (=4 MiB)
   mi_option_arena_purge_immediate_size, // ranges above this size are purged immediately
   mi_option_mte,                        // use memory tagging (MTE) if available (and mimalloc is built with `MI_MTE=PREFER` or `ON`) (=1); on Linux, 2=sync, 3=async, 4=preferred tag check mode
-  mi_option_remap_threshold,            // reallocations of at least this size (and beyond 512 KiB on 64-bit) use remappable memory (=32 MiB); 0 disables. (internally, this value is in KiB; use `mi_option_get_size`)
+  mi_option_remap_threshold,            // reallocations of at least this size (and beyond 512 KiB on 64-bit) use extendable memory that is moved by remapping (=32 MiB); 0 disables. (internally, this value is in KiB; use `mi_option_get_size`)
   _mi_option_last,
   // legacy option names
   mi_option_large_os_pages = mi_option_allow_large_os_pages,

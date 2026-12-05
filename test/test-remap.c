@@ -6,7 +6,7 @@ terms of the MIT license. A copy of the license can be found in the file
 -----------------------------------------------------------------------------*/
 
 /* Grow arrays with `realloc` in fixed steps up to a large size; with copying this takes quadratic time
-   while remappable memory avoids the copy.
+   while extendable memory avoids the copy (by remapping).
 
    usage: mimalloc-test-remap [mi|remap|std] [max-MiB] [step-KiB] [arrays]
    - mi:    grow with `mi_realloc` (default) (use `MIMALLOC_REMAP_THRESHOLD=0` to disable remapping)
