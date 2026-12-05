@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(libmimalloc C)
 
+if(POLICY CMP0119)
+  cmake_policy(SET CMP0119 NEW)  # compile with an explicit language (`-x c++`) when using MI_USE_CXX
+endif()
 if(NOT DEFINED CMAKE_C_STANDARD)
   set(CMAKE_C_STANDARD 11)
 endif()
