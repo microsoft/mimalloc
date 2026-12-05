@@ -251,9 +251,10 @@ void _mi_prim_out_stderr( const char* msg ) {
 // Environment
 //----------------------------------------------------------------
 
-#if defined(__wasip1__) || !(defined(__wasip2__) || defined(__wasip3__))
-// WASI preview 1 (older compilers only define `__wasi__` which implies preview 1)
-#include <wasi/api.h>  // __wasi_environ_sizes_get, __wasi_environ_get
+#include <wasi/api.h>
+
+#if defined(__WASI_ERRNO_SUCCESS)
+// WASI preview 1: `__wasi_environ_sizes_get` and `__wasi_environ_get` are available
 
 // Read the environment directly as `getenv` allocates on first use (which can recurse into the allocator).
 // A small environment is read into a stack buffer, while a large one is read once into memory from `memory.grow`.
