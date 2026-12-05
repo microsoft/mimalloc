@@ -811,7 +811,7 @@ bool _mi_arenas_page_extend(mi_page_t* page, size_t block_size, size_t reserve_s
   mi_assert_internal(mi_page_is_singleton(page) && mi_page_is_owned(page));
   mi_assert_internal(block_size >= mi_page_block_size(page));
   #if MI_CHERI
-  MI_UNUSED(reserve_size);
+  MI_UNUSED(page); MI_UNUSED(block_size); MI_UNUSED(reserve_size);
   return false;  // as the block bounds cannot be extended in place
   #else
   const bool os = mi_page_is_os_singleton(page);
