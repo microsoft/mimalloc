@@ -213,7 +213,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_xmalloc_small
   #if MI_SAMPLE==2
   if mi_unlikely(mi_theap_should_sample(theap,size)) {
     if (is_new) { return mi_theap_malloc_sampled_new(theap,size,zero,ppage); }
-           else { return _mi_theap_malloc_sampled(theap,size,zero,ppage); }
+           else { return _mi_theap_malloc_sampled(theap,size,zero,NULL,ppage); }
   }
   #endif
 
@@ -693,7 +693,7 @@ static void* mi_theap_try_move(mi_theap_t* theap, mi_page_t* page, void* p, size
   const bool use_os = mi_realloc_can_use_os_extend(page, newsize);
   const bool move   = mi_realloc_can_use_move(page, oldsize);
   const mi_singleton_req_t req = { (use_os ? mi_reserve_size(prefix + newsize) + MI_PADDING_SIZE : 0), (move || alignment > 1 ? mi_addr(src) & (MI_ARENA_SLICE_SIZE - 1) : SIZE_MAX) };
-  uint8_t* const dst = (uint8_t*)_mi_malloc_generic_singleton(theap, prefix + newsize + MI_PADDING_SIZE, zero, &req, newpage);
+  uint8_t* const dst = (uint8_t*)_mi_malloc_generic_no_sample(theap, prefix + newsize + MI_PADDING_SIZE, zero, &req, newpage);
   if (dst == NULL) return NULL;
   void* const newp = mi_ptr_bounded(dst + prefix, mi_bounds_user_size(newsize));
   if (!mi_is_same_offset(newp, p, alignment)) {  // the offset modulo `alignment` could not be kept
@@ -1232,7 +1232,7 @@ static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t siz
 
 #if MI_SAMPLE==2
 static mi_decl_noinline void* mi_theap_malloc_sampled_new(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) {
-  void* p = _mi_theap_malloc_sampled(theap, req_size, zero, ppage);
+  void* p = _mi_theap_malloc_sampled(theap, req_size, zero, NULL, ppage);
   if mi_unlikely(p == NULL) {
     return mi_theap_new_handler(theap, req_size);
   }

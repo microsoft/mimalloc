@@ -293,6 +293,25 @@ static void test_profiler_realloc(void) {
   }
 }
 
+static void test_profiler_reserve(void) {
+  CHECK_BODY("profiler: an extendable allocation is sampled and extended in place with its profile data") {
+    const size_t MiB = 1024*1024;
+    mi_profile(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler.profiler);
+    const uint64_t alloc_before = my_profiler.alloc_count;
+    uint8_t* const p = (uint8_t*)mi_malloc_reserve(8*MiB, 64*MiB);
+    result = (p != NULL && my_profiler.alloc_count == alloc_before + 1 && my_profiler.last_ptr == p && my_profiler.last_size == 8*MiB);
+    if (p != NULL) { p[0] = 42; }
+    const uint64_t free_before = my_profiler.free_count;
+    uint8_t* const q = (uint8_t*)mi_realloc(p, 32*MiB);
+    result = result && q == p && q[0] == 42 && my_profiler.free_count == free_before + 1 && my_profiler.last_ptr == q && my_profiler.last_size == 32*MiB;
+    mi_free(q);
+    result = result && my_profiler.free_count == free_before + 2;
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
@@ -394,6 +413,7 @@ int main(void) {
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
   test_profiler_realloc();
+  test_profiler_reserve();
   test_profiler_disabled_heap();
   test_profiler_multiple();
   test_profiler_version();

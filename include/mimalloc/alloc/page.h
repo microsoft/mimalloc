@@ -18,7 +18,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../track.h"
 
 mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
-mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
+mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 mi_theap_t*            _mi_theap_init_for_alloc(mi_theap_t* theap);
 mi_decl_restrict void* _mi_malloc_generic_singleton(mi_theap_t* theap, size_t size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 

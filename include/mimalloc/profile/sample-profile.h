@@ -10,8 +10,9 @@ terms of the MIT license. A copy of the license can be found in the file
 
 #include "../types.h"
 #include "../util/libc.h"   // _mi_memzero_var
+#include "../arena/arena.h"  // mi_singleton_req_t
 
-mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) mi_attr_noexcept;
+mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, const mi_singleton_req_t* req, mi_page_t** ppage) mi_attr_noexcept;
 size_t        _mi_theap_update_sample_rate(mi_theap_t* theap);
 void          _mi_theap_profilers_check(mi_theap_t* theap);  // called periodically from the generic malloc to start (or stop) sampling for the attached profilers
 
