@@ -512,8 +512,12 @@ jobs:
 
   # WASI: build with wasi-sdk (with CMake and directly from `src/static.c`) and run with wasmtime
   wasi:
-    name: wasi
+    name: wasi${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [p1, p2]
     env:
       WASI_SDK_URL: https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz
       WASI_SDK_SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
@@ -533,7 +537,7 @@ jobs:
           curl -sSfL -o wasmtime.tar.xz "$WASMTIME_URL"
           echo "$WASMTIME_SHA256  wasmtime.tar.xz" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/wasmtime" && tar xJf wasmtime.tar.xz -C "$RUNNER_TEMP/wasmtime" --strip-components=1
-          echo "CI_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/wasi-sdk/share/cmake/wasi-sdk-p1.cmake -DWASI_SDK_PREFIX=$RUNNER_TEMP/wasi-sdk -DCMAKE_CROSSCOMPILING_EMULATOR=$RUNNER_TEMP/wasmtime/wasmtime;-S;inherit-env=y -DMI_BUILD_SHARED=OFF" >> "$GITHUB_ENV"
+          echo "CI_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/wasi-sdk/share/cmake/wasi-sdk-${{ matrix.target }}.cmake -DWASI_SDK_PREFIX=$RUNNER_TEMP/wasi-sdk -DCMAKE_CROSSCOMPILING_EMULATOR=$RUNNER_TEMP/wasmtime/wasmtime;-S;inherit-env=y -DMI_BUILD_SHARED=OFF" >> "$GITHUB_ENV"
 
       - name: Release
         run: sh .github/ci/cmake-test.sh release-wasi Release
@@ -543,12 +547,12 @@ jobs:
 
       - name: Release, Static
         run: |
-          "$RUNNER_TEMP/wasi-sdk/bin/clang" --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -Iinclude src/static.c test/main.c -o main.wasm
+          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -Iinclude src/static.c test/main.c -o main.wasm
           "$RUNNER_TEMP/wasmtime/wasmtime" main.wasm
 
       - name: Debug, Static
         run: |
-          "$RUNNER_TEMP/wasi-sdk/bin/clang" --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O0 -g -DMI_DEBUG=3 -Iinclude src/static.c test/main.c -o main-debug.wasm
+          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O0 -g -DMI_DEBUG=3 -Iinclude src/static.c test/main.c -o main-debug.wasm
           "$RUNNER_TEMP/wasmtime/wasmtime" main-debug.wasm
 
   # MSYS2

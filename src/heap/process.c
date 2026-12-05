@@ -313,7 +313,11 @@ mi_decl_noinline mi_process_metadata_t* _mi_process_metadata_init(void) {
     mi_memid_t memid;
     mi_process_metadata_t* metadata = (mi_process_metadata_t*)_mi_os_alloc_with_guards(NULL /* bootstrap stats */, sizeof(mi_process_metadata_t), true /* commit */, false /* allow large */, &memid);
     if (metadata == NULL) {
+      #if defined(__wasi__)
+      _mi_fatal_error("unable to allocate the process meta data (%zu bytes) (maybe you need to link with `-Wl,--max-memory=1073741824`?)\n", sizeof(mi_process_metadata_t));
+      #else
       _mi_fatal_error("unable to allocate the process meta data (%zu bytes)\n", sizeof(mi_process_metadata_t));
+      #endif
     }
     if (!memid.initially_zero) { mi_memzero_aligned(metadata, sizeof(mi_process_metadata_t)); }
     if (mi_memtag_use_for_meta(!memid.is_pinned)) {  // all non-large OS memory supports tagging
