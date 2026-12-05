@@ -26,15 +26,15 @@ mi_memid_t _mi_memid_none(void) {
   return _mi_memid_create(MI_MEM_NONE);
 }
 
-mi_memid_t _mi_memid_create_os(void* base, size_t size, size_t commit_size, bool is_zero, bool is_large) {
+mi_memid_t _mi_memid_create_os(void* base, size_t size, size_t commit_size, bool is_zero, bool is_pinned) {
   mi_memid_t memid = _mi_memid_create(MI_MEM_OS);
   memid.mem.os.base = base;
   memid.mem.os.psize = mi_memid_os_pages(size);
   memid.mem.os.pcommitted = mi_memid_os_pages(commit_size);
   memid.initially_committed = (commit_size > 0);
   memid.initially_zero = is_zero;
-  memid.is_pinned = is_large;
-  memid.is_memtag = (!is_large && _mi_os_has_memtag());
+  memid.is_pinned = is_pinned;
+  memid.is_memtag = (!is_pinned && _mi_os_has_memtag());
   return memid;
 }
 

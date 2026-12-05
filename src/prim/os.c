@@ -438,7 +438,7 @@ void _mi_os_free_ex(mi_subproc_t* subproc, void* addr, size_t size, bool still_c
     void* const base = memid.mem.os.base;
     const size_t full_size = mi_memid_os_size(memid);
     mi_assert_internal((uint8_t*)base <= (uint8_t*)addr && (uint8_t*)addr + size <= (uint8_t*)base + full_size);
-    if (memid.memkind == MI_MEM_OS_HUGE) {
+    if (memid.is_os_huge) {
       mi_assert(memid.is_pinned);
       mi_os_free_huge_os_pages(subproc, base, full_size);
     }
@@ -513,7 +513,7 @@ static void* mi_os_prim_alloc(mi_subproc_t* subproc, size_t size, size_t try_ali
 // Try to extend OS memory in place by reserving `extra` bytes right after it (only if the OS can free it as a whole later on).
 bool _mi_os_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t extra) {
   mi_assert_internal(mi_memid_is_os(*memid) && (extra % _mi_os_page_size()) == 0);
-  if (!mi_os_mem_config()->has_partial_free || memid->is_pinned || memid->memkind == MI_MEM_OS_HUGE) return false;
+  if (!mi_os_mem_config()->has_partial_free || memid->is_pinned) return false;
   const size_t size = mi_memid_os_size(*memid);
   if (extra == 0 || extra > SIZE_MAX - size || !mi_memid_os_size_fits(size + extra)) return false;
   uint8_t* const end = (uint8_t*)memid->mem.os.base + size;
@@ -1102,8 +1102,8 @@ void* _mi_os_alloc_huge_os_pages(mi_subproc_t* subproc, size_t pages, int numa_n
   if (psize != NULL) { *psize = allocated; }
   if (page != 0) {
     mi_assert(start != NULL);
-    *memid = _mi_memid_create_os(start, allocated, allocated, all_zero, true /* is_large */);
-    memid->memkind = MI_MEM_OS_HUGE;
+    *memid = _mi_memid_create_os(start, allocated, allocated, all_zero, true /* is_pinned */);
+    memid->is_os_huge = true;
     mi_assert(memid->is_pinned);
     #if MI_TRACK_ASAN
     if (all_zero) { mi_track_mem_defined(start,allocated); }
