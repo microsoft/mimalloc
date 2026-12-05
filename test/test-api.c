@@ -503,10 +503,11 @@ int main(void) {
   CHECK_THREADS("realloc-huge-fresh-thread", test_realloc_huge_fresh_thread());
   CHECK_BODY("realloc-expand-arena") { result = test_realloc_expand_arena(0, 0, false); };
   CHECK_BODY("realloc-move-arena") { result = test_realloc_move_arena(0, 0, false); };
-  CHECK_BODY("realloc-expand-arena-interior") { result = test_realloc_expand_arena(64*1024, 0, false); };  // aligned inside the block
-  CHECK_BODY("realloc-move-arena-interior") { result = test_realloc_move_arena(64*1024, 0, false); };
-  CHECK_BODY("realloc-aligned-expand-arena") { result = test_realloc_expand_arena(64*1024, 0, true); };
-  CHECK_BODY("realloc-aligned-at-move-arena") { result = test_realloc_move_arena(64*1024, 16, true); };
+  const size_t slice_align = 8*1024*sizeof(size_t);  // the arena slice size (64 KiB, or 32 KiB on 32-bit)
+  CHECK_BODY("realloc-expand-arena-interior") { result = test_realloc_expand_arena(slice_align, 0, false); };  // aligned inside the block
+  CHECK_BODY("realloc-move-arena-interior") { result = test_realloc_move_arena(slice_align, 0, false); };
+  CHECK_BODY("realloc-aligned-expand-arena") { result = test_realloc_expand_arena(slice_align, 0, true); };
+  CHECK_BODY("realloc-aligned-at-move-arena") { result = test_realloc_move_arena(slice_align, 16, true); };
 
   CHECK_BODY("rezalloc_aligned_zeros") {  // issue #763
     size_t alignment = 1024;
@@ -1370,19 +1371,22 @@ static bool test_realloc_move_arena(size_t alignment, size_t offset, bool reallo
   if (theap == NULL) return false;
   mi_theap_guarded_set_sample_rate(theap, 0, 0);
   const size_t size = 16*MiB;  // arena blocks move by remapping from half the remap threshold
+  uint8_t* const filler = (uint8_t*)mi_heap_malloc(heap, 6*MiB);   // fills the first arena chunk on 32-bit (8 MiB chunks)
   uint8_t* p = heap_malloc_large(heap, size, alignment, offset);
   uint8_t* const blocker = (uint8_t*)mi_heap_malloc(heap, 6*MiB);  // so `p` cannot expand in place
-  bool ok = (p != NULL && blocker != NULL);
+  bool ok = (filler != NULL && p != NULL && blocker != NULL);
   if (ok) { for (size_t i = 0; i < size; i += 4096) { p[i] = (uint8_t)(i/4096); } p[size-1] = 1; }
-  uint8_t* q = (ok ? heap_realloc_large(heap, p, 3*size/2, alignment, offset, realloc_aligned) : NULL);
+  const size_t newsize = 5*size/4;  // fits in an arena on 32-bit
+  uint8_t* q = (ok ? heap_realloc_large(heap, p, newsize, alignment, offset, realloc_aligned) : NULL);
   ok = ok && q != NULL && q != p && q[size-1] == 1;
   #if !MI_CHERI && !MI_MTE && (defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
   ok = ok && ((uintptr_t)q - (uintptr_t)p) % (64*1024) == 0;  // the same slice offset where the OS can remap (not with memory tagging)
   #endif
   for (size_t i = 0; ok && i < size; i += 4096) { ok = (q[i] == (uint8_t)(i/4096)); }
-  if (ok) { q[3*size/2-1] = 2; }
+  if (ok) { q[newsize-1] = 2; }
   mi_free(q != NULL ? q : p);
   mi_free(blocker);
+  mi_free(filler);
   mi_heap_delete(heap);
   return ok;
 }
