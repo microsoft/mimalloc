@@ -10,6 +10,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/util/stats.h"
 #include "mimalloc/util/memid.h"
 #include "mimalloc/alloc/page.h"
+#include "mimalloc/alloc/free.h"    // _mi_free_subproc_safe
 #include "mimalloc/arena/arena-alloc.h"
 #include "mimalloc/profile/sample-guarded.h"  // _mi_page_unguard_all
 #include "mimalloc/arena/arena-page.h"
@@ -105,6 +106,12 @@ mi_arena_pages_t* _mi_heap_ensure_arena_pages(mi_heap_t* heap, mi_arena_t* arena
           // always allocate the arena pages info from the main heap
           // todo: allocate into the current arena?
           arena_pages = mi_arena_pages_alloc(arena);
+          // the allocation can re-enter (through a profiler callback) and set the arena pages already
+          mi_arena_pages_t* const current = mi_atomic_load_ptr_acquire(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx]);
+          if (current != NULL) {
+            if (arena_pages != NULL) { _mi_free_subproc_safe(arena_pages); }
+            arena_pages = current;
+          }
         }
         mi_atomic_store_ptr_release(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx], arena_pages);
       }

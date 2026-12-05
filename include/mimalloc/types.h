@@ -565,7 +565,7 @@ struct mi_tld_s {
   mi_theap_t*           theap_default;        // owns the reference of the default theap (so it stays valid if another thread deletes its heap)
   mi_theap_t*           theap_cached;         // owns the reference of the cached theap (as the platform may reset the TLS slot before thread done)
   uint8_t               recurse;              // nesting depth of user callbacks (bounded by `MI_MAX_REENTRY`)
-  bool                  in_profiler;          // true while in a profiler `on_alloc` callback; nested allocations are not sampled
+  bool                  in_profiler;          // true while in a profiler `on_alloc` or `on_snapshot` callback; nested allocations are not sampled
   bool                  is_in_threadpool;     // true if this thread is part of a threadpool (and can run arbitrary tasks)
   bool                  free_batch_disabled; // suppress lazy theap creation during initialization and shutdown
   mi_memid_t            memid;                // provenance of the tld memory itself (meta or OS)

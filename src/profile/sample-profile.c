@@ -700,6 +700,11 @@ void mi_profiler_snapshot(mi_profiler_t* profiler) {
   if (!mi_profiler_is_valid(profiler)) return;
   if (profiler->on_snapshot==NULL) return;
   mi_atomic_guard(&_mi_process.profile_snapshot_guard) {
+    // allocations made by the profiler itself are not sampled (and `on_snapshot` can be called from `on_alloc`)
+    mi_tld_t* const tld = _mi_thread_tld();
+    const bool in_profiler = (tld!=NULL && tld->in_profiler);
+    if (tld!=NULL) { tld->in_profiler = true; }
     (*profiler->on_snapshot)(profiler);
+    if (tld!=NULL) { tld->in_profiler = in_profiler; }
   }
 }
