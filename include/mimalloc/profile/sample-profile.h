@@ -63,16 +63,34 @@ static inline void mi_theap_sample_countdown_sub(mi_theap_t* theap, uint64_t req
 // the block `next` field is then used as a tag to distinguish regular offset aligned blocks from guarded ones
 #define MI_BLOCK_TAG_ALIGNED   ((mi_encoded_t)(0))
 #define MI_BLOCK_TAG_PROFILED  ((mi_encoded_t)(1))
-
+#define MI_BLOCK_TAG_GUARDED   (~MI_BLOCK_TAG_ALIGNED)
 
 static inline bool mi_block_ptr_is_sampled(const mi_block_t* block, const void* p) {
-#if MI_GUARDED || MI_PROFILE
-  const ptrdiff_t offset = (uint8_t*)p - (uint8_t*)block;
-  return (offset >= (ptrdiff_t)(sizeof(mi_block_t)) && mi_atomic_load_relaxed(&block->next) != MI_BLOCK_TAG_ALIGNED);
-#else
-  MI_UNUSED(block); MI_UNUSED(p);
-  return false;
-#endif
+  #if MI_GUARDED || MI_PROFILE
+    const ptrdiff_t offset = (uint8_t*)p - (uint8_t*)block;
+    return (offset >= (ptrdiff_t)(sizeof(mi_block_t)) && mi_atomic_load_relaxed(&block->next) != MI_BLOCK_TAG_ALIGNED);
+  #else
+    MI_UNUSED(block); MI_UNUSED(p);
+    return false;
+  #endif
+}
+
+static inline bool mi_block_ptr_has_sample_tag(const mi_block_t* block, const void* p, mi_encoded_t tag) {
+  #if MI_GUARDED || MI_PROFILE
+    const ptrdiff_t offset = (uint8_t*)p - (uint8_t*)block;
+    return (offset >= (ptrdiff_t)(sizeof(mi_block_t)) && mi_atomic_load_relaxed(&block->next) == tag);
+  #else
+    MI_UNUSED(block); MI_UNUSED(p);
+    return false;
+  #endif
+}
+
+static inline bool mi_block_ptr_is_profiled(const mi_block_t* block, const void* p) {
+  return mi_block_ptr_has_sample_tag(block, p, MI_BLOCK_TAG_PROFILED);
+}
+
+static inline bool mi_block_ptr_is_guarded(const mi_block_t* block, const void* p) {
+  return mi_block_ptr_has_sample_tag(block, p, MI_BLOCK_TAG_GUARDED);
 }
 
 // The profiler state is stored in its `reserved` field as `(generation << 1) | enabled`,
