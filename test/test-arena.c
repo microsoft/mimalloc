@@ -1,5 +1,8 @@
 #include "../src/arena/arena.h"
 #include "../src/arena/arena-page.h"
+#include "../src/alloc/page.h"
+#include "mimalloc/alloc/alloc.h"
+#include "mimalloc/alloc/free.h"
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/heap/theap.h"
 #include "mimalloc/prim/prim.h"
@@ -355,13 +358,35 @@ static bool test_arena_huge_aligned_block(mi_arena_id_t arena_id, void* p, size_
   return (page != NULL && page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page));
 }
 
+static bool test_singleton_align_offset(mi_theap_t* theap, bool arena) {
+  const size_t offset = 4096;
+  const size_t alignment = 4*MI_PAGE_ALIGN;
+  const size_t block_size = MI_PAGE_ALIGN + offset;
+  mi_page_queue_t* pq = mi_page_queue(theap, MI_LARGE_MAX_OBJ_SIZE + 1);
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, alignment, offset);
+  if (page == NULL) return false;
+  const size_t countdown = theap->sample_countdown;
+  theap->sample_countdown = block_size;
+  uint8_t* block = (uint8_t*)_mi_page_malloc_zero(theap, page, block_size, false);
+  theap->sample_countdown = countdown;
+  uint8_t* p = block + offset;
+  mi_page_set_has_interior_pointers(page, true);
+  const bool ok = ((page->memid.memkind == MI_MEM_ARENA) == arena && mi_is_aligned(p, alignment) &&
+                   mi_ptr_page(block) == page && mi_ptr_page(p) == page && _mi_page_ptr_unalign(page, p) == (mi_block_t*)block &&
+                   mi_usable_size(p) == block_size - MI_PADDING_SIZE - offset);
+  memset(block, 0, offset);
+  memset(p, 0xA5, block_size - MI_PADDING_SIZE - offset);
+  mi_free(p);
+  return ok;
+}
+
 static bool test_arena_huge_aligned(void) {
   const size_t arena_size = 64 * MI_MiB;
   mi_arena_id_t arena_id;
   if (mi_reserve_os_memory_ex(arena_size, false, false, true, &arena_id) != 0) return false;
   mi_heap_t* heap = mi_heap_new_in_arena(arena_id);
   if (heap == NULL) return false;
-  bool result = true;
+  bool result = test_singleton_align_offset(_mi_heap_theap(heap), true);
   // repeat to ensure that the unaligned slices are released again
   for (size_t iter = 0; result && iter < 32; iter++) {
     for (size_t alignment = 2*MI_PAGE_MAX_OVERALLOC_ALIGN; result && alignment <= 4*MI_MiB; alignment *= 2) {
@@ -1141,6 +1166,7 @@ int main(void) {
   CHECK("arena-oversized-alloc", test_arena_oversized_alloc());
   #endif
   CHECK("arena-huge-aligned", test_arena_huge_aligned());
+  CHECK("os-singleton-align-offset", test_singleton_align_offset(mi_theap_get_default(), false));
   #if MI_PAGE_META_IS_SEPARATED && !MI_PAGE_META_IS_ALIGNED
   CHECK("arena-page-meta-permutation", test_arena_page_meta_permutation());
   #endif

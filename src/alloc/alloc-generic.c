@@ -259,7 +259,7 @@ static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, size_t
     page_alignment = mi_max(page_alignment, mi_max(bounds_align, 2*MI_PAGE_MAX_OVERALLOC_ALIGN));
   }
   mi_assert_internal(mi_page_queue_is_singleton(pq));
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment);
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment, 0);
   if (page != NULL) {
     mi_assert_internal(mi_page_block_size(page) >= size);
     mi_assert_internal(mi_page_immediate_available(page));
