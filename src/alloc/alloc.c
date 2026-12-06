@@ -39,7 +39,7 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
   padding->canary = mi_ptr_encode_canary(page,block);
   padding->delta  = (uint32_t)(delta);
   #if MI_PADDING_CHECK_BYTES
-  if (!mi_page_is_huge(page)) {
+  if (!mi_page_is_singleton(page)) {
     uint8_t* fill = (uint8_t*)padding - delta;
     const size_t maxpad = (delta > MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : delta); // set at most N initial padding bytes
     for (size_t i = 0; i < maxpad; i++) { fill[i] = MI_DEBUG_PADDING; }
@@ -153,7 +153,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
 
   // in debug mode initialize with 0xD0
   #if (MI_DEBUG>0) && !MI_TRACK_ENABLED && !MI_TSAN
-  if mi_likely(!zero && !mi_page_is_huge(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
+  if mi_likely(!zero && !mi_page_is_singleton(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
   #endif
 
   // zero the block? note: we need to zero the full block size (issue #63)

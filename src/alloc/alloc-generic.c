@@ -207,7 +207,7 @@ static mi_decl_noinline mi_page_t* mi_page_queue_find_free_ex(mi_theap_t* theap,
 
 // Look for a page with free blocks of `size` but don't try to search or allocate
 static inline mi_page_t* mi_page_queue_lookup_free_first(mi_theap_t* theap, mi_page_queue_t* pq) {
-  mi_assert_internal(!mi_page_queue_is_huge(pq));
+  mi_assert_internal(!mi_page_queue_is_singleton(pq));
   mi_page_t* page = pq->first;
   if mi_likely(page!=NULL && mi_page_free_quick_collect(page)) {
     // fast path
@@ -234,7 +234,7 @@ static inline mi_page_t* mi_page_queue_lookup_free_first(mi_theap_t* theap, mi_p
 // Find a page with free blocks of `size`.
 static inline mi_page_t* mi_page_queue_find_free(mi_theap_t* theap, mi_page_queue_t* pq) {
   // mi_page_queue_t* pq = mi_page_queue(theap, size);
-  mi_assert_internal(!mi_page_queue_is_huge(pq));
+  mi_assert_internal(!mi_page_queue_is_singleton(pq));
 
   // check the first page: we even do this with candidate search or otherwise we re-search every time
   mi_page_t* page = mi_page_queue_lookup_free_first(theap,pq);
@@ -248,12 +248,10 @@ static inline mi_page_t* mi_page_queue_find_free(mi_theap_t* theap, mi_page_queu
   return page;
 }
 
-// Huge pages contain just one block, and the segment contains just that page.
-// Huge pages are also use if the requested alignment is very large (> MI_BLOCK_ALIGNMENT_MAX)
-// so their size is not always `> MI_LARGE_OBJ_SIZE_MAX`.
-static mi_page_t* mi_huge_page_alloc(mi_theap_t* theap, size_t size, size_t page_alignment, mi_page_queue_t* pq) {
+// Allocate a singleton for a large block or a large alignment, from an arena or the OS.
+static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, size_t page_alignment, mi_page_queue_t* pq) {
   _mi_theap_qsbr_collect_delayed(theap);
-  _mi_theap_collect_huge_pages(theap);
+  _mi_theap_collect_singleton_pages(theap);
   const size_t block_size = mi_bounds_size(_mi_os_good_alloc_size(size));
   // on CHERI, very large blocks need a large alignment for exact bounds: use an OS aligned page then (see `mi_page_meta_in_front_block_start`)
   const size_t bounds_align = mi_bounds_align(block_size);
@@ -264,14 +262,13 @@ static mi_page_t* mi_huge_page_alloc(mi_theap_t* theap, size_t size, size_t page
   #if MI_HUGE_PAGE_ABANDON
   #error todo.
   #else
-  // mi_page_queue_t* pq = mi_page_queue(theap, MI_LARGE_MAX_OBJ_SIZE+1);  // always in the huge queue regardless of the block size
-  mi_assert_internal(mi_page_queue_is_huge(pq));
+  // mi_page_queue_t* pq = mi_page_queue(theap, MI_LARGE_MAX_OBJ_SIZE+1);  // always in the singleton queue regardless of the block size
+  mi_assert_internal(mi_page_queue_is_singleton(pq));
   #endif
   mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment);
   if (page != NULL) {
     mi_assert_internal(mi_page_block_size(page) >= size);
     mi_assert_internal(mi_page_immediate_available(page));
-    mi_assert_internal(mi_page_is_huge(page));
     mi_assert_internal(mi_page_is_singleton(page));
     #if MI_HUGE_PAGE_ABANDON
     mi_assert_internal(mi_page_is_abandoned(page));
@@ -293,9 +290,9 @@ static mi_page_t* mi_find_page(mi_theap_t* theap, size_t size, size_t huge_align
   }
   mi_page_queue_t* pq = mi_page_queue(theap, (huge_alignment > 0 ? MI_LARGE_MAX_OBJ_SIZE+1 : size));
   mi_page_t* page;
-  // huge allocation?
-  if mi_unlikely(mi_page_queue_is_huge(pq)) {   // || req_size > MI_MAX_ALLOC_SIZE  (checked above)
-    page = mi_huge_page_alloc(theap,size,huge_alignment,pq);
+  // singleton allocation?
+  if mi_unlikely(mi_page_queue_is_singleton(pq)) {   // || req_size > MI_MAX_ALLOC_SIZE  (checked above)
+    page = mi_singleton_page_alloc(theap,size,huge_alignment,pq);
   }
   else {
     // otherwise find a page with free blocks in our size segregated queues
@@ -437,7 +434,7 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
   _mi_page_update_sample_countdown(page);
 
   // move full pages to the full queue
-  // this will also call _mi_page_update_stats for huge pages
+  // this will also call _mi_page_update_stats for singleton pages
   if (mi_page_block_size(page) > MI_SMALL_MAX_OBJ_SIZE) {
     if (mi_page_is_full(page)) {
       _mi_page_to_full(page, mi_page_queue_of(page));
@@ -522,7 +519,7 @@ static mi_decl_func_align mi_decl_noinline void* mi_malloc_generic_fallback(mi_t
 // Generic allocation routine if the fast path (`alloc/alloc.c:mi_page_malloc`) does not succeed.
 // Note: in debug mode the size includes MI_PADDING_SIZE and might have overflowed.
 // The `huge_alignment` is normally 0 but is set to a multiple of MI_SLICE_SIZE for
-// very large requested alignments in which case we use a huge singleton page.
+// very large requested alignments in which case we use a singleton page.
 // Note: we put `bool zero, size_t huge_alignment` into one parameter (with zero in bit 0)
 // to use 4 parameters which compiles better on msvc for the malloc fast path.
 mi_decl_func_align mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept
@@ -545,7 +542,7 @@ mi_decl_func_align mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, 
       #endif
       {
         mi_page_queue_t* pq = mi_page_queue(theap, size);
-        mi_assert_internal(pq!=NULL && !mi_page_queue_is_huge(pq));
+        mi_assert_internal(pq!=NULL && !mi_page_queue_is_singleton(pq));
         page = mi_page_queue_find_free(theap,pq);
         // mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE);
         if (page!=NULL) {

@@ -579,8 +579,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   mi_assert_internal(page_end + guards.end <= alloc_size);
   memid.guard_front = (guards.front > 0);
   memid.guard_end   = (guards.end > 0);
-  memid.is_huge     = (os_align || block_size > MI_LARGE_MAX_OBJ_SIZE);
-  mi_assert_internal(!memid.is_huge || reserved == 1);
+  mi_assert_internal(singleton == (reserved == 1));
   mi_assert_internal(block_size < MI_MAX_ALIGN_SIZE || block_start % MI_MAX_ALIGN_SIZE == 0);
   // all blocks must be naturally aligned (as relied upon by `mi_malloc_aligned`)
   mi_assert_internal(block_size % mi_natural_alignment_of_size(block_size) == 0);

@@ -1191,7 +1191,7 @@ static bool mi_verify_padding(const mi_page_t* page, const mi_block_t* block, si
   mi_assert_internal(bsize >= delta);
   *size = bsize - delta;
   #if MI_PADDING_CHECK_BYTES
-  if (!mi_page_is_huge(page)) {
+  if (!mi_page_is_singleton(page)) {
     uint8_t* fill = (uint8_t*)block + bsize - delta;
     const size_t maxpad = (delta > MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : delta); // check at most the first N padding bytes
     mi_track_mem_defined(fill, maxpad);

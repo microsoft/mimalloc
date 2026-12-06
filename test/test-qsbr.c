@@ -344,7 +344,7 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
   mi_option_set(mi_option_disallow_arena_alloc, previous_os);
   require(p != NULL);
   mi_page_t* page = mi_ptr_page(p);
-  require(mi_page_is_singleton(page) && (page->memid.memkind != MI_MEM_ARENA) == os);
+  require(mi_page_is_singleton(page) && mi_page_is_os_singleton(page) == os);
   require(mi_page_is_abandoned(page) == !protected_heap);
   mi_page_queue_t* huge = &theap->pages[MI_BIN_HUGE];
   if (protected_heap) {
@@ -361,7 +361,7 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
     require(mi_page_all_free(page) && qsbr_count(theap) == 1 && theap->qsbr_delayed == page);
     const uint64_t goal = page->qsbr.goal;
     require(goal != 0);
-    _mi_theap_collect_huge_pages(theap);
+    _mi_theap_collect_singleton_pages(theap);
     require(page_count(heap) == 2 && page->qsbr.goal == goal && qsbr_count(theap) == 1);
     qsbr_complete();
     void* r = mi_heap_malloc(heap, size);

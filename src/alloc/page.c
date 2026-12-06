@@ -137,7 +137,7 @@ bool _mi_page_is_valid(mi_page_t* page) {
     {
       mi_page_queue_t* pq = mi_page_queue_of(page);
       mi_assert_internal(mi_page_queue_contains(pq, page));
-      mi_assert_internal(pq->block_size==mi_page_block_size(page) || mi_page_is_huge(page) || mi_page_is_in_full(page));
+      mi_assert_internal(pq->block_size==mi_page_block_size(page) || mi_page_is_singleton(page) || mi_page_is_in_full(page));
       // mi_assert_internal(mi_theap_contains_queue(mi_page_theap(page),pq));
     }
   }
@@ -663,13 +663,13 @@ void _mi_page_to_full(mi_page_t* page, mi_page_queue_t* pq) {
   mi_assert_internal(!mi_page_is_in_full(page));
 
   mi_theap_t* theap = mi_page_theap(page);
-  if (theap->allow_page_abandon && !(mi_heap_qsbr_is_enabled(theap->heap) && mi_page_queue_is_huge(pq))) {
+  if (theap->allow_page_abandon && !(mi_heap_qsbr_is_enabled(theap->heap) && mi_page_queue_is_singleton(pq))) {
     // abandon full pages (this is the usual case in order to allow for sharing of memory between theaps)
     _mi_page_abandon(page, pq, false);
   }
-  else if (mi_page_queue_is_huge(pq)) {
-    // keep huge pages with their owner for QSBR or when abandonment is disabled;
-    // the huge queue is never searched for free blocks and is collected before each huge allocation
+  else if (mi_page_queue_is_singleton(pq)) {
+    // keep singleton pages with their owner for QSBR or when abandonment is disabled;
+    // the singleton queue is never searched for free blocks and is collected before each singleton allocation
     _mi_page_update_stats(page);
   }
   else if (!mi_page_is_in_full(page)) {
@@ -774,7 +774,7 @@ void _mi_page_retire(mi_page_t* page) mi_attr_noexcept {
   mi_page_queue_t* pq = mi_page_queue_of(page);
   #if MI_RETIRE_CYCLES > 0
   const size_t bsize = mi_page_block_size(page);
-  if mi_likely( pq->count <= MI_RETIRE_MAX_PAGES && !mi_page_queue_is_special(pq)) {  // not full or huge queue?
+  if mi_likely( pq->count <= MI_RETIRE_MAX_PAGES && !mi_page_queue_is_special(pq)) {  // not full or singleton queue?
     // memory tagged pages retire up to larger sizes to reuse them with their current tags (instead of fresh random ones)
     if (pq->count==1 || bsize < MI_SMALL_SIZE_MAX || (mi_page_is_memtag(page) && bsize <= MI_SMALL_MAX_OBJ_SIZE)) {
       mi_theap_t* theap = mi_page_theap(page);
@@ -794,15 +794,15 @@ void _mi_page_retire(mi_page_t* page) mi_attr_noexcept {
 }
 
 
-#define MI_FULL_COLLECT_MAX_PAGES  (8)   /* visit at most N full (or huge) pages per collect (unless forced) */
+#define MI_FULL_COLLECT_MAX_PAGES  (8)   /* visit at most N full (or singleton) pages per collect (unless forced) */
 
-// Collect pages in the full or huge queue that had blocks freed by other threads.
+// Collect pages in the full or singleton queue that had blocks freed by other threads.
 // Visits at most MI_FULL_COLLECT_MAX_PAGES pages (unless forced) and rotates the queue so the next call continues after them.
 // Each freed or revived page extends the budget by MI_FULL_COLLECT_MAX_PAGES so we keep scanning while cross-thread
 // frees revive pages (but visit each page at most once per call). Full pages are only revived once they are no longer
 // mostly used, which avoids churning pages with just a few free blocks between the queues.
-// note: normally full and huge pages get immediately abandoned and these queues stay (almost) empty;
-// this is used if abandoning is disabled for the theap, or for QSBR-protected huge pages.
+// note: normally full and singleton pages get immediately abandoned and these queues stay (almost) empty;
+// this is used if abandoning is disabled for the theap, or for QSBR-protected singleton pages.
 static void mi_theap_collect_special_pages(mi_page_queue_t* pq, bool force) {
   mi_assert_internal(mi_page_queue_is_special(pq));
   mi_page_t* page = pq->first;
@@ -815,7 +815,7 @@ static void mi_theap_collect_special_pages(mi_page_queue_t* pq, bool force) {
       _mi_page_free(page, pq);
     }
     else if (!mi_page_is_mostly_used(page)) {
-      mi_assert_internal(mi_page_queue_is_full(pq));  // huge pages contain a single block
+      mi_assert_internal(mi_page_queue_is_full(pq));  // singletons cannot be partially used
       budget += MI_FULL_COLLECT_MAX_PAGES;
       _mi_page_unfull(page);
     }
@@ -824,10 +824,10 @@ static void mi_theap_collect_special_pages(mi_page_queue_t* pq, bool force) {
   if (page != NULL) { mi_page_queue_rotate_to(pq, page); }
 }
 
-// Before allocating a fresh huge page, free huge pages whose block was freed by another thread.
-void _mi_theap_collect_huge_pages(mi_theap_t* theap) {
+// Before allocating a fresh singleton, free singleton pages whose block was freed by another thread.
+void _mi_theap_collect_singleton_pages(mi_theap_t* theap) {
   _mi_heap_qsbr_collect_delayed(theap->heap);
-  if (theap->allow_page_abandon && !mi_heap_qsbr_is_enabled(theap->heap)) return;  // unprotected huge pages were abandoned
+  if (theap->allow_page_abandon && !mi_heap_qsbr_is_enabled(theap->heap)) return;  // unprotected singleton pages were abandoned
   mi_theap_collect_special_pages(&theap->pages[MI_BIN_HUGE], false);
 }
 

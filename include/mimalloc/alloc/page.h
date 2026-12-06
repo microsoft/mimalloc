@@ -32,7 +32,7 @@ mi_decl_nodiscard bool _mi_page_init(mi_theap_t* theap, mi_page_t* page);
 void          _mi_page_update_stats(mi_page_t* page);
 
 void          _mi_theap_collect_retired(mi_theap_t* theap, bool force);
-void          _mi_theap_collect_huge_pages(mi_theap_t* theap);
+void          _mi_theap_collect_singleton_pages(mi_theap_t* theap);
 bool          _mi_theap_page_reclaim(mi_theap_t* theap, mi_page_t* page);  // true if an empty page was freed
 #if MI_DEBUG>1
 bool          _mi_page_is_valid(mi_page_t* page);
@@ -137,6 +137,10 @@ static inline bool mi_page_is_in_arena(const mi_page_t* page) {
 
 static inline bool mi_page_is_singleton(const mi_page_t* page) {
   return (page->reserved == 1);
+}
+
+static inline bool mi_page_is_os_singleton(const mi_page_t* page) {
+  return (mi_page_is_singleton(page) && page->memid.memkind == MI_MEM_OS);
 }
 
 // Get the usable block size of a page without fixed padding.
@@ -308,10 +312,6 @@ static inline bool mi_page_reuse_is_delayed(const mi_page_t* page) {
 
 static inline bool mi_page_is_small(const mi_page_t* page) {
   return (page->block_size <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
-}
-
-static inline bool mi_page_is_huge(const mi_page_t* page) {
-  return page->memid.is_huge;
 }
 
 static inline size_t mi_page_min_commit_size(void) {
