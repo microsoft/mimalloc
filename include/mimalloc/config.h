@@ -261,10 +261,10 @@ terms of the MIT license. A copy of the license can be found in the file
 
 
 // Maximum number of size classes. (spaced exponentially in 12.5% increments)
-#if MI_BIN_HUGE != 73U
+#if MI_BIN_SINGLETON != 73U
 #error "mimalloc internal: expecting 73 bins"
 #endif
-#define MI_BIN_FULL  (MI_BIN_HUGE+1)
+#define MI_BIN_FULL  (MI_BIN_SINGLETON+1)
 #define MI_BIN_COUNT (MI_BIN_FULL+1)
 
 // We never allocate more than PTRDIFF_MAX (see also <https://sourceware.org/ml/libc-announce/2019/msg00001.html>)
@@ -350,7 +350,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #elif (MI_LARGE_MAX_OBJ_WSIZE <= 65536)  // 512KiB
 #define MI_MAX_SINGLETON_BIN   (60)
 #else
-#define MI_MAX_SINGLETON_BIN   MI_BIN_HUGE
+#define MI_MAX_SINGLETON_BIN   MI_BIN_SINGLETON
 #endif
 
 // The small object max size must be larger than twice the small size max minus one,

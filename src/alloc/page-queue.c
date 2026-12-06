@@ -43,7 +43,7 @@ terms of the MIT license. A copy of the license can be found in the file
 ----------------------------------------------------------- */
 
 // Return the bin for a given field size.
-// Returns MI_BIN_HUGE if the size is too large.
+// Returns MI_BIN_SINGLETON if the size is too large.
 // We use `wsize` for the size in "machine word sizes",
 // i.e. byte size == `wsize*sizeof(size_t)`.
 static size_t mi_bin(size_t size) {
@@ -62,7 +62,7 @@ static size_t mi_bin(size_t size) {
   }
   #endif
   else if mi_unlikely(wsize > MI_LARGE_MAX_OBJ_WSIZE) {
-    return MI_BIN_HUGE;
+    return MI_BIN_SINGLETON;
   }
   else {
     #if defined(MI_ALIGN4W)
@@ -75,7 +75,7 @@ static size_t mi_bin(size_t size) {
     // - adjust with 3 because we use do not round the first 8 sizes
     //   which each get an exact bin
     const size_t bin = ((b << 2) + ((wsize >> (b - 2)) & 0x03)) - 3;
-    mi_assert_internal(bin > 0 && bin < MI_BIN_HUGE);
+    mi_assert_internal(bin > 0 && bin < MI_BIN_SINGLETON);
     return bin;
   }
 }
@@ -91,7 +91,7 @@ size_t _mi_bin(size_t size) {
 }
 
 size_t _mi_bin_size(size_t bin) {
-  mi_assert_internal(bin <= MI_BIN_HUGE);
+  mi_assert_internal(bin <= MI_BIN_SINGLETON);
   return _mi_theap_empty.pages[bin].block_size;
 }
 
@@ -157,15 +157,15 @@ bool _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq) {
 }
 
 static size_t mi_page_bin(const mi_page_t* page) {
-  const size_t bin = (mi_page_is_in_full(page) ? MI_BIN_FULL : (mi_page_is_singleton(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page))));
+  const size_t bin = (mi_page_is_in_full(page) ? MI_BIN_FULL : (mi_page_is_singleton(page) ? MI_BIN_SINGLETON : mi_bin(mi_page_block_size(page))));
   mi_assert_internal(bin <= MI_BIN_FULL);
   return bin;
 }
 
 // returns the page bin without using MI_BIN_FULL for statistics
 size_t _mi_page_stats_bin(const mi_page_t* page) {
-  const size_t bin = (mi_page_is_singleton(page) ? MI_BIN_HUGE : mi_bin(mi_page_block_size(page)));
-  mi_assert_internal(bin <= MI_BIN_HUGE);
+  const size_t bin = (mi_page_is_singleton(page) ? MI_BIN_SINGLETON : mi_bin(mi_page_block_size(page)));
+  mi_assert_internal(bin <= MI_BIN_SINGLETON);
   return bin;
 }
 

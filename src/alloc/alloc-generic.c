@@ -258,7 +258,7 @@ static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, size_t
   if mi_unlikely(bounds_align >= MI_PAGE_MAX_OVERALLOC_ALIGN) {
     page_alignment = mi_max(page_alignment, mi_max(bounds_align, 2*MI_PAGE_MAX_OVERALLOC_ALIGN));
   }
-  // mi_assert_internal(mi_bin(block_size) == MI_BIN_HUGE || page_alignment > 0);
+  // mi_assert_internal(mi_bin(block_size) == MI_BIN_SINGLETON || page_alignment > 0);
   #if MI_HUGE_PAGE_ABANDON
   #error todo.
   #else
