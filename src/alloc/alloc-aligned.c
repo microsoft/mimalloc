@@ -82,11 +82,7 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
     mi_assert_internal(size <= (MI_MAX_ALLOC_SIZE - MI_PADDING_SIZE) && alignment <= MI_PAGE_MAX_OVERALLOC_ALIGN);
     mi_assert_internal(size < SIZE_MAX - alignment); // `oversize` cannot overflow
     oversize = (size < MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : size) + alignment - 1;  // adjust for size <= 16; with size 0 and alignment 64k, we would allocate a 64k block and pointing just beyond that.
-    #if MI_PROFILE
     p = _mi_theap_malloc_with_profile_info(theap, oversize, zero, &page, size, alignment, offset);
-    #else
-    p = _mi_theap_malloc_zero(theap, oversize, zero, 0, &page);
-    #endif
     if (p == NULL) return NULL;
   }
   mi_assert_internal(page == mi_ptr_page(p));
