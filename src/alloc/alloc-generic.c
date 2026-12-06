@@ -258,24 +258,12 @@ static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, size_t
   if mi_unlikely(bounds_align >= MI_PAGE_MAX_OVERALLOC_ALIGN) {
     page_alignment = mi_max(page_alignment, mi_max(bounds_align, 2*MI_PAGE_MAX_OVERALLOC_ALIGN));
   }
-  // mi_assert_internal(mi_bin(block_size) == MI_BIN_SINGLETON || page_alignment > 0);
-  #if MI_HUGE_PAGE_ABANDON
-  #error todo.
-  #else
-  // mi_page_queue_t* pq = mi_page_queue(theap, MI_LARGE_MAX_OBJ_SIZE+1);  // always in the singleton queue regardless of the block size
   mi_assert_internal(mi_page_queue_is_singleton(pq));
-  #endif
   mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment);
   if (page != NULL) {
     mi_assert_internal(mi_page_block_size(page) >= size);
     mi_assert_internal(mi_page_immediate_available(page));
     mi_assert_internal(mi_page_is_singleton(page));
-    #if MI_HUGE_PAGE_ABANDON
-    mi_assert_internal(mi_page_is_abandoned(page));
-    mi_page_set_theap(page, NULL);
-    #endif
-    // mi_theap_stat_increase(theap, malloc_huge, mi_page_block_size(page));
-    // mi_theap_stat_counter_increase(theap, malloc_huge_count, 1);
   }
   return page;
 }
