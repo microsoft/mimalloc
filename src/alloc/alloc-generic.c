@@ -433,12 +433,9 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
   mi_assert_internal(p != NULL);
   _mi_page_update_sample_countdown(page);
 
-  // move full pages to the full queue
-  // this will also call _mi_page_update_stats for singleton pages
-  if (mi_page_block_size(page) > MI_SMALL_MAX_OBJ_SIZE) {
-    if (mi_page_is_full(page)) {
-      _mi_page_to_full(page, mi_page_queue_of(page));
-    }
+  // Leave ordinary small pages in their size queue for the next search.
+  if (mi_page_is_full(page) && !mi_page_is_small(page)) {
+    _mi_page_to_full(page, mi_page_queue_of(page));
   }
   return p;
 }

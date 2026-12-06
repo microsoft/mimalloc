@@ -373,6 +373,12 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
     mi_heap_collect(heap, true);
   }
   require(page_count(heap) == 0 && huge->count == 0 && qsbr_count(theap) == 0);
+  if (os && !protected_heap) {
+    void* aligned = mi_heap_malloc_aligned(heap, 64, 2*MI_PAGE_MAX_OVERALLOC_ALIGN);
+    require(aligned != NULL && mi_page_is_os_singleton(mi_ptr_page(aligned)));
+    require(mi_page_is_abandoned(mi_ptr_page(aligned)));
+    mi_free(aligned);
+  }
   mi_heap_destroy(heap);
   return true;
 }
