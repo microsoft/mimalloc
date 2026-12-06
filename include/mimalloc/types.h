@@ -78,14 +78,12 @@ typedef enum mi_memkind_e {
   MI_MEM_EXTERNAL,  // not owned by mimalloc but provided externally (via `mi_manage_os_memory` for example)
   MI_MEM_STATIC,    // allocated in a static area and should not be freed (the initial main theap data for example (`heap/process.c`))
   MI_MEM_OS,        // allocated from the OS
-  MI_MEM_OS_HUGE,   // allocated as huge OS pages (usually 1GiB, pinned to physical memory)
-  MI_MEM_OS_REMAP,  // allocated in a remapable area (i.e. using `mremap`)
   MI_MEM_ARENA,     // allocated from an arena (the usual case) (`arena/arena-alloc.c`)
   MI_MEM_MALLOC     // allocated with mi_malloc
 } mi_memkind_t;
 
 static inline bool mi_memkind_is_os(mi_memkind_t memkind) {
-  return (memkind >= MI_MEM_OS && memkind <= MI_MEM_OS_REMAP);
+  return (memkind == MI_MEM_OS);
 }
 
 static inline bool mi_memkind_needs_no_free(mi_memkind_t memkind) {
@@ -115,7 +113,7 @@ typedef struct mi_memid_malloc_info {
 
 typedef struct mi_memid_s {
   union {
-    mi_memid_os_info_t     os;      // only used for MI_MEM_OS(_HUGE/_REMAP)
+    mi_memid_os_info_t     os;      // only used for MI_MEM_OS
     mi_memid_arena_info_t  arena;   // only used for MI_MEM_ARENA
     mi_memid_malloc_info_t malloc;  // only used for MI_MEM_MALLOC, MI_MEM_STATIC, and MI_MEM_EXTERNAL
   } mem;
@@ -124,12 +122,13 @@ typedef struct mi_memid_s {
   bool          initially_committed;// `true` if the memory was originally allocated as committed
   bool          initially_zero;     // `true` if the memory was originally zero initialized
   bool          is_memtag : 1;      // `true` if the memory supports memory tagging (MTE)
+  bool          is_os_huge : 1;     // `true` if this OS allocation must be freed as huge OS pages
   bool          guard_front : 1;    // `true` if a page has a guard page in front of its blocks (see `arena/arena-page-alloc.c:mi_theap_page_guards`)
   bool          guard_end : 1;      // `true` if a page has a guard page right after its blocks
   bool          is_huge : 1;        // `true` if a page is a singleton for a huge block or a block with a large alignment (see `mi_page_is_huge`)
 } mi_memid_t;
 
-#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false, false /* guard front and end */, false /* huge */ }
+#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false /* os huge */, false, false /* guard front and end */, false /* huge */ }
 #define MI_MEMID_STATIC       MI_MEMID_INIT(MI_MEM_STATIC)
 
 
