@@ -329,20 +329,6 @@ void mi_register_deferred_free(mi_deferred_free_fun* fn, void* arg) mi_attr_noex
 /* -----------------------------------------------------------
   Admin
 ----------------------------------------------------------- */
-// Return an initialized and valid theap, or NULL if the allocation should fail.
-// Only the uninitialized default theap of the thread initializes the thread implicitly. Any other
-// uninitialized theap could not be created, was released, or its heap was deleted.
-// (the unavailable default theap of a done thread is handled before, see `mi_theap_is_thread_done`)
-static mi_theap_t* mi_theap_init(mi_theap_t* theap) {
-  if mi_likely(mi_theap_is_initialized(theap)) {
-    return (mi_theap_handle_is_valid(theap) ? theap : NULL);  // validate the theap handle (see `heap/heap.h:mi_theap_handle_is_valid`)
-  }
-  if (theap != _mi_theap_default()) return NULL;
-  mi_assert_internal(!_mi_thread_is_done());
-  theap = _mi_thread_init();
-  return (mi_theap_is_initialized(theap) ? theap : NULL);
-}
-
 static mi_theap_t* mi_malloc_generic_admin(mi_theap_t* theap)
 {
   theap = mi_theap_init(theap);
@@ -461,21 +447,12 @@ static mi_decl_noinline void* mi_malloc_generic_thread_done(size_t size, bool ze
   return _mi_detached_malloc(_mi_subproc(), size - MI_PADDING_SIZE, zero, huge_alignment, ppage);
 }
 
-// The unavailable theap is either the default theap of a done thread, or signifies that
-// a theap could not be created for a heap on a live thread (in which case we return NULL).
-static bool mi_theap_is_thread_done(const mi_theap_t* theap) {
-  return (_mi_theap_is_unavailable(theap) && _mi_thread_is_done());
-}
-
-static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage)
+static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* original_theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage)
 {
-  if mi_unlikely(mi_theap_is_thread_done(theap)) {
-    return mi_malloc_generic_thread_done(size, zero, huge_alignment, ppage);
+  mi_theap_t* const theap = mi_malloc_generic_admin(original_theap);
+  if mi_unlikely(theap==NULL) {
+    return (mi_theap_is_thread_done(original_theap) ? mi_malloc_generic_thread_done(size, zero, huge_alignment, ppage) : NULL);
   }
-
-  // initialize if necessary
-  theap = mi_malloc_generic_admin(theap);
-  if (theap==NULL) return NULL;
 
   // check allocation size
   if (!mi_malloc_generic_check_size(size)) return NULL;
@@ -545,14 +522,13 @@ mi_decl_func_align mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, 
 }
 
 // Generic allocation without sampling
-mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept
+mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* original_theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept
 {
-  if mi_unlikely(mi_theap_is_thread_done(theap)) {
-    return mi_malloc_generic_thread_done(size, zero, 0, ppage);
-  }
   // do the admin first as it can update the sample rate; we never call it (or the sampling path) recursively here
-  theap = mi_malloc_generic_admin(theap);
-  if (theap==NULL) return NULL;
+  mi_theap_t* const theap = mi_malloc_generic_admin(original_theap);
+  if mi_unlikely(theap==NULL) {
+    return (mi_theap_is_thread_done(original_theap) ? mi_malloc_generic_thread_done(size, zero, 0, ppage) : NULL);
+  }
   if (!mi_malloc_generic_check_size(size)) return NULL;
   const size_t sample_countdown = theap->sample_countdown;
   theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX;  // don't count this allocation

@@ -12,6 +12,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/alloc/free.h"
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/profile/sample-guarded.h"
+#include "mimalloc/profile/sample-profile.h"
 
 
 // ------------------------------------------------------
@@ -81,18 +82,20 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
     mi_assert_internal(size <= (MI_MAX_ALLOC_SIZE - MI_PADDING_SIZE) && alignment <= MI_PAGE_MAX_OVERALLOC_ALIGN);
     mi_assert_internal(size < SIZE_MAX - alignment); // `oversize` cannot overflow
     oversize = (size < MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : size) + alignment - 1;  // adjust for size <= 16; with size 0 and alignment 64k, we would allocate a 64k block and pointing just beyond that.
+    #if MI_PROFILE
+    p = _mi_theap_malloc_with_profile_info(theap, oversize, zero, &page, size, alignment, offset);
+    #else
     p = _mi_theap_malloc_zero(theap, oversize, zero, 0, &page);
+    #endif
     if (p == NULL) return NULL;
   }
   mi_assert_internal(page == mi_ptr_page(p));
   if (ppage!=NULL) { *ppage = page; }
 
   // .. and align within the allocation
-  const size_t align_mask = alignment - 1;  // for any x, `(x & align_mask) == (x % alignment)`
-  const size_t poffset = (size_t)((mi_addr(p) + offset) & align_mask);
-  const size_t adjust  = (poffset == 0 ? 0 : alignment - poffset);
+  void* const aligned_p = mi_align_up_ptr_at(p, alignment, offset);
+  const size_t adjust = mi_addr(aligned_p) - mi_addr(p);
   mi_assert_internal(adjust < alignment);
-  void* aligned_p = mi_ptr_with_addr(p, mi_addr(p) + adjust);
 
   // note: after the above allocation, the page may be abandoned now (as it became full, see `alloc/alloc-generic.c:_mi_malloc_generic`)
   // and we no longer own it. We should be careful to only read constant fields in the page,

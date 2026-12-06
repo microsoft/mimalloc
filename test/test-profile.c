@@ -142,6 +142,19 @@ bool test_profiler_samples(void) {
   return true;
 }
 
+static void test_profiler_aligned(void) {
+  CHECK_BODY("profiler: aligned allocation reports the returned pointer and requested size") {
+    const size_t size = 4 * TEST_THRESHOLD;
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees = my_profiler.free_count;
+    void* p = mi_malloc_aligned_at(size, 4096, 1);
+    result = (p != NULL && my_profiler.alloc_count == allocs + 1 &&
+              my_profiler.last_ptr == p && my_profiler.last_size == size);
+    mi_free(p);
+    result = result && my_profiler.free_count == frees + 1;
+  }
+}
+
 #define MAXLOOP 100000
 
 bool test_profiler_record_fields(void) {
@@ -354,6 +367,7 @@ int main(void) {
   #endif
   test_profiler_upscaled_at_least_size();
   test_profiler_samples();
+  test_profiler_aligned();
   test_profiler_record_fields();
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();

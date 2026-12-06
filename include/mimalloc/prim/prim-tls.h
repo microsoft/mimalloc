@@ -487,6 +487,23 @@ static inline bool _mi_thread_is_initialized(void) {
   return mi_theap_is_initialized(_mi_theap_default());
 }
 
+// The unavailable theap can also indicate a failed theap creation on a live thread.
+static inline bool mi_theap_is_thread_done(const mi_theap_t* theap) {
+  return (_mi_theap_is_unavailable(theap) && _mi_thread_is_done());
+}
+
+// Return a valid initialized theap, or NULL. Only a live thread's default theap initializes it implicitly.
+static inline mi_theap_t* mi_theap_init(mi_theap_t* theap) {
+  if mi_likely(mi_theap_is_initialized(theap)) {
+    return (mi_theap_handle_is_valid(theap) ? theap : NULL);
+  }
+  else {
+    if (theap != _mi_theap_default() || _mi_theap_is_unavailable(theap)) return NULL;
+    theap = _mi_thread_init();
+    return (mi_theap_is_initialized(theap) ? theap : NULL);
+  }
+}
+
 // Get (and possible create) the theap belonging to a heap
 // We cache the last accessed theap in `_mi_theap_cached` for better performance.
 static inline mi_theap_t* _mi_heap_theap(mi_heap_t* heap) {

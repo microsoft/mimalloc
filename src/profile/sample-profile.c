@@ -7,6 +7,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc.h"
 #include "mimalloc/prim/prim-tls.h"
 #include "mimalloc/util/stats.h"
+#include "mimalloc/alloc/alloc.h"
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/profile/sample-guarded.h"
 #include "mimalloc/profile/sample-profile.h"
@@ -148,7 +149,45 @@ mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* the
   return p;
 }
 
+//----------------------------------------------------------------------------
+// Sampled allocation with alignment adds a side channel for profiling information
+// in the theap
+//----------------------------------------------------------------------------
 
+typedef struct mi_profile_alloc_info_s {
+  mi_page_t** ppage;  // the address of the caller's local page variable identifies this allocation even across reentry
+  size_t      requested_size;
+  size_t      alignment;
+  size_t      offset;
+} mi_profile_alloc_info_t;
+
+mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage, size_t requested_size, size_t alignment, size_t offset) {
+  #if MI_PROFILE
+  mi_theap_t* const original_theap = theap;
+  theap = mi_theap_init(theap);
+  if mi_unlikely(theap==NULL) {
+    if (mi_theap_is_thread_done(original_theap)) { return _mi_theap_malloc_zero(original_theap, size, zero, 0, ppage); }
+    errno = ENOMEM;
+    return NULL;
+  }
+  if (!theap->profile_never) {
+    mi_assert_internal(ppage != NULL);
+    const mi_profile_alloc_info_t info = { ppage, requested_size, alignment, offset };
+    const mi_profile_alloc_info_t* const previous = theap->profile_alloc_info;
+    theap->profile_alloc_info = &info;
+    void* const p = _mi_theap_malloc_zero(theap, size, zero, 0, ppage);
+    theap->profile_alloc_info = previous;
+    return p;
+  }
+  #else
+  MI_UNUSED(requested_size); MI_UNUSED(alignment); MI_UNUSED(offset);
+  #endif
+  return _mi_theap_malloc_zero(theap, size, zero, 0, ppage);
+}
+
+//----------------------------------------------------------------------------
+// Poisson sampling for profiling
+//----------------------------------------------------------------------------
 
 // Draws an integer approximating Exp(scale) to give a poisson distribution,
 // instead of a fixed period, which avoids sampling bias from allocation
@@ -320,6 +359,10 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     p = mi_ptr_bounded((uint8_t*)block + user_offset, mi_bounds_user_size(req_size));  // exclude the profile data in front
   }
 
+  const mi_profile_alloc_info_t* const info = theap->profile_alloc_info;
+  const bool has_info = (info != NULL && info->ppage == ppage);
+  const size_t user_size = (has_info ? info->requested_size : req_size);
+  void* const user_p = (has_info ? mi_ptr_bounded(mi_align_up_ptr_at(p, info->alignment, info->offset), mi_bounds_user_size(user_size)) : p);
   // and call `on_alloc` for each due profiler
   for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
     mi_profiler_t* const prof = profs[i];
@@ -333,7 +376,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
       sample_data = &entry->sample_data;
       entry = (mi_profiled_entry_t*)((uint8_t*)entry + entry->size);
     }
-    const size_t new_sample_rate = mi_profiler_on_alloc(theap, i, prof, sample_data, p, req_size, requested_since_last_sample[i]);
+    const size_t new_sample_rate = mi_profiler_on_alloc(theap, i, prof, sample_data, user_p, user_size, requested_since_last_sample[i]);
     if (new_sample_rate!=0) {
       mi_theap_profiler_set_sample_rate(theap, i, mi_profiler_next_sample_rate(theap, prof, new_sample_rate));
     }

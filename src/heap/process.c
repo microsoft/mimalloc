@@ -164,6 +164,7 @@ mi_decl_hidden mi_decl_cache_align const mi_theap_t _mi_theap_empty = {
   0, 0,                   // sample rate, requested
   0, 0, 0, 0,             // guarded rate, countdown, min, max
   { { NULL, 0, 0, 0 } },  // profilers
+  NULL,                   // profile_alloc_info
   0,                      // heartbeat
   { {0}, {0}, 0, true },  // random
   0, 0,                   // page count, OS page count
