@@ -157,6 +157,18 @@ static void test_profiler_aligned(void) {
 
 #define MAXLOOP 100000
 
+static void test_profiler_aligned_size_class(void) {
+  CHECK_BODY("profiler: a promoted aligned size class preserves the requested size") {
+    const uint64_t before = my_profiler.alloc_count;
+    for (int i = 0; i < MAXLOOP && my_profiler.alloc_count == before; i++) {
+      void* p = mi_malloc_aligned(24, 64);
+      if (p==NULL) break;
+      mi_free(p);
+    }
+    result = (my_profiler.alloc_count > before && my_profiler.last_size == 24);
+  }
+}
+
 bool test_profiler_record_fields(void) {
   CHECK_BODY("profiler: record ptr and size are non-zero") {
     uint64_t before = my_profiler.alloc_count;
@@ -368,6 +380,7 @@ int main(void) {
   test_profiler_upscaled_at_least_size();
   test_profiler_samples();
   test_profiler_aligned();
+  test_profiler_aligned_size_class();
   test_profiler_record_fields();
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();
