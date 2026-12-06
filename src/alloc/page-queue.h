@@ -36,11 +36,12 @@ static inline bool mi_page_queue_is_singleton(const mi_page_queue_t* pq) {
   return (pq->block_size == (MI_LARGE_MAX_OBJ_SIZE+sizeof(size_t)));
 }
 
+// The full queue excludes singletons so singleton allocation can collect remote frees without scanning other full pages.
 static inline bool mi_page_queue_is_full(const mi_page_queue_t* pq) {
   return (pq->block_size == (MI_LARGE_MAX_OBJ_SIZE+(2*sizeof(size_t))));
 }
 
-static inline bool mi_page_queue_is_special(const mi_page_queue_t* pq) {
+static inline bool mi_page_queue_is_singleton_or_full(const mi_page_queue_t* pq) {
   return (pq->block_size > MI_LARGE_MAX_OBJ_SIZE);
 }
 

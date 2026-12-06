@@ -774,7 +774,7 @@ void _mi_page_retire(mi_page_t* page) mi_attr_noexcept {
   mi_page_queue_t* pq = mi_page_queue_of(page);
   #if MI_RETIRE_CYCLES > 0
   const size_t bsize = mi_page_block_size(page);
-  if mi_likely( pq->count <= MI_RETIRE_MAX_PAGES && !mi_page_queue_is_special(pq)) {  // not full or singleton queue?
+  if mi_likely( pq->count <= MI_RETIRE_MAX_PAGES && !mi_page_queue_is_singleton_or_full(pq)) {
     // memory tagged pages retire up to larger sizes to reuse them with their current tags (instead of fresh random ones)
     if (pq->count==1 || bsize < MI_SMALL_SIZE_MAX || (mi_page_is_memtag(page) && bsize <= MI_SMALL_MAX_OBJ_SIZE)) {
       mi_theap_t* theap = mi_page_theap(page);
@@ -803,8 +803,8 @@ void _mi_page_retire(mi_page_t* page) mi_attr_noexcept {
 // mostly used, which avoids churning pages with just a few free blocks between the queues.
 // note: normally full and singleton pages get immediately abandoned and these queues stay (almost) empty;
 // this is used if abandoning is disabled for the theap, or for QSBR-protected singleton pages.
-static void mi_theap_collect_special_pages(mi_page_queue_t* pq, bool force) {
-  mi_assert_internal(mi_page_queue_is_special(pq));
+static void mi_theap_collect_singleton_or_full_pages(mi_page_queue_t* pq, bool force) {
+  mi_assert_internal(mi_page_queue_is_singleton_or_full(pq));
   mi_page_t* page = pq->first;
   size_t budget = MI_FULL_COLLECT_MAX_PAGES;
   for (size_t count = 0; page != NULL && (force || count < budget); count++) {
@@ -828,7 +828,7 @@ static void mi_theap_collect_special_pages(mi_page_queue_t* pq, bool force) {
 void _mi_theap_collect_singleton_pages(mi_theap_t* theap) {
   _mi_heap_qsbr_collect_delayed(theap->heap);
   if (theap->allow_page_abandon && !mi_heap_qsbr_is_enabled(theap->heap)) return;  // unprotected singleton pages were abandoned
-  mi_theap_collect_special_pages(&theap->pages[MI_BIN_HUGE], false);
+  mi_theap_collect_singleton_or_full_pages(&theap->pages[MI_BIN_HUGE], false);
 }
 
 static void mi_page_try_retire(mi_page_queue_t* pq, mi_page_t* page, size_t bin, bool force, size_t* min, size_t* max) {
@@ -866,7 +866,7 @@ void _mi_theap_collect_retired(mi_theap_t* theap, bool force) {
   theap->page_retired_min = min;
   theap->page_retired_max = max;
   if (!theap->allow_page_abandon) {
-    mi_theap_collect_special_pages(&theap->pages[MI_BIN_FULL], force);
+    mi_theap_collect_singleton_or_full_pages(&theap->pages[MI_BIN_FULL], force);
   }
   _mi_theap_qsbr_collect_delayed(theap);
 }
