@@ -413,6 +413,42 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc(mi_heap_t* heap, size_t 
 }
 
 // ----------------------------------------------------------
+// Reserve: allocate in OS memory with room to grow in place
+// ----------------------------------------------------------
+
+// Reserve OS memory for a block of `reserve` bytes if supported (and otherwise allocate a regular block).
+static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, bool zero) {
+  #if !MI_CHERI && !MI_TRACK_ENABLED
+  if (reserve > size && size > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
+    return mi_singleton_reserve(mi_align_up(reserve, MI_ARENA_SLICE_SIZE), zero, false);
+  }
+  #else
+  MI_UNUSED(size); MI_UNUSED(reserve);
+  #endif
+  return mi_singleton_align_none(zero, false);
+}
+
+static mi_decl_restrict void* mi_theap_malloc_reserve(mi_theap_t* theap, size_t size, size_t reserve, bool zero) mi_attr_noexcept {
+  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_reserve(size, reserve, zero), NULL);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_malloc_reserve(mi_heap_t* heap, size_t size, size_t reserve) mi_attr_noexcept {
+  return mi_theap_malloc_reserve(_mi_heap_theap(heap), size, reserve, false);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc_reserve(mi_heap_t* heap, size_t size, size_t reserve) mi_attr_noexcept {
+  return mi_theap_malloc_reserve(_mi_heap_theap(heap), size, reserve, true);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_malloc_reserve(size_t size, size_t reserve) mi_attr_noexcept {
+  return mi_theap_malloc_reserve(_mi_theap_default(), size, reserve, false);
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_zalloc_reserve(size_t size, size_t reserve) mi_attr_noexcept {
+  return mi_theap_malloc_reserve(_mi_theap_default(), size, reserve, true);
+}
+
+// ----------------------------------------------------------
 // mi_calloc variants
 // ----------------------------------------------------------
 
@@ -657,6 +693,17 @@ mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const 
   return false;
 }
 
+// Growing past the remap threshold (or growing an OS singleton) reserves twice the size to grow in place later.
+static mi_singleton_align_t mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize) {
+  if (newsize > size && newsize <= MI_MAX_ALLOC_SIZE/2) {
+    const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
+    if (threshold > 0 && (newsize >= threshold || (page != NULL && mi_page_is_os_singleton(page)))) {
+      return mi_singleton_align_reserve(newsize, 2*newsize, false);
+    }
+  }
+  return mi_singleton_align_none(false, false);
+}
+
 static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_pre, size_t* pusable_size_post) mi_attr_noexcept {
   // if p == NULL then behave as malloc.
   // else if size == 0 then reallocate to a zero-sized block (and don't return NULL, just as mi_malloc(0)).
@@ -696,7 +743,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763
-  void* const newp = _mi_theap_malloc_zero(theap,newsize,mi_singleton_align_none(false, false),&newpage);
+  void* const newp = _mi_theap_malloc_zero(theap,newsize,mi_realloc_copy_align(page,size,newsize),&newpage);
   if mi_likely(newp != NULL) {
     const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
     const size_t usable = _mi_page_usable_size(newpage,newp);

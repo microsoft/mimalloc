@@ -389,7 +389,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     // [MI_BLOCK_TAG_PROFILED] [count] ([size] [profiler state] [ ... profile data ... ])* [... user data ...]
     size_t user_offset = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
     mi_singleton_align_t block_align = singleton_align;
-    if (!mi_singleton_is_none(singleton_align)) {
+    if (mi_singleton_alignment(singleton_align) != 0) {
       // Align the user pointer while keeping the underlying singleton block naturally aligned.
       size_t unit = MI_PAGE_OSPAGE_BLOCK_ALIGN2;
       #if MI_CHERI
@@ -425,7 +425,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     p = mi_ptr_bounded((uint8_t*)block + user_offset, mi_bounds_user_size(req_size));  // exclude the profile data in front
   }
 
-  mi_assert_internal(mi_singleton_is_none(singleton_align) ||
+  mi_assert_internal(mi_singleton_alignment(singleton_align) == 0 ||
                      mi_is_aligned((uint8_t*)p + mi_singleton_align_offset(singleton_align), mi_singleton_alignment(singleton_align)));
   const mi_profile_alloc_info_t* const info = theap->profile_alloc_info;
   const bool has_info = (info != NULL && info->ppage == ppage);

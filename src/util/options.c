@@ -61,6 +61,14 @@ int mi_version(void) {
 #define MI_DEFAULT_ARENA_MAX_OBJECT_SIZE   ((MI_SIZE_BITS * MI_ARENA_MAX_CHUNK_OBJ_SIZE)/MI_KiB)  /* 2 GiB (or 256 MiB on 32-bit), larger than this is alloc'd by the OS */
 #endif
 
+#ifndef MI_DEFAULT_REMAP_THRESHOLD
+#if MI_INTPTR_SIZE >= 8
+#define MI_DEFAULT_REMAP_THRESHOLD   (32*MI_MiB/MI_KiB)  // 32 MiB (in KiB)
+#else
+#define MI_DEFAULT_REMAP_THRESHOLD   0
+#endif
+#endif
+
 #ifndef MI_DEFAULT_DISALLOW_ARENA_ALLOC
 #define MI_DEFAULT_DISALLOW_ARENA_ALLOC 0
 #endif
@@ -186,7 +194,8 @@ static const mi_option_desc_t mi_option_descs[_mi_option_last] =
   { 512*MI_KiB, MI_OPTION(profile_sample_rate) }, // sample rate in bytes for the `MIMALLOC_PROFILE` heap profiler (use `option_get_size`) (=512 KiB)
   { MI_DEFAULT_STATS_MERGE_THRESHOLD, MI_OPTION(stats_merge_threshold) },    // on a page stats update, merge theap stats into the heap if N bytes were freed/allocated; 0 disables (=4 MiB)
   { MI_DEFAULT_ARENA_PURGE_IMMEDIATE_SIZE, MI_OPTION(arena_purge_immediate_size) }, // ranges above this size are purged immediately
-  { 1, MI_OPTION(mte) }                       // use memory tagging (MTE) if available (and built with `MI_MTE=PREFER` or `ON`); on Linux the tag check mode can be set as well (sync, async, preferred)
+  { 1, MI_OPTION(mte) },                      // use memory tagging (MTE) if available (and built with `MI_MTE=PREFER` or `ON`); on Linux the tag check mode can be set as well (sync, async, preferred)
+  { MI_DEFAULT_REMAP_THRESHOLD, MI_OPTION(remap_threshold) }, // reallocating a block at or above this size reserves twice the size in OS memory to grow in place (in KiB); 0 disables
 };
 
 static void mi_option_init(mi_option_t option, mi_option_state_t* state);
@@ -227,7 +236,7 @@ static mi_option_state_t* mi_option_state(mi_option_t option) {
 static bool mi_option_has_size_in_kib(mi_option_t option) {
   return (option == mi_option_reserve_os_memory || option == mi_option_arena_reserve ||
           option == mi_option_arena_purge_min_size || option == mi_option_arena_purge_immediate_size ||
-          option == mi_option_arena_max_object_size
+          option == mi_option_arena_max_object_size || option == mi_option_remap_threshold
           // || option == mi_option_profile_alloc_interval || option == mi_option_profile_inuse_interval || option == mi_option_profile_sample_rate
          );
 }

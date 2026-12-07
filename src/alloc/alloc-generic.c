@@ -248,7 +248,7 @@ static inline mi_page_t* mi_page_queue_find_free(mi_theap_t* theap, mi_page_queu
   return page;
 }
 
-// Allocate a singleton for a large block or a large alignment, from an arena or the OS.
+// Allocate a singleton for a large block, a large alignment, or a reserve, from an arena or the OS.
 static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_queue_t* pq) {
   _mi_theap_qsbr_collect_delayed(theap);
   _mi_theap_collect_singleton_pages(theap);
@@ -260,7 +260,7 @@ static mi_page_t* mi_singleton_page_alloc(mi_theap_t* theap, size_t size, mi_sin
     page_alignment = mi_max(page_alignment, mi_max(bounds_align, 2*MI_PAGE_MAX_OVERALLOC_ALIGN));
   }
   mi_assert_internal(mi_page_queue_is_singleton(pq));
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment, mi_singleton_align_offset(singleton_align));
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, page_alignment, mi_singleton_align_offset(singleton_align), mi_singleton_reserve_size(singleton_align));
   if (page != NULL) {
     mi_assert_internal(mi_page_block_size(page) >= size);
     mi_assert_internal(mi_page_immediate_available(page));
@@ -457,7 +457,7 @@ mi_decl_func_align mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, 
   #if !MI_THEAP_INITASNULL
   mi_assert_internal(theap != NULL);
   #endif
-  mi_assert_internal(mi_singleton_is_none(singleton_align) || mi_singleton_alignment(singleton_align) > MI_PAGE_MAX_OVERALLOC_ALIGN);
+  mi_assert_internal(mi_singleton_alignment(singleton_align) == 0 || mi_singleton_alignment(singleton_align) > MI_PAGE_MAX_OVERALLOC_ALIGN);
   mi_page_t* page = NULL;
 
   // fast path objects that fit in a small page
