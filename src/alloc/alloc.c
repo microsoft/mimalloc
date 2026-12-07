@@ -690,7 +690,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
     return q;
   }
-  if mi_unlikely(mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero)) {  // note: page!=NULL as size > 0
+  if mi_unlikely(mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero)) {
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,p); }
     return p;
   }

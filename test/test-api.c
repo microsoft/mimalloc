@@ -596,6 +596,20 @@ int main(void) {
     mi_free(p);
   };
 
+  CHECK_BODY("realloc-grow-overaligned") {  // small over-aligned blocks are in a singleton page and may grow in place
+    const size_t align = 4*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_aligned(100, align);
+    result = (p != NULL);
+    if (result) { memset(p, 1, 100); }
+    for (size_t newsize = 1000; newsize <= 1000*1000 && result; newsize *= 10) {
+      uint8_t* q = (uint8_t*)mi_rezalloc_aligned(p, 100, newsize, align);
+      result = (q != NULL && mi_usable_size(q) >= newsize && ((uintptr_t)q % align) == 0 &&
+                mem_has_vals(q, 100, 1) && mem_is_zero(q + 100, mi_usable_size(q) - 100));
+      if (q != NULL) { p = q; }
+    }
+    mi_free(p);
+  };
+
   CHECK_BODY("reallocarray-null-sizezero") {
     void* p = mi_reallocarray(NULL,0,16);  // issue #574
     result = (p != NULL && errno == 0);

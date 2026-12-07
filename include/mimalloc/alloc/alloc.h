@@ -107,10 +107,10 @@ static mi_decl_forceinline void mi_realloc_resample_in_place(mi_theap_t* theap, 
   if mi_unlikely(pblock != NULL) { _mi_page_realloc_resample(theap, page, pblock, p, newsize); }
 }
 
-// Try to grow a block `p` of `size` usable bytes in `page` in place to `newsize` (and zero from `oldsize` if `zero`).
-// Only huge blocks in a singleton page that is abandoned or owned by this thread can grow in place.
+// Try to grow a block `p` of `size` usable bytes in `page` (or NULL) in place to `newsize` (and zero from `oldsize` if `zero`).
+// Only blocks in a singleton page (huge or over-aligned) that is abandoned or owned by this thread can grow in place.
 static inline bool mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
-  if mi_likely(newsize <= size || size <= MI_LARGE_MAX_OBJ_SIZE) return false;
+  if mi_likely(newsize <= size || page == NULL || !mi_page_is_singleton(page)) return false;
   return _mi_page_try_grow_in_place(theap, page, p, oldsize, newsize, zero);
 }
 
