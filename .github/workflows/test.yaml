@@ -323,15 +323,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup
-        uses: jirutka/setup-alpine@ae3b3ddba35054804fc4a3507b519fa7e8152050 # v1.4.1
+      # run the setup-alpine script directly as its action uses an unpinned post-run action (only for cleanup)
+      - name: Checkout setup-alpine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          arch: ${{ matrix.arch }}
+          repository: jirutka/setup-alpine
+          ref: ae3b3ddba35054804fc4a3507b519fa7e8152050 # v1.4.1
+          path: .setup-alpine
+          persist-credentials: false
+
+      - name: Setup
+        shell: bash
+        working-directory: .setup-alpine
+        run: sudo -E ./setup-alpine.sh
+        env:
+          INPUT_ARCH: ${{ matrix.arch }}
           # (the default of the action is used if `apk_tools_url` is not set)
-          apk-tools-url: ${{ matrix.apk_tools_url || 'https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.14.10/x86_64/apk.static#!sha256!34bb1a96f0258982377a289392d4ea9f3f4b767a4bb5806b1b87179b79ad8a1c' }}
-          packages: build-base cmake ${{ matrix.packages }}
+          INPUT_APK_TOOLS_URL: ${{ matrix.apk_tools_url || 'https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.14.10/x86_64/apk.static#!sha256!34bb1a96f0258982377a289392d4ea9f3f4b767a4bb5806b1b87179b79ad8a1c' }}
+          INPUT_BRANCH: latest-stable
+          INPUT_EXTRA_KEYS: ''
+          INPUT_EXTRA_REPOSITORIES: ''
           # dl-cdn can serve stale packages that mismatch the index ("BAD signature")
-          mirror-url: https://dl-4.alpinelinux.org/alpine
+          INPUT_MIRROR_URL: https://dl-4.alpinelinux.org/alpine
+          INPUT_PACKAGES: build-base cmake ${{ matrix.packages }}
+          INPUT_SHELL_NAME: alpine.sh
+          INPUT_VOLUMES: ''
 
       - name: Release, clang
         if: matrix.target == 'riscv64'
