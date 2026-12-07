@@ -42,7 +42,6 @@ mi_arena_t*       _mi_page_arena_pages(mi_page_t* page, size_t* slice_index, siz
 mi_page_t*        mi_arena_page_at_slice(mi_arena_t* arena, size_t slice_index);
 mi_page_t*        _mi_arenas_page_try_find_abandoned(mi_theap_t* theap, size_t slice_count, size_t block_size, mi_page_guards_t guards);
 mi_arena_pages_t* _mi_heap_ensure_arena_pages(mi_heap_t* heap, mi_arena_t* arena);
-bool              _mi_abandoned_page_unown(mi_page_t* page, mi_theap_t* current_theapx);
 
 // defined in `arena-page-alloc.c`
 void              _mi_arenas_page_free_prim(mi_page_t* page);  // free a page without modifying page_bin stats

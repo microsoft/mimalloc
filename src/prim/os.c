@@ -504,10 +504,11 @@ static void* mi_os_prim_alloc_at(mi_subproc_t* subproc, void* hint_addr, size_t 
 // Extend the committed suffix; both ends are byte offsets from the original mapping base.
 bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end) {
   const size_t reserved = mi_memid_os_size(*memid);
-  mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved && committed_end < new_end);
+  mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved);
   mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0);
   if (!mi_os_mem_config()->has_partial_free || memid->is_pinned || memid->is_memtag ||
       !mi_memid_os_size_fits(new_end) || new_end > UINTPTR_MAX - mi_addr(memid->mem.os.base)) return false;
+  if (new_end <= committed_end) return true;
 
   uint8_t* const base = (uint8_t*)memid->mem.os.base;
   const size_t extra = (new_end > reserved ? new_end - reserved : 0);

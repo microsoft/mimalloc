@@ -178,15 +178,20 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
   return mi_arena_alloc_claimed(arena, slice_index, slice_count, commit, memid);
 }
 
-bool _mi_arena_try_alloc_after(mi_memid_t memid, size_t extra_slices, mi_memid_t* tail) {
+bool _mi_arena_try_extend(mi_memid_t* memid, size_t extra_slices) {
+  mi_assert_internal(memid != NULL && memid->memkind == MI_MEM_ARENA);
   size_t start, count;
-  mi_arena_t* const arena = mi_arena_from_memid(memid, &start, &count);
+  mi_arena_t* const arena = mi_arena_from_memid(*memid, &start, &count);
   const size_t end = start + count;
   mi_assert_internal(extra_slices > 0 && end <= arena->slice_count);
   if (extra_slices > arena->slice_count - end ||
       count + extra_slices > mi_arena_max_object_size() / MI_ARENA_SLICE_SIZE) return false;
   if (!mi_bbitmap_try_clearN(arena->slices_free, end, extra_slices)) return false;
-  return (mi_arena_alloc_claimed(arena, end, extra_slices, true, tail) != NULL);
+  mi_memid_t tail;
+  if (mi_arena_alloc_claimed(arena, end, extra_slices, true, &tail) == NULL) return false;
+  memid->mem.arena.slice_count = (uint32_t)(count + extra_slices);
+  if (!tail.initially_zero) { memid->initially_zero = false; }
+  return true;
 }
 
 /* -----------------------------------------------------------

@@ -325,15 +325,25 @@ static bool mi_page_map_set_range(mi_page_map_t* pmap, mi_page_t* page, size_t i
   return true;
 }
 
-static size_t mi_page_map_get_idx(mi_page_t* page, size_t* sub_idx, size_t* slice_count) {
-  size_t page_size;
-  uint8_t* page_start = mi_page_area(page, &page_size);
+static size_t mi_page_map_end_slice(const mi_page_t* page, size_t page_size) {
   if (page_size > MI_LARGE_PAGE_SIZE) { page_size = MI_LARGE_PAGE_SIZE - MI_ARENA_SLICE_SIZE; }  // furthest interior pointer
   mi_assert_internal(page_size > 0);
-  // count the slices spanned by `[page_start, page_start + page_size)` exactly
-  const mi_addr_t start = mi_addr(page_start);
-  *slice_count = ((start + page_size - 1) / MI_ARENA_SLICE_SIZE) - (start / MI_ARENA_SLICE_SIZE) + 1;
+  return ((mi_addr(mi_page_start(page)) + page_size - 1) / MI_ARENA_SLICE_SIZE) + 1;
+}
+
+static size_t mi_page_map_get_idx(mi_page_t* page, size_t* sub_idx, size_t* slice_count) {
+  uint8_t* const page_start = mi_page_start(page);
+  *slice_count = mi_page_map_end_slice(page, mi_page_size(page)) - mi_addr(page_start) / MI_ARENA_SLICE_SIZE;
   return mi_page_map_index(page_start, sub_idx);
+}
+
+bool _mi_page_map_resize(mi_page_t* page, size_t new_size) {
+  const size_t old_end = mi_page_map_end_slice(page, mi_page_size(page));
+  const size_t new_end = mi_page_map_end_slice(page, new_size);
+  if (new_end == old_end) return true;
+  const size_t start = mi_min(old_end,new_end);
+  return mi_page_map_set_range(mi_page_map(), (new_end > old_end ? page : NULL),
+                               start / MI_PAGE_MAP_SUB_COUNT, start % MI_PAGE_MAP_SUB_COUNT, mi_max(old_end,new_end) - start);
 }
 
 bool _mi_page_map_register(mi_page_t* page) {

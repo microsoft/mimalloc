@@ -16,6 +16,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 bool          _mi_page_map_init(void);
 mi_decl_nodiscard bool _mi_page_map_register(mi_page_t* page);
+bool          _mi_page_map_resize(mi_page_t* page, size_t new_size);
 void          _mi_page_map_unregister(mi_page_t* page);
 void          _mi_page_map_unregister_range(void* start, size_t size);
 void          _mi_page_map_unsafe_destroy(void);

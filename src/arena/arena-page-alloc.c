@@ -756,6 +756,61 @@ static size_t mi_page_full_size(mi_page_t* page) {
   }
 }
 
+static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size) {
+  const size_t size = mi_page_slice_offset_of(page, block_size);
+  mi_memid_t* const memid = &page->memid;
+  if (memid->memkind == MI_MEM_ARENA) {
+    const size_t slices = _mi_slice_count_of_size(size);
+    if (slices <= memid->mem.arena.slice_count) return true;
+    return _mi_arena_try_extend(memid, slices - memid->mem.arena.slice_count);
+  }
+  else if (memid->memkind == MI_MEM_OS) {
+    const size_t prefix = mi_addr(mi_page_slice_start(page)) - mi_addr(memid->mem.os.base);
+    if (size > MI_MAX_ALLOC_SIZE - prefix) return false;
+    const size_t end = mi_align_up(prefix + size, _mi_os_page_size());
+    #if MI_PAGE_META_OS_IS_SEPARATED
+    const size_t committed_end = prefix + mi_memid_os_committed(*memid);  // only data pages are charged
+    #else
+    const size_t committed_end = mi_memid_os_size(*memid);  // only an alignment prefix may be decommitted
+    #endif
+    return _mi_os_try_extend(mi_page_subproc(page), memid, committed_end, end);
+  }
+  else {
+    return false;
+  }
+}
+
+bool _mi_arenas_page_try_extend(mi_theap_t* theap, mi_page_t* page, size_t block_size)
+{
+  mi_assert_internal(mi_page_is_owned(page));
+  mi_assert_internal(mi_page_is_abandoned(page) || (mi_page_thread_id(page) == _mi_thread_id() && mi_page_theap(page) == theap));
+  mi_assert_internal(theap!=NULL);
+  mi_assert_internal(mi_theap_matches_thread(theap));
+  mi_assert_internal(mi_page_heap(page) == mi_theap_heap_peek(theap)); // no cross-heap extend
+  mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
+  mi_assert_internal(mi_page_block_size(page) < block_size);
+
+  if (page->memid.guard_end || page->memid.is_pinned || page->memid.is_memtag ||
+      !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
+
+  // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
+  if (!mi_singleton_try_extend(page, block_size) || !_mi_page_map_resize(page, block_size)) return false;
+  const size_t extra = block_size - page->block_size;
+  page->block_size = block_size;
+  #if MI_FREE_IS_CHECKED
+  mi_atomic_store_relaxed(&page->capacity_size, block_size);
+  #endif
+  mi_theap_stat_increase(theap, page_committed, extra);
+  #if MI_STATS
+  mi_theap_stat_increase(theap, allocated, extra);
+  mi_theap_stat_increase(theap, malloc_huge, extra);
+  #if MI_STATS==1
+  mi_theap_stat_counter_increase(theap, malloc_requested, extra);
+  #endif
+  #endif
+  return true;
+}
+
 void _mi_arenas_page_free_prim(mi_page_t* page) {
   mi_assert_internal(_mi_page_qsbr_is_clear(page));
   mi_assert_internal(mi_is_aligned(mi_page_slice_start(page), MI_PAGE_ALIGN));
