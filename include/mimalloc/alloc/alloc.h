@@ -24,7 +24,9 @@ struct mi_singleton_align_s {
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
 bool                   _mi_page_can_reset_tail(const mi_page_t* page);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
-bool                   _mi_page_try_grow_in_place(mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero);
+bool                   _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero);
+mi_block_t*            _mi_page_profiled_block(const mi_page_t* page, const void* p);
+void                   _mi_page_realloc_resample(mi_theap_t* theap, mi_page_t* page, mi_block_t* pblock, void* p, size_t newsize);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
 bool                   _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p);
@@ -77,11 +79,39 @@ static inline void mi_page_try_reset_tail(const mi_page_t* page, void* p, size_t
   if mi_unlikely(usable > MI_LARGE_MAX_OBJ_SIZE && newsize < usable) { _mi_page_reset_tail(page, p, newsize, usable); }
 }
 
+// The profiled block of `p` (or NULL if `p` is not profiled). Profiled blocks are always in pages with interior pointers.
+static inline mi_block_t* mi_page_profiled_block(const mi_page_t* page, const void* p) {
+  #if MI_SAMPLE
+  if mi_likely(!mi_page_has_interior_pointers(page)) return NULL;
+  return _mi_page_profiled_block(page, p);
+  #else
+  MI_UNUSED(page); MI_UNUSED(p);
+  return NULL;
+  #endif
+}
+
+static inline bool mi_page_is_profiled(const mi_page_t* page, const void* p) {
+  return (mi_page_profiled_block(page, p) != NULL);
+}
+
+// For sampling, a reallocation is a free followed by an allocation of the new size. Therefore, a profiled block is
+// reallocated afresh, except for huge blocks that are sampled again in place (to avoid a large copy).
+// An unprofiled block that shrinks in place is not sampled (as no new bytes are allocated).
+static inline bool mi_realloc_can_stay_in_place(const mi_page_t* page, const void* p, size_t size) {
+  return (!mi_page_is_profiled(page, p) || size > MI_LARGE_MAX_OBJ_SIZE);
+}
+
+// Sample `p` again with `newsize` bytes if it is profiled (and stays in place).
+static mi_decl_forceinline void mi_realloc_resample_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t newsize) {
+  mi_block_t* const pblock = mi_page_profiled_block(page, p);
+  if mi_unlikely(pblock != NULL) { _mi_page_realloc_resample(theap, page, pblock, p, newsize); }
+}
+
 // Try to grow a block `p` of `size` usable bytes in `page` in place to `newsize` (and zero from `oldsize` if `zero`).
 // Only huge blocks in a singleton page that is abandoned or owned by this thread can grow in place.
-static inline bool mi_realloc_try_grow_in_place(mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
+static inline bool mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
   if mi_likely(newsize <= size || size <= MI_LARGE_MAX_OBJ_SIZE) return false;
-  return _mi_page_try_grow_in_place(page, p, oldsize, newsize, zero);
+  return _mi_page_try_grow_in_place(theap, page, p, oldsize, newsize, zero);
 }
 
 // ---------------------------------------------------------------------------

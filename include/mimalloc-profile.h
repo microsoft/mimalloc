@@ -29,12 +29,9 @@ typedef struct mi_profiler_sample_data_s {
 } mi_profiler_sample_data_t;
 
 // Profiling callback invoked on each sampled allocation.
-// If `profiler_data!=NULL` (i.e. when `on_free` is not NULL), then `profiler_data->requested_size == requested_size`.
+// A reallocation is sampled as a free followed by an allocation of the new size (but an unsampled allocation that shrinks in place is not sampled).
 // Returns the (mean) sample rate in bytes for the next sample (or 0 to keep the current one).
 typedef size_t (mi_cdecl mi_profiler_on_alloc_fun)(mi_profiler_t* profiler, mi_profiler_sample_data_t* profiler_data, void* ptr, size_t requested_size, size_t bytes_sample_rate, uint64_t bytes_since_last_sample, mi_heap_t* heap);
-
-// Profiling callback invoked on each sampled in-place re-allocation.
-typedef size_t (mi_cdecl mi_profiler_on_realloc_inplace_fun)(mi_profiler_t* profiler, mi_profiler_sample_data_t* profiler_data, void* ptr, size_t old_size, mi_heap_t* heap);
 
 // Profiling callback invoked on a previously sampled allocation.
 typedef void   (mi_cdecl mi_profiler_on_free_fun)(mi_profiler_t* profiler, mi_profiler_sample_data_t* profiler_data, void* ptr, mi_heap_t* heap);
@@ -55,7 +52,7 @@ struct mi_profiler_s {
 
   mi_profiler_on_alloc_fun*           on_alloc;              // called on a sampled allocation (may be called concurrently)
   mi_profiler_on_free_fun*            on_free;               // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently)
-  mi_profiler_on_realloc_inplace_fun* on_realloc_inplace;    // (as yet unused) called on in-place reallocation of a previous sampled allocation (may be called concurrently)
+  void*                               reserved1;             // reserved by mimalloc
   mi_profiler_on_snapshot_fun*        on_snapshot;           // called on mi_profiler_snapshot() (only one thread at a time)
   void*                               reserved2;             // reserved by mimalloc
   void*                               reserved3;             // reserved by mimalloc

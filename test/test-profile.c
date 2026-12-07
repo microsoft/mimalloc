@@ -76,7 +76,7 @@ static my_profiler_t my_profiler = {
     true,            // fixed sample rate (deterministic)
     &on_alloc,
     &on_free,
-    NULL,            // on_realloc
+    NULL,            // reserved1
     NULL,            // on_snapshot
     NULL, NULL,      // reserved
   },
@@ -254,6 +254,76 @@ bool test_profiler_free_count_le_alloc_count(void) {
   return true;
 }
 
+// A sampled block is reallocated with `alignment` (or none if 0) to `newsize`; check it is sampled as a free and an allocation.
+static bool realloc_is_resampled(void** p, size_t newsize, size_t alignment) {
+  const uint64_t allocs = my_profiler.alloc_count;
+  const uint64_t frees  = my_profiler.free_count;
+  void* const q = (alignment==0 ? mi_realloc(*p, newsize) : mi_realloc_aligned(*p, newsize, alignment));
+  if (q == NULL) return false;
+  *p = q;
+  return (my_profiler.alloc_count == allocs + 1 && my_profiler.free_count == frees + 1 &&
+          my_profiler.last_ptr == q && my_profiler.last_size == newsize && mi_usable_size(q) >= newsize);
+}
+
+static void test_profiler_realloc(void) {
+  CHECK_BODY("profiler: a reallocation is sampled as a free and an allocation (also in place)") {
+    const size_t size = 4 * 1024 * 1024;  // always sampled with the fixed sample rate
+    for (size_t alignment = 0; alignment <= 4096 && result; alignment += 4096) {
+      const uint64_t allocs = my_profiler.alloc_count;
+      uint8_t* p = (uint8_t*)(alignment==0 ? mi_malloc(size) : mi_malloc_aligned(size, alignment));
+      result = (p != NULL && my_profiler.alloc_count == allocs + 1);
+      if (!result) break;
+      p[0] = 1; p[size-1] = 2;
+      result = realloc_is_resampled((void**)&p, 2*size, alignment) && p[0] == 1 && p[size-1] == 2;  // grow (in place if possible)
+      uint8_t* const q = p;
+      result = result && realloc_is_resampled((void**)&p, 2*size - 4096, alignment) && p == q && p[0] == 1;  // shrink in place
+      const uint64_t frees = my_profiler.free_count;
+      mi_free(p);
+      result = result && my_profiler.free_count == frees + 1;
+    }
+  }
+  CHECK_BODY("profiler: a (non-huge) profiled block is reallocated afresh") {
+    const size_t size = 4 * TEST_THRESHOLD;
+    void* p = mi_malloc(size);
+    void* const q = p;
+    result = realloc_is_resampled(&p, size - 1024, 0) && p != q;
+    mi_free(p);
+  }
+  CHECK_BODY("profiler: an unprofiled block that shrinks in place is not sampled") {
+    void* p = NULL;
+    for (int i = 0; i < MAXLOOP && p == NULL; i++) {
+      const uint64_t allocs = my_profiler.alloc_count;
+      p = mi_malloc(8192);
+      if (my_profiler.alloc_count != allocs) { mi_free(p); p = NULL; }  // sampled
+    }
+    result = (p != NULL);
+    const uint64_t allocs = my_profiler.alloc_count;
+    for (int i = 0; i < MAXLOOP && result; i++) {
+      result = (mi_realloc(p, 8000 + (i%2)) == p);
+    }
+    result = result && my_profiler.alloc_count == allocs;
+    mi_free(p);
+  }
+  CHECK_BODY("profiler: mi_expand fails for a (non-huge) profiled block") {
+    void* p = mi_malloc(4 * TEST_THRESHOLD);
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees  = my_profiler.free_count;
+    result = (mi_expand(p, 4 * TEST_THRESHOLD - 1024) == NULL && my_profiler.alloc_count == allocs && my_profiler.free_count == frees);
+    mi_free(p);
+  }
+  CHECK_BODY("profiler: mi_expand of a huge profiled block is sampled as a reallocation in place") {
+    const size_t size = 4 * 1024 * 1024;
+    void* p = mi_malloc(size);
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees  = my_profiler.free_count;
+    void* const q = mi_expand(p, size - 4096);
+    result = (q == NULL ? my_profiler.alloc_count == allocs && my_profiler.free_count == frees  // not supported with padding
+                        : q == p && my_profiler.alloc_count == allocs + 1 && my_profiler.free_count == frees + 1 &&
+                          my_profiler.last_ptr == q && my_profiler.last_size == size - 4096);
+    mi_free(p);
+  }
+}
+
 static my_profiler_t my_profiler2 = {
   { MI_PROFILE_VERSION, "test2", NULL, sizeof(void*), 0, true, &on_alloc, &on_free, NULL, NULL, NULL, NULL },
   0, 0, 0, 0, NULL
@@ -406,6 +476,7 @@ int main(void) {
   test_profiler_aligned();
   test_profiler_overaligned_singleton();
   test_profiler_aligned_size_class();
+  test_profiler_realloc();
   test_profiler_record_fields();
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();

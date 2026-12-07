@@ -17,6 +17,8 @@ size_t        _mi_theap_update_sample_rate(mi_theap_t* theap);
 void          _mi_theap_profilers_check(mi_theap_t* theap);  // called periodically from the generic malloc to start (or stop) sampling for the attached profilers
 
 void          _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p);
+bool          _mi_theap_profile_header_is_due(mi_theap_t* theap, size_t req_size);                     // is a profile sample due that needs a profile header
+void          _mi_theap_profile_resample(mi_theap_t* theap, mi_block_t* block, void* p, size_t req_size);  // sample a block reallocated in place (with `block` its profiled block or NULL)
 
 const char*   _mi_profile_auto_disallowed(void);  // Returns the reason why automatic profiling is not allowed (in secure mode or elevated processes), or NULL if allowed
 mi_profiler_t* _mi_profiler_auto(void);           // The profiler for auto activation (or NULL), see `mi_process_sealed_t.profile_auto_profiler`
