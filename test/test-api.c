@@ -65,6 +65,13 @@ static bool test_heap_destroy_xthread_free(void);
 static bool test_heap_destroy_stale_theap(void);
 static bool test_thread_done_no_reinit(void);
 static bool test_collect_fresh_thread(void);
+static uint8_t* fresh_realloc_block;
+static bool realloc_first_on_thread(void) {
+  uint8_t* q = (uint8_t*)mi_realloc(fresh_realloc_block, 256);
+  if (q == NULL) return false;
+  fresh_realloc_block = q;
+  return (q[0] == 42);
+}
 static bool test_thread_heap_release(void);
 static bool test_heap_delete_concurrent_free(void);
 #ifdef __cplusplus
@@ -623,13 +630,16 @@ int main(void) {
     }
   };
 
-  CHECK_BODY("realloc-aligned-other-heap") {
+  CHECK_BODY("realloc-other-heap") {
     mi_heap_t* heap = mi_heap_new();
-    void* p = mi_heap_malloc_aligned(heap, 100, 64);
-    void* q = mi_realloc_aligned(p, 100, 64);  // fits in place but must move to the default heap
-    result = (q != NULL && mi_heap_of(q) != heap);
-    mi_free(q);
-    mi_heap_delete(heap);
+    uint8_t* p = (heap == NULL ? NULL : (uint8_t*)mi_heap_realloc_aligned(heap, NULL, 100, 64));
+    result = (p != NULL);
+    if (result) {
+      p[0] = 42;
+      result = (mi_realloc_aligned(p, 100, 64) == NULL && errno == EINVAL &&
+                mi_realloc(p, 4096) == NULL && errno == EINVAL && p[0] == 42);
+    }
+    if (heap != NULL) { mi_heap_destroy(heap); }
   };
 
   CHECK_BODY("reallocarr-overflow") {
@@ -997,6 +1007,16 @@ int main(void) {
   // ---------------------------------------------------
   CHECK_THREADS_BODY("thread_zero_aligned_first") {
     result = mi_run_on_thread(&test_zero_aligned_first);
+  }
+
+  CHECK_THREADS_BODY("realloc-first-on-thread") {
+    fresh_realloc_block = (uint8_t*)mi_heap_malloc(mi_heap_main(), 64);
+    result = (fresh_realloc_block != NULL);
+    if (result) {
+      fresh_realloc_block[0] = 42;
+      result = mi_run_on_thread(&realloc_first_on_thread);
+      mi_free(fresh_realloc_block);
+    }
   }
 
   #ifdef __cplusplus

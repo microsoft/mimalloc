@@ -12,6 +12,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../util/libc.h"
 #include "../util/options.h"
 #include "page.h"     // mi_page_is_small
+#include "../heap/theap.h"
 
 // Singleton alignment and in-block offset (both zero for ordinary allocation), with new:1 and zero:1 in the low bits.
 // (Encoded like this to avoid stack frames with msvc x64)
@@ -25,6 +26,7 @@ bool                   _mi_page_can_reset_tail(const mi_page_t* page);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
+bool                   _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p);
 void                   _mi_error_count_size_overflow(size_t count, size_t size);   // sets `errno` to `ENOMEM`
 
 // Safe multiply `count*size` into `total`; return `true` on overflow (and set `errno` to `ENOMEM` as required by POSIX).
@@ -47,6 +49,13 @@ static inline bool mi_count_size_overflow(size_t count, size_t size, size_t* tot
     _mi_error_count_size_overflow(count, size);
     return true;
   }
+}
+
+// A realloc must stay in the original heap, whether it moves or not (issue #1537).
+static inline bool mi_realloc_check_same_heap(mi_theap_t* theap, const mi_page_t* page, const void* p) {
+  const mi_heap_t* const heap = mi_page_heap(page);
+  if mi_likely(theap != NULL && mi_theap_heap_peek(theap) == heap) return true;
+  return _mi_realloc_check_same_heap_slow(theap,heap,p);
 }
 
 // Can a reallocation to `newsize` keep a block of `size` usable bytes in `page` in place?

@@ -174,6 +174,7 @@ void* mi_zalloc(size_t size);
 void* mi_calloc(size_t count, size_t size);
 
 /// Re-allocate memory to \a newsize bytes.
+/// In __v3__, a non-NULL \a p must belong to the current default heap; otherwise this returns NULL with errno set to EINVAL.
 /// @param p  pointer to previously allocated memory (or \a NULL).
 /// @param newsize  the new required size in bytes.
 /// @returns pointer to the re-allocated memory
@@ -898,6 +899,7 @@ char* mi_heap_strndup(mi_heap_t* heap, const char* s, size_t n);
 /// @see mi_realpath()
 char* mi_heap_realpath(mi_heap_t* heap, const char* fname, char* resolved_name);
 
+/// Like mi_realloc(), but a non-NULL \a p must belong to \a heap.
 void* mi_heap_realloc(mi_heap_t* heap, void* p, size_t newsize);
 void* mi_heap_reallocn(mi_heap_t* heap, void* p, size_t count, size_t size);
 void* mi_heap_reallocf(mi_heap_t* heap, void* p, size_t newsize);

@@ -568,6 +568,19 @@ void _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t 
   _mi_os_reset(mi_page_subproc(page), (uint8_t*)p + newsize, usable - newsize, true);  // eager as it can be large; aligns inward to whole OS pages
 }
 
+mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p) {
+  const mi_heap_t* target = mi_theap_get_heap(theap);
+  // A fresh default theap and the detached allocator both allocate in the main heap.
+  if (target == NULL &&
+      (mi_theap_is_thread_done(theap) || (theap == _mi_theap_default() && !_mi_theap_is_unavailable(theap)))) {
+    target = mi_heap_main();
+    if (heap == target) return true;
+  }
+  _mi_error_message(EINVAL, "cannot reallocate block %p from heap %p into target heap %p\n", p, heap, target);
+  errno = EINVAL;
+  return false;
+}
+
 static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_pre, size_t* pusable_size_post) mi_attr_noexcept {
   // if p == NULL then behave as malloc.
   // else if size == 0 then reallocate to a zero-sized block (and don't return NULL, just as mi_malloc(0)).
@@ -582,8 +595,8 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   else {
     page = mi_ptr_page_validate(p,"mi_realloc");
-    if mi_unlikely(page==NULL) {  // invalid pointer
-      if (pusable_size_pre!=NULL) { *pusable_size_pre = 0; }
+    if mi_unlikely(page==NULL || !mi_realloc_check_same_heap(theap,page,p)) {
+      if (pusable_size_pre!=NULL) { *pusable_size_pre = (page == NULL ? 0 : _mi_page_usable_size(page,p)); }
       if (pusable_size_post!=NULL) { *pusable_size_post = 0; }
       return NULL;
     }
@@ -594,22 +607,11 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   // check if we can reuse the existing block
   if mi_unlikely(newsize>0 && mi_realloc_is_in_place(page,size,newsize)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
     mi_assert_internal(page!=NULL); // note: page!=NULL (since if p==NULL, we have size=0 and size>=newsize>0
-    #if MI_THEAP_INITASNULL
-    if (theap!=NULL)
-    #endif
-    {
-      if (mi_page_heap(page)==mi_theap_heap_peek(theap)) {  // and within the same heap
-        mi_assert_internal(p!=NULL);
-        // todo: do not track as the usable size is still the same in the free; adjust potential padding?
-        // mi_track_resize(p,size,newsize)
-        // if (newsize < size) { mi_track_mem_noaccess((uint8_t*)p + newsize, size - newsize); }
-        if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
-        mi_realloc_shrink_in_place(page, p, newsize, size);
-        void* const q = mi_ptr_bounded(p, mi_bounds_user_size(newsize));
-        if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
-        return q;
-      }
-    }
+    if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
+    mi_realloc_shrink_in_place(page, p, newsize, size);
+    void* const q = mi_ptr_bounded(p, mi_bounds_user_size(newsize));
+    if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
+    return q;
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763
