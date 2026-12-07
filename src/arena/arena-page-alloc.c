@@ -761,8 +761,12 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size) {
   mi_memid_t* const memid = &page->memid;
   if (memid->memkind == MI_MEM_ARENA) {
     const size_t slices = _mi_slice_count_of_size(size);
-    if (slices <= memid->mem.arena.slice_count) return true;
-    return _mi_arena_try_extend(memid, slices - memid->mem.arena.slice_count);
+    if (slices <= memid->mem.arena.slice_count) {
+      return true;
+    }
+    else {
+      return _mi_arena_try_extend(memid, slices - memid->mem.arena.slice_count);
+    }
   }
   else if (memid->memkind == MI_MEM_OS) {
     const size_t prefix = mi_addr(mi_page_slice_start(page)) - mi_addr(memid->mem.os.base);
@@ -780,13 +784,10 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size) {
   }
 }
 
-bool _mi_arenas_page_try_extend(mi_theap_t* theap, mi_page_t* page, size_t block_size)
+bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size)
 {
   mi_assert_internal(mi_page_is_owned(page));
-  mi_assert_internal(mi_page_is_abandoned(page) || (mi_page_thread_id(page) == _mi_thread_id() && mi_page_theap(page) == theap));
-  mi_assert_internal(theap!=NULL);
-  mi_assert_internal(mi_theap_matches_thread(theap));
-  mi_assert_internal(mi_page_heap(page) == mi_theap_heap_peek(theap)); // no cross-heap extend
+  mi_assert_internal(mi_page_is_abandoned(page) || mi_page_thread_id(page) == _mi_thread_id());
   mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
   mi_assert_internal(mi_page_block_size(page) < block_size);
 
@@ -800,12 +801,13 @@ bool _mi_arenas_page_try_extend(mi_theap_t* theap, mi_page_t* page, size_t block
   #if MI_FREE_IS_CHECKED
   mi_atomic_store_relaxed(&page->capacity_size, block_size);
   #endif
-  mi_theap_stat_increase(theap, page_committed, extra);
+  mi_heap_t* const heap = mi_page_heap(page);
+  mi_heap_stat_increase(heap, page_committed, extra);
   #if MI_STATS
-  mi_theap_stat_increase(theap, allocated, extra);
-  mi_theap_stat_increase(theap, malloc_huge, extra);
+  mi_heap_stat_increase(heap, allocated, extra);
+  mi_heap_stat_increase(heap, malloc_huge, extra);
   #if MI_STATS==1
-  mi_theap_stat_counter_increase(theap, malloc_requested, extra);
+  mi_heap_stat_counter_increase(heap, malloc_requested, extra);
   #endif
   #endif
   return true;
