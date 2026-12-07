@@ -501,6 +501,41 @@ static void* mi_os_prim_alloc_at(mi_subproc_t* subproc, void* hint_addr, size_t 
   return p;
 }
 
+// Extend the committed suffix; both ends are byte offsets from the original mapping base.
+bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end) {
+  const size_t reserved = mi_memid_os_size(*memid);
+  mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved && committed_end < new_end);
+  mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0);
+  if (!mi_os_mem_config()->has_partial_free || memid->is_pinned || memid->is_memtag ||
+      !mi_memid_os_size_fits(new_end) || new_end > UINTPTR_MAX - mi_addr(memid->mem.os.base)) return false;
+
+  uint8_t* const base = (uint8_t*)memid->mem.os.base;
+  const size_t extra = (new_end > reserved ? new_end - reserved : 0);
+  if (extra > 0) {
+    // A non-fixed hint cannot replace a live mapping. Discard any non-adjacent result.
+    bool large = false, zero = false;
+    void* p = NULL;
+    mi_os_stat_counter_increase(subproc, mmap_calls, 1);
+    if (_mi_prim_alloc(base + reserved, extra, 1, true, false, &large, &zero, &p) != 0) return false;
+    if (p != base + reserved) {
+      if (p!=NULL) { mi_os_prim_free_no_stat(p, extra); }
+      return false;
+    }
+  }
+  const size_t slack = mi_min(reserved, new_end) - committed_end;
+  if (slack > 0 && !_mi_os_commit(subproc, base + committed_end, slack, NULL)) {
+    if (extra > 0) { mi_os_prim_free_no_stat(base + reserved, extra); }
+    return false;
+  }
+  if (extra > 0) {
+    mi_os_stat_increase(subproc, reserved, extra);
+    mi_os_stat_increase(subproc, committed, extra);
+    memid->mem.os.psize = mi_memid_os_pages(new_end);
+  }
+  mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) + slack + extra);
+  return true;
+}
+
 static void* mi_os_prim_alloc(mi_subproc_t* subproc, size_t size, size_t try_alignment, bool commit, bool allow_large, bool* is_large, bool* is_zero) {
   return mi_os_prim_alloc_at(subproc, NULL /* hint addr */, size, try_alignment, commit, allow_large, is_large, is_zero);
 }

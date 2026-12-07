@@ -8,6 +8,7 @@
 #include "mimalloc/prim/prim.h"
 #include "mimalloc/prim/prim-tls.h"  // _mi_theap_default
 #include "mimalloc/prim/os.h"
+#include "mimalloc/util/memid.h"
 #include "testhelper.h"
 
 static mi_subproc_t test_subproc;
@@ -1149,7 +1150,26 @@ static bool test_efault(bool (*test)(void)) {
   #endif
 }
 
+static bool test_os_extend(void) {
+  if (!mi_process_get_sealed_once()->os_mem_config.has_partial_free || _mi_os_has_memtag()) return true;
+  mi_subproc_t* const subproc = _mi_subproc_main();
+  const size_t unit = _mi_os_page_size();
+  mi_memid_t memid;
+  uint8_t* const p = (uint8_t*)_mi_os_alloc_aligned(subproc, 3*unit, unit, false, false, &memid);
+  if (p==NULL) return false;
+  bool ok = _mi_os_try_extend(subproc, &memid, 0, 3*unit);
+  if (ok) {
+    p[unit] = 42;
+    mi_memid_t first = _mi_memid_create_os(p, unit, unit, false, false);
+    ok = (!_mi_os_try_extend(subproc, &first, unit, 2*unit) &&
+          mi_memid_os_size(first) == unit && p[unit] == 42);
+  }
+  _mi_os_free(subproc, p, 3*unit, memid);
+  return ok;
+}
+
 int main(void) {
+  CHECK("os-extend-preserves-neighbor", test_os_extend());
   CHECK("os-canuse-thp", test_os_canuse_thp());
   CHECK("os-allow-large", test_os_allow_large());
   #if MI_SECURE > 0 && MI_OS_HAS_GUARD_PAGES
