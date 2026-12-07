@@ -568,6 +568,39 @@ void _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t 
   _mi_os_reset(mi_page_subproc(page), (uint8_t*)p + newsize, usable - newsize, true);  // eager as it can be large; aligns inward to whole OS pages
 }
 
+// Try to grow the block `p` in place to `newsize` (and zero from `oldsize` if `zero`).
+// Not with CHERI (as the bounds of `p` cannot be widened) or tracking (as the tracked size is unknown).
+#if MI_CHERI || MI_TRACK_ENABLED
+bool _mi_page_try_grow_in_place(mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero) {
+  MI_UNUSED(page); MI_UNUSED(p); MI_UNUSED(oldsize); MI_UNUSED(newsize); MI_UNUSED(zero);
+  return false;
+}
+#else
+// Grow the block of an owned singleton `page` in place to `newsize`.
+static bool mi_page_singleton_try_grow(mi_page_t* page, size_t newsize) {
+  const size_t block_size = _mi_os_good_alloc_size(newsize + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
+  if (block_size > mi_page_block_size(page) && !_mi_arenas_page_try_extend(page, block_size)) return false;
+  #if MI_PADDING
+  mi_page_block_setup_padding(page, (mi_block_t*)mi_page_start(page), newsize + MI_PADDING_SIZE);
+  #endif
+  return true;
+}
+
+// Only if `p` is at the start of a singleton page that is abandoned (and can be claimed) or owned by this thread.
+bool _mi_page_try_grow_in_place(mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero) {
+  mi_assert_internal(mi_page_is_singleton(page));
+  mi_assert_internal(page->slice_pcommitted == 0);  // singletons are always fully committed
+  if (p != mi_page_start(page) || newsize > MI_MAX_ALLOC_SIZE) return false;
+  // claiming an abandoned page fails if it is concurrently visited; a page owned by another thread cannot grow
+  const bool claimed = (mi_page_is_abandoned(page) && mi_page_claim_ownership(page));
+  if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return false;
+  const bool grown = mi_page_singleton_try_grow(page, newsize);
+  if (claimed) { _mi_abandoned_page_unown(page, NULL); }  // never frees the page as `p` is live
+  if (grown && zero) { mi_memzero((uint8_t*)p + oldsize, _mi_page_usable_size(page,p) - oldsize); }
+  return grown;
+}
+#endif
+
 mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p) {
   const mi_heap_t* target = mi_theap_get_heap(theap);
   // A fresh default theap and the detached allocator both allocate in the main heap.
@@ -586,7 +619,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   // else if size == 0 then reallocate to a zero-sized block (and don't return NULL, just as mi_malloc(0)).
   // (this means that returning NULL always indicates an error, and `p` will not have been freed in that case.)
   // `oldsize` is clamped to the usable size; we copy up to `min(oldsize,newsize)` and zero from there up to the usable size.
-  const mi_page_t* page;
+  mi_page_t* page;
   size_t size;
   if (p==NULL) {
     page = NULL;
@@ -608,10 +641,14 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   if mi_unlikely(newsize>0 && mi_realloc_can_shrink_in_place(page,size,newsize)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
     mi_assert_internal(page!=NULL); // note: page!=NULL (since if p==NULL, we have size=0 and size>=newsize>0
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
-    mi_page_reset_tail(page, p, newsize, size);
+    mi_page_try_reset_tail(page, p, newsize, size);
     void* const q = mi_ptr_bounded(p, mi_bounds_user_size(newsize));
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
     return q;
+  }
+  if mi_unlikely(mi_realloc_try_grow_in_place(page,p,size,oldsize,newsize,zero)) {  // note: page!=NULL as size > 0
+    if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,p); }
+    return p;
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763

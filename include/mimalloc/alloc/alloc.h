@@ -24,6 +24,7 @@ struct mi_singleton_align_s {
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
 bool                   _mi_page_can_reset_tail(const mi_page_t* page);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
+bool                   _mi_page_try_grow_in_place(mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
 bool                   _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p);
@@ -72,8 +73,15 @@ static inline bool mi_realloc_can_shrink_in_place(const mi_page_t* page, size_t 
 }
 
 // If reallocated to a smaller size, potentially reset memory in the unused tail for huge blocks.
-static inline void mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
+static inline void mi_page_try_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
   if mi_unlikely(usable > MI_LARGE_MAX_OBJ_SIZE && newsize < usable) { _mi_page_reset_tail(page, p, newsize, usable); }
+}
+
+// Try to grow a block `p` of `size` usable bytes in `page` in place to `newsize` (and zero from `oldsize` if `zero`).
+// Only huge blocks in a singleton page that is abandoned or owned by this thread can grow in place.
+static inline bool mi_realloc_try_grow_in_place(mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
+  if mi_likely(newsize <= size || size <= MI_LARGE_MAX_OBJ_SIZE) return false;
+  return _mi_page_try_grow_in_place(page, p, oldsize, newsize, zero);
 }
 
 // ---------------------------------------------------------------------------

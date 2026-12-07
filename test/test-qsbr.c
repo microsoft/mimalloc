@@ -383,6 +383,46 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
   return true;
 }
 
+static mi_heap_t* grow_heap;
+static bool grow_protected;
+static bool remote_grow(void) {
+  const size_t size = mi_usable_size(remote_block);
+  uint8_t* p = (uint8_t*)mi_heap_realloc(grow_heap, remote_block, size + MI_MiB);
+  require(p != NULL && p[0] == 1 && p[size-1] == 1);
+  // a singleton owned by another thread cannot grow in place
+  if (grow_protected) { require(p != remote_block); }
+  remote_block = p;
+  return true;
+}
+
+static bool test_singleton_grow(bool protected_heap) {
+  mi_heap_t* heap = (protected_heap ? mi_heap_new_qsbr() : mi_heap_new());
+  require(heap != NULL);
+  const long previous = mi_option_get(mi_option_page_full_retain);
+  mi_option_set(mi_option_page_full_retain, 0);
+  mi_theap_t* theap = mi_heap_get_theap(heap);
+  mi_option_set(mi_option_page_full_retain, previous);
+  require(theap != NULL && theap->allow_page_abandon);
+  const size_t size = 8*MI_MiB;
+  uint8_t* p = (uint8_t*)mi_heap_malloc(heap, size);
+  require(p != NULL);
+  mi_page_t* page = mi_ptr_page(p);
+  require(mi_page_is_singleton(page) && mi_page_is_abandoned(page) == !protected_heap);
+  memset(p, 1, size);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, size + MI_MiB);
+  require(q != NULL && q[0] == 1 && q[size-1] == 1 && mi_usable_size(q) >= size + MI_MiB);
+  require(mi_page_is_abandoned(mi_ptr_page(q)) == !protected_heap);
+  memset(q, 1, mi_usable_size(q));
+  remote_block = q;
+  grow_heap = heap;
+  grow_protected = protected_heap;
+  require(mi_run_on_thread(&remote_grow));
+  mi_free(remote_block);
+  qsbr_complete();
+  mi_heap_destroy(heap);
+  return true;
+}
+
 static bool test_reuse(bool remote) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
@@ -949,6 +989,8 @@ int main(void) {
   CHECK_THREADS("QSBR OS singleton stays owned and is collected by huge allocations", test_singleton_retention(true, true));
   CHECK_THREADS("unprotected arena singleton still abandons and frees remotely", test_singleton_retention(false, false));
   CHECK_THREADS("unprotected OS singleton still abandons and frees remotely", test_singleton_retention(true, false));
+  CHECK_THREADS("QSBR singleton grows in place only on the owning thread", test_singleton_grow(true));
+  CHECK_THREADS("unprotected singleton can grow on any thread", test_singleton_grow(false));
   CHECK("local reuse starts a new grace period", test_reuse(false));
   CHECK_THREADS("remote reuse starts a new grace period", test_reuse(true));
   CHECK_THREADS("reclaim preserves goal, appends at tail, and stops behind an unfinished head", test_reclaim());

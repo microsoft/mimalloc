@@ -367,13 +367,17 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
   if (p == NULL) return mi_theap_malloc_zero_aligned_at(theap,newsize,alignment,offset,zero,NULL);
   const size_t size = mi_usable_size(p);
   if (oldsize > size) { oldsize = size; }
-  const mi_page_t* const page = mi_ptr_page(p);
+  mi_page_t* const page = mi_ptr_page(p);
   if mi_unlikely(page == NULL || !mi_realloc_check_same_heap(theap,page,p)) return NULL;
-  if (mi_realloc_can_shrink_in_place(page,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
+  const bool is_aligned = (((mi_addr(p) + offset) & (alignment-1)) == 0);
+  if (is_aligned && mi_realloc_can_shrink_in_place(page,size,newsize)) {
     // reallocation still fits, is aligned, in the same heap, and has not too much waste
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
-    mi_page_reset_tail(page, p, newsize, size);
+    mi_page_try_reset_tail(page, p, newsize, size);
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
+  }
+  else if (is_aligned && mi_realloc_try_grow_in_place(page,p,size,oldsize,newsize,zero)) {
+    return p;
   }
   else {
     // note: we don't zero allocate upfront so we only zero initialize the expanded part (at the cost of calling mi_usable_size)

@@ -581,6 +581,21 @@ int main(void) {
     mi_free(r);
   };
 
+  CHECK_BODY("realloc-grow-huge") {  // huge blocks may grow in place
+    uint8_t* p = (uint8_t*)mi_malloc_aligned(8*MI_MiB, 64);
+    result = (p != NULL);
+    if (result) { memset(p, 1, mi_usable_size(p)); }
+    for (int i = 0; i < 8 && result; i++) {
+      const size_t usable  = mi_usable_size(p);
+      const size_t newsize = usable + usable/4 + 1;
+      uint8_t* q = (uint8_t*)(i%2==0 ? mi_rezalloc(p, usable, newsize) : mi_rezalloc_aligned(p, usable, newsize, 64));
+      result = (q != NULL && mi_usable_size(q) >= newsize && ((uintptr_t)q % 64) == 0 &&
+                mem_has_vals(q, usable, 1) && mem_is_zero(q + usable, mi_usable_size(q) - usable));
+      if (q != NULL) { memset(q, 1, mi_usable_size(q)); p = q; }
+    }
+    mi_free(p);
+  };
+
   CHECK_BODY("reallocarray-null-sizezero") {
     void* p = mi_reallocarray(NULL,0,16);  // issue #574
     result = (p != NULL && errno == 0);
