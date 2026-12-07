@@ -605,10 +605,10 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   if (oldsize > size) { oldsize = size; }
   // check if we can reuse the existing block
-  if mi_unlikely(newsize>0 && mi_realloc_is_in_place(page,size,newsize)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
+  if mi_unlikely(newsize>0 && mi_realloc_can_shrink_in_place(page,size,newsize)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
     mi_assert_internal(page!=NULL); // note: page!=NULL (since if p==NULL, we have size=0 and size>=newsize>0
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
-    mi_realloc_shrink_in_place(page, p, newsize, size);
+    mi_page_reset_tail(page, p, newsize, size);
     void* const q = mi_ptr_bounded(p, mi_bounds_user_size(newsize));
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
     return q;

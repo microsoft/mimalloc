@@ -64,16 +64,16 @@ static inline bool mi_realloc_check_same_heap(mi_theap_t* theap, const mi_page_t
 #ifndef MI_REALLOC_SHRINK_FACTOR
 #define MI_REALLOC_SHRINK_FACTOR 8     // size - (size/MI_REALLOC_SHRINK_FACTOR) is the maximum allowed waste when shrinking
 #endif
-static inline bool mi_realloc_is_in_place(const mi_page_t* page, size_t size, size_t newsize) {
-  if mi_likely(newsize > size) return false;                                  // grow
+static inline bool mi_realloc_can_shrink_in_place(const mi_page_t* page, size_t size, size_t newsize) {
+  if mi_likely(newsize > size) return false;                                             // grow
   if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page)) return false;  // keep `mi_free_sized(p,newsize)` valid
-  if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true; // not too much waste
+  if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true;           // not too much waste
   return (newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2 && _mi_page_can_reset_tail(page));  // huge singleton pages
 }
 
-// Shrink a block in place; for huge blocks we reset the unused tail.
-static inline void mi_realloc_shrink_in_place(const mi_page_t* page, void* p, size_t newsize, size_t size) {
-  if mi_unlikely(size > MI_LARGE_MAX_OBJ_SIZE && newsize < size) { _mi_page_reset_tail(page, p, newsize, size); }
+// If reallocated to a smaller size, potentially reset memory in the unused tail for huge blocks.
+static inline void mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
+  if mi_unlikely(usable > MI_LARGE_MAX_OBJ_SIZE && newsize < usable) { _mi_page_reset_tail(page, p, newsize, usable); }
 }
 
 // ---------------------------------------------------------------------------

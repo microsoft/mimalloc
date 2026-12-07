@@ -369,10 +369,10 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
   if (oldsize > size) { oldsize = size; }
   const mi_page_t* const page = mi_ptr_page(p);
   if mi_unlikely(page == NULL || !mi_realloc_check_same_heap(theap,page,p)) return NULL;
-  if (mi_realloc_is_in_place(page,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
+  if (mi_realloc_can_shrink_in_place(page,size,newsize) && ((mi_addr(p) + offset) & (alignment-1)) == 0) {
     // reallocation still fits, is aligned, in the same heap, and has not too much waste
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }
-    mi_realloc_shrink_in_place(page, p, newsize, size);
+    mi_page_reset_tail(page, p, newsize, size);
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
   }
   else {
