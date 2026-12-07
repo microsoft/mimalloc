@@ -42,6 +42,8 @@ we therefore test the API over various inputs. Please add more tests :-)
 #include "mimalloc/prim/prim-mte.h"  // mi_ptr_with_memtag, mi_ptr_memtag, mi_ptr_memtag_meta
 
 #include "testhelper.h"
+#include "mimalloc/heap/page-map.h"
+#include "mimalloc/heap/process.h"
 
 
 // ---------------------------------------------------------------------------
@@ -58,6 +60,8 @@ bool test_stl_theap_allocator1(void);
 bool test_stl_theap_allocator2(void);
 bool test_stl_theap_allocator3(void);
 bool test_stl_theap_allocator4(void);
+
+static bool test_default_pool_metadata(void);
 
 static bool test_zero_aligned_first(void);
 static bool test_aligned_all(void);
@@ -109,6 +113,7 @@ static bool mem_is_zero(const void* p, size_t size) {
 // Main testing
 // ---------------------------------------------------------------------------
 int main(void) {
+  CHECK_THREADS("metadata-default-pool-owner-and-exit", test_default_pool_metadata());
   mi_options_print();
   mi_option_disable(mi_option_verbose);
 
@@ -1536,4 +1541,49 @@ static bool test_heap_delete_concurrent_free(void) {
   }
   mi_option_set(mi_option_disallow_arena_alloc, disallow_arena_alloc);
   return true;
+}
+
+static mi_heap_t* default_pool_test_heap;
+static void* default_pool_live;
+static bool default_pool_worker_ok;
+static void default_pool_metadata_worker(size_t id) {
+  (void)id;
+  default_pool_live = mi_heap_malloc(default_pool_test_heap, 73);
+  mi_theap_t* state = mi_heap_theap(default_pool_test_heap);
+  mi_page_t* page = mi_ptr_page(state);
+  default_pool_worker_ok = (default_pool_live != NULL && page != NULL && page->theap == _mi_theap_main());
+  // The user allocation survives the allocating thread's exit.
+}
+static bool test_default_pool_metadata(void) {
+  #if MI_SECURE != 0
+  return true; // secure builds deliberately retain the original metadata path
+  #else
+  mi_thread_init();
+  mi_theap_t* pool = _mi_theap_main();
+  mi_heap_t* a = mi_heap_new();
+  if (a == NULL) return false;
+  mi_theap_t* ta = mi_heap_theap(a);
+  bool ok = (mi_ptr_page(ta)->theap == pool);
+  mi_theap_t* previous = mi_theap_set_default(ta);
+  mi_heap_t* b = mi_heap_new();
+  if (b == NULL) { mi_theap_set_default(previous); mi_heap_destroy(a); return false; }
+  mi_theap_t* tb = mi_heap_theap(b);
+  // An overridden default must not make metadata depend on that private heap.
+  ok = ok && (mi_ptr_page(tb)->theap == pool);
+  mi_theap_set_default(previous);
+  mi_heap_destroy(b);
+  mi_heap_destroy(a);
+  default_pool_test_heap = mi_heap_new();
+  if (default_pool_test_heap == NULL) return false;
+  default_pool_worker_ok = false;
+  default_pool_live = NULL;
+  const test_worker_t work = { &default_pool_metadata_worker, 0 };
+  test_thread_t thread;
+  if (!test_thread_start(&thread, &work)) { mi_heap_destroy(default_pool_test_heap); return false; }
+  test_thread_join(thread);
+  ok = ok && default_pool_worker_ok;
+  mi_heap_delete(default_pool_test_heap);
+  mi_free(default_pool_live);
+  return ok;
+  #endif
 }

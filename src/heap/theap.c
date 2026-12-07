@@ -372,7 +372,29 @@ mi_theap_t* _mi_theap_alloc(mi_heap_t* heap, mi_tld_t* tld) {
   mi_theap_t* theap;
 
   if (heap->exclusive_arena == NULL) {
-    theap = (mi_theap_t*)_mi_meta_zalloc(heap->subproc, sizeof(mi_theap_t), &memid);
+    // Experimental initialized-thread path. Keep bootstrap, other subprocesses,
+    // detached metadata allocators, and secure builds on the original allocator.
+    mi_theap_t* default_pool = NULL;
+    #if MI_SECURE == 0
+    mi_subproc_t* main_subproc = _mi_subproc_main();
+    if (_mi_thread_is_initialized() && heap->subproc == main_subproc &&
+        tld->subproc == main_subproc && tld->thread_id != MI_THREAD_ID_DETACHED &&
+        heap != main_subproc->heap_main) {
+      default_pool = _mi_theap_main();
+      if (default_pool != NULL &&
+          (default_pool->tld != tld || mi_theap_heap_peek(default_pool) != main_subproc->heap_main)) {
+        default_pool = NULL;
+      }
+    }
+    #endif
+    if (default_pool != NULL) {
+      // Preserve the original zero-initialization contract; only placement changes.
+      theap = (mi_theap_t*)mi_theap_zalloc(default_pool, sizeof(mi_theap_t));
+      memid = (theap == NULL ? _mi_memid_none() : _mi_memid_create_malloc(theap, sizeof(mi_theap_t), true));
+    }
+    else {
+      theap = (mi_theap_t*)_mi_meta_zalloc(heap->subproc, sizeof(mi_theap_t), &memid);
+    }
   }
   else {
     // theaps associated with a specific arena are allocated in that arena
