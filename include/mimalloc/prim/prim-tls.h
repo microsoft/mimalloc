@@ -364,10 +364,36 @@ static inline mi_ptr_signed(mi_theap_t) mi_prim_theap_cached_raw(void) {
 // We try to use direct slots (64 available), but can also use the expansion slots (upto 1024 extra available)
 // See <https://www.geoffchappell.com/studies/windows/km/ntoskrnl/inc/api/pebteb/teb/index.htm> for the offsets.
 #if MI_SIZE_SIZE==4
+#define MI_TLS_DIRECT_FIRST      (0x0E10 / MI_SIZE_SIZE)
 #define MI_TLS_EXPANSION_SLOT    (0x0F94 / MI_SIZE_SIZE)
 #else
+#define MI_TLS_DIRECT_FIRST      (0x1480 / MI_SIZE_SIZE)
 #define MI_TLS_EXPANSION_SLOT    (0x1780 / MI_SIZE_SIZE)
 #endif
+#define MI_TLS_DIRECT_SLOTS      (64)
+#define MI_TLS_EXPANSION_SLOTS   (1024)
+
+// Win32 TLS keys for `util/threadlocal.c`; with MinGW `__thread` is emulated and can be unavailable
+// in the thread detach callback (issue #1538). Created lazily, like `mi_pthread_key_set`.
+#define MI_WIN_TLS_KEY_INVALID   TLS_OUT_OF_INDEXES
+
+mi_decl_noinline bool _mi_win_tls_key_create(DWORD* pkey, void* init);
+void _mi_win_tls_key_delete(DWORD* pkey);
+
+// read the TEB directly as `TlsGetValue` resets the last error
+static inline void* mi_win_tls_key_get(DWORD key) {
+  if mi_likely(key < MI_TLS_DIRECT_SLOTS) return mi_prim_tls_slot(MI_TLS_DIRECT_FIRST + key);
+  void** const eslots = (void**)mi_prim_tls_slot(MI_TLS_EXPANSION_SLOT);  // allocated on the first `TlsSetValue` in this thread
+  if mi_unlikely(key == MI_WIN_TLS_KEY_INVALID) return NULL;
+  if mi_unlikely(eslots==NULL) return NULL;
+  return eslots[key - MI_TLS_DIRECT_SLOTS];
+}
+
+static inline bool mi_win_tls_key_set(DWORD* pkey, void* val) {
+  if mi_likely(*pkey!=MI_WIN_TLS_KEY_INVALID) { return (TlsSetValue(*pkey,val) != 0); }
+  else if (val!=NULL) { return _mi_win_tls_key_create(pkey,val); }
+  else return true;
+}
 
 extern mi_decl_hidden _Atomic(size_t) _mi_theap_default_slot;
 extern mi_decl_hidden _Atomic(size_t) _mi_theap_cached_slot;
