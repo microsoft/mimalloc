@@ -110,6 +110,24 @@ static bool test_bitmap_ranges(void) {
   return result;
 }
 
+static bool test_bbitmap_claim_across_chunks(void) {
+  const size_t bits = 3 * MI_BCHUNK_BITS;
+  mi_bbitmap_t* bitmap = (mi_bbitmap_t*)mi_malloc_aligned(mi_bbitmap_size(bits, NULL), MI_BCHUNK_SIZE);
+  if (bitmap == NULL) return false;
+  mi_bbitmap_init(_mi_subproc(), bitmap, bits, false);
+  const size_t start = MI_BCHUNK_BITS - 3;
+  const size_t n = MI_BCHUNK_BITS + 6;
+  mi_bbitmap_setN(bitmap, start, n - 1);
+  bool ok = (!mi_bbitmap_try_clearN(bitmap, start, n) &&
+             mi_bbitmap_is_clearN(bitmap, start - 1, 1) && mi_bbitmap_is_setN(bitmap, start, n - 1) &&
+             mi_bbitmap_is_clearN(bitmap, start + n - 1, 1));
+  mi_bbitmap_setN(bitmap, start + n - 1, 2);
+  ok = ok && mi_bbitmap_try_clearN(bitmap, start, n) && mi_bbitmap_is_clearN(bitmap, start, n) &&
+       mi_bbitmap_is_setN(bitmap, start + n, 1);
+  mi_free(bitmap);
+  return ok;
+}
+
 static bool test_bbitmap_find(void) {
   const size_t bits = 3 * MI_BCHUNK_BITS;
   mi_bbitmap_t* bitmap = (mi_bbitmap_t*)mi_malloc_aligned(mi_bbitmap_size(bits, NULL), MI_BCHUNK_SIZE);
@@ -193,6 +211,7 @@ int main(void) {
   CHECK("bitmap-chunk-find", test_chunk_find());
   CHECK("bitmap-ranges", test_bitmap_ranges());
   CHECK("bitmap-binned-find", test_bbitmap_find());
+  CHECK("bitmap-claim-across-chunks", test_bbitmap_claim_across_chunks());
   CHECK("bitmap-binned-find-tail", test_bbitmap_find_tail());
   CHECK("bitmap-binned-find-sparse", test_bbitmap_find_sparse());
   return print_test_summary();

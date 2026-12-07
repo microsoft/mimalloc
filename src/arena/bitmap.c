@@ -687,10 +687,25 @@ bool mi_bbitmap_try_clearNC(mi_bbitmap_t* bbitmap, size_t idx, size_t n) {
     // may have raced with a clearer (in on_find) so set the chunkmap bit conservatively
     mi_bbitmap_chunkmap_set(bbitmap, chunk_idx, false);
   }
-  // note: we don't set the size class for an explicit try_clearN (only used by purging)
+  // An explicit claim does not choose a size class.
   return cleared;
 }
 
+bool mi_bbitmap_try_clearN(mi_bbitmap_t* bbitmap, size_t idx, size_t n) {
+  const size_t maxbits = mi_bbitmap_max_bits(bbitmap);
+  if (n == 0 || idx >= maxbits || n > maxbits - idx) return false;
+  size_t claimed = 0;
+  while (claimed < n) {
+    const size_t pos = idx + claimed;
+    const size_t count = mi_min(n - claimed, MI_BCHUNK_BITS - pos % MI_BCHUNK_BITS);
+    if (!mi_bbitmap_try_clearNC(bbitmap, pos, count)) {
+      if (claimed > 0) { mi_bbitmap_setN(bbitmap, idx, claimed); }
+      return false;
+    }
+    claimed += count;
+  }
+  return true;
+}
 
 
 // ------- mi_bbitmap_is_xset ---------------------------------------
@@ -853,38 +868,6 @@ bool mi_bbitmap_try_find_and_clearNC(mi_bbitmap_t* bbitmap, size_t tseq, size_t 
   mi_bbitmap_try_find_and_clear for huge objects spanning multiple chunks
 -------------------------------------------------------------------------------- */
 
-// Try to atomically clear `n` bits starting at `chunk_idx` where `n` can span over multiple chunks
-static bool mi_bbitmap_try_clearN_(mi_bbitmap_t* bbitmap, size_t chunk_idx, size_t n) {
-  mi_assert_internal((chunk_idx * MI_BCHUNK_BITS) + n <= mi_bbitmap_max_bits(bbitmap));
-  size_t m = n;      // bits to go
-  size_t count = 0;  // chunk count
-  while (m > 0) {
-    mi_bchunk_t* chunk = &bbitmap->chunks[chunk_idx + count];
-    bool did_temp_clear_bits = false;
-    if (!mi_bchunk_try_clearN(chunk, 0, (m > MI_BCHUNK_BITS ? MI_BCHUNK_BITS : m), NULL, &did_temp_clear_bits)) {
-      if (did_temp_clear_bits) {
-        // may have raced with a clearer (in on_find) so set the chunkmap bit conservatively
-        mi_bbitmap_chunkmap_set(bbitmap, chunk_idx + count, false);
-      }
-      goto rollback;
-    }
-    m = (m <= MI_BCHUNK_BITS ? 0 : m - MI_BCHUNK_BITS);
-    count++;
-  }
-  return true;
-
-rollback:
-  // we only need to reset chunks the we just fully cleared
-  while (count > 0) {
-    count--;
-    mi_bchunk_t* chunk = &bbitmap->chunks[chunk_idx + count];
-    mi_bchunk_setN(chunk, 0, MI_BCHUNK_BITS, NULL);
-    // since we may race with clearing, we need to set the chunkmap conservatively
-    mi_bbitmap_chunkmap_set(bbitmap, chunk_idx + count, false);
-  }
-  return false;
-}
-
 // Go through the bbitmap to find a sequence of `n` bits and clear them atomically where `n > MI_ARENA_MAX_CHUNK_OBJ_SIZE`
 // Since these are very large object allocations we always search from the start and only consider starting at the start
 // of a chunk (for fragmentation and efficiency).
@@ -927,7 +910,7 @@ bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t 
     // did we find a suitable range?
     if (count == chunk_req) {
       // now try to claim it!
-      if (mi_bbitmap_try_clearN_(bbitmap, chunk_idx, n)) {
+      if (mi_bbitmap_try_clearN(bbitmap, chunk_idx * MI_BCHUNK_BITS, n)) {
         *pidx = (chunk_idx * MI_BCHUNK_BITS);
         // fully used chunks are HUGE, but a partially used last chunk stays NONE so its tail can still be found
         const bool last_is_full = ((n % MI_BCHUNK_BITS) == 0);

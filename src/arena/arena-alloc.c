@@ -81,15 +81,7 @@ static void mi_arena_stat_touched(mi_arena_t* arena, size_t touched_slices) {
   }
 }
 
-static mi_decl_noinline void* mi_arena_try_alloc_at(
-  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
-{
-  mi_assert_internal(arena!=NULL);
-  mi_assert_internal(slice_count>0);
-  size_t slice_index;
-  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, &slice_index)) return NULL;
-
-  // claimed it!
+static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_t slice_count, bool commit, mi_memid_t* memid) {
   void* p = mi_arena_slice_start(arena, slice_index);
   *memid = mi_memid_create_arena(arena, slice_index, slice_count);
   memid->is_pinned = arena->memid.is_pinned;
@@ -176,6 +168,25 @@ static mi_decl_noinline void* mi_arena_try_alloc_at(
   mi_assert_internal(mi_bitmap_is_setN(arena->slices_dirty, slice_index, slice_count));
 
   return p;
+}
+
+static mi_decl_noinline void* mi_arena_try_alloc_at(
+  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
+{
+  size_t slice_index;
+  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, &slice_index)) return NULL;
+  return mi_arena_alloc_claimed(arena, slice_index, slice_count, commit, memid);
+}
+
+bool _mi_arena_try_alloc_after(mi_memid_t memid, size_t extra_slices, mi_memid_t* tail) {
+  size_t start, count;
+  mi_arena_t* const arena = mi_arena_from_memid(memid, &start, &count);
+  const size_t end = start + count;
+  mi_assert_internal(extra_slices > 0 && end <= arena->slice_count);
+  if (extra_slices > arena->slice_count - end ||
+      count + extra_slices > mi_arena_max_object_size() / MI_ARENA_SLICE_SIZE) return false;
+  if (!mi_bbitmap_try_clearN(arena->slices_free, end, extra_slices)) return false;
+  return (mi_arena_alloc_claimed(arena, end, extra_slices, true, tail) != NULL);
 }
 
 /* -----------------------------------------------------------
