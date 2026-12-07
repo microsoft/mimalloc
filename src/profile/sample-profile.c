@@ -166,7 +166,7 @@ mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, siz
   mi_theap_t* const original_theap = theap;
   theap = mi_theap_init(theap);
   if mi_unlikely(theap==NULL) {
-    if (mi_theap_is_thread_done(original_theap)) { return _mi_theap_malloc_zero(original_theap, size, zero, 0, ppage); }
+    if (mi_theap_is_thread_done(original_theap)) { return _mi_theap_malloc_zero(original_theap, size, mi_singleton_align_none(zero, false), ppage); }
     errno = ENOMEM;
     return NULL;
   }
@@ -175,14 +175,14 @@ mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, siz
     const mi_profile_alloc_info_t info = { ppage, requested_size, alignment, offset };
     const mi_profile_alloc_info_t* const previous = theap->profile_alloc_info;
     theap->profile_alloc_info = &info;
-    void* const p = _mi_theap_malloc_zero(theap, size, zero, 0, ppage);
+    void* const p = _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), ppage);
     theap->profile_alloc_info = previous;
     return p;
   }
   #else
   MI_UNUSED(requested_size); MI_UNUSED(alignment); MI_UNUSED(offset);
   #endif
-  return _mi_theap_malloc_zero(theap, size, zero, 0, ppage);
+  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), ppage);
 }
 
 //----------------------------------------------------------------------------

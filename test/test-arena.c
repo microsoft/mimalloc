@@ -362,18 +362,15 @@ static bool test_singleton_align_offset(mi_theap_t* theap, bool arena) {
   const size_t offset = 4096;
   const size_t alignment = 4*MI_PAGE_ALIGN;
   const size_t block_size = MI_PAGE_ALIGN + offset;
-  mi_page_queue_t* pq = mi_page_queue(theap, MI_LARGE_MAX_OBJ_SIZE + 1);
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, block_size, alignment, offset);
-  if (page == NULL) return false;
-  const size_t countdown = theap->sample_countdown;
-  theap->sample_countdown = block_size;
-  uint8_t* block = (uint8_t*)_mi_page_malloc_zero(theap, page, block_size, false);
-  theap->sample_countdown = countdown;
+  const size_t size = block_size - MI_PADDING_SIZE;
+  mi_page_t* page = NULL;
+  uint8_t* block = (uint8_t*)_mi_theap_malloc_zero(theap, size, mi_singleton_align(alignment, offset, true, false), &page);
+  if (block == NULL) return false;
   uint8_t* p = block + offset;
   mi_page_set_has_interior_pointers(page, true);
   const bool ok = ((page->memid.memkind == MI_MEM_ARENA) == arena && mi_is_aligned(p, alignment) &&
                    mi_ptr_page(block) == page && mi_ptr_page(p) == page && _mi_page_ptr_unalign(page, p) == (mi_block_t*)block &&
-                   mi_usable_size(p) == block_size - MI_PADDING_SIZE - offset);
+                   mi_usable_size(p) >= size - offset && p[0] == 0 && p[size - offset - 1] == 0);
   memset(block, 0, offset);
   memset(p, 0xA5, block_size - MI_PADDING_SIZE - offset);
   mi_free(p);

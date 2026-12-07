@@ -47,6 +47,8 @@ terms of the MIT license. A copy of the license can be found in the file
 // A large memory arena where pages are allocated in.
 typedef struct mi_arena_s mi_arena_t;     // defined below
 
+typedef struct mi_singleton_align_s mi_singleton_align_t;  // defined in alloc/alloc.h
+
 
 // ------------------------------------------------------
 // Heaps contain allocated blocks. Heaps are self-contained

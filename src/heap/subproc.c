@@ -115,11 +115,11 @@ static mi_theap_t* mi_subproc_theap_detached_get_or_init(mi_subproc_t* subproc) 
   return subproc->theap_detached;
 }
 
-void* _mi_detached_malloc(mi_subproc_t* subproc, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) {
+void* _mi_detached_malloc(mi_subproc_t* subproc, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) {
   void* p = NULL;
   mi_lock(&subproc->theap_detached_lock) {
     mi_theap_t* const theap = mi_subproc_theap_detached_get_or_init(subproc);
-    if (theap != NULL) { p = _mi_theap_malloc_zero(theap, size, zero, huge_alignment, ppage); }
+    if (theap != NULL) { p = _mi_theap_malloc_zero(theap, size, singleton_align, ppage); }
   }
   mi_assert_internal(p==NULL || !_mi_meta_is_meta_page(subproc, mi_ptr_page(p)));
   return p;

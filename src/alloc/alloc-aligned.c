@@ -74,7 +74,7 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
     }
     oversize = (size <= MI_SMALL_SIZE_MAX ? MI_SMALL_SIZE_MAX + 1 /* ensure we use generic malloc path */ : size);
     // note: no guarded as alignment > 0
-    p = _mi_theap_malloc_zero(theap, oversize, zero, alignment, &page); // the page block size should be large enough to align in the single huge page block
+    p = _mi_theap_malloc_zero(theap, oversize, mi_singleton_align(alignment, 0, zero, false), &page);
     if (p == NULL) return NULL;
   }
   else {
@@ -165,7 +165,7 @@ static mi_decl_func_align mi_decl_noinline void* mi_theap_malloc_zero_aligned_at
       {
         mi_page_t* page = NULL;
         // This attempt returns or frees p itself; the profiler must not adjust its address.
-        void* p = (class_size == size ? _mi_theap_malloc_zero(theap, size, zero, 0, &page)
+        void* p = (class_size == size ? _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), &page)
                                       : _mi_theap_malloc_with_profile_info(theap, class_size, zero, &page, size, 1, 0));
         if (ppage!=NULL) { *ppage = page; }
         const bool is_aligned_or_null = (mi_addr(p) & (alignment-1))==0;
@@ -204,7 +204,7 @@ static mi_decl_forceinline void* mi_theap_malloc_zero_aligned_at(mi_theap_t* con
 
   // regular blocks are always aligned to the word size, and to MI_MAX_ALIGN_SIZE if at least that large
   if (offset == 0 && (alignment <= sizeof(void*) || (alignment <= MI_MAX_ALIGN_SIZE && size >= alignment))) {
-    return _mi_theap_malloc_zero(theap, size, zero, 0, ppage);
+    return _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), ppage);
   }
 
   const size_t class_size = mi_aligned_class_size(size, alignment, offset);
