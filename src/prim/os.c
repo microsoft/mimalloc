@@ -502,17 +502,19 @@ static void* mi_os_prim_alloc_at(mi_subproc_t* subproc, void* hint_addr, size_t 
 }
 
 // Extend the committed suffix; both ends are byte offsets from the original mapping base.
+// First commit into the existing reservation, and only map adjacent memory beyond it if it can be freed as one.
 bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end) {
   const size_t reserved = mi_memid_os_size(*memid);
   mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved);
   mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0);
-  if (!mi_os_mem_config()->has_partial_free || memid->is_pinned || memid->is_memtag ||
+  if (memid->is_pinned || memid->is_memtag ||
       !mi_memid_os_size_fits(new_end) || new_end > UINTPTR_MAX - mi_addr(memid->mem.os.base)) return false;
   if (new_end <= committed_end) return true;
 
   uint8_t* const base = (uint8_t*)memid->mem.os.base;
   const size_t extra = (new_end > reserved ? new_end - reserved : 0);
   if (extra > 0) {
+    if (!mi_os_mem_config()->has_partial_free) return false;  // the adjacent mapping must be freed with the base
     // A non-fixed hint cannot replace a live mapping. Discard any non-adjacent result.
     bool large = false, zero = false;
     void* p = NULL;

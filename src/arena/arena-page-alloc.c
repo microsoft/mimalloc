@@ -772,11 +772,9 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size) {
     const size_t prefix = mi_addr(mi_page_slice_start(page)) - mi_addr(memid->mem.os.base);
     if (size > MI_MAX_ALLOC_SIZE - prefix) return false;
     const size_t end = mi_align_up(prefix + size, _mi_os_page_size());
-    #if MI_PAGE_META_OS_IS_SEPARATED
-    const size_t committed_end = prefix + mi_memid_os_committed(*memid);  // only data pages are charged
-    #else
-    const size_t committed_end = mi_memid_os_size(*memid);  // only an alignment prefix may be decommitted
-    #endif
+    // the committed range ends at `prefix + committed` (as the separated page meta is not charged and a decommitted alignment
+    // prefix is subtracted); clamped as a prefix that stays accessible after decommit is still counted.
+    const size_t committed_end = mi_min(prefix + mi_memid_os_committed(*memid), mi_memid_os_size(*memid));
     return _mi_os_try_extend(mi_page_subproc(page), memid, committed_end, end);
   }
   else {
