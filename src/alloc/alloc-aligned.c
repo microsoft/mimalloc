@@ -59,7 +59,7 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
   mi_assert_internal(size <= (MI_MAX_ALLOC_SIZE - MI_PADDING_SIZE));
   mi_assert_internal(mi_alignment_is_valid(alignment));
 
-  void* p;
+  mi_singleton_align_t singleton_align = mi_singleton_align_none(zero, false);
   size_t oversize;
   mi_page_t* page;
   if mi_unlikely(alignment > MI_PAGE_MAX_OVERALLOC_ALIGN) {
@@ -73,18 +73,16 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
       return NULL;
     }
     oversize = (size <= MI_SMALL_SIZE_MAX ? MI_SMALL_SIZE_MAX + 1 /* ensure we use generic malloc path */ : size);
-    // note: no guarded as alignment > 0
-    p = _mi_theap_malloc_zero(theap, oversize, mi_singleton_align(alignment, 0, zero, false), &page);
-    if (p == NULL) return NULL;
+    singleton_align = mi_singleton_align(alignment, 0, zero, false);
   }
   else {
     // otherwise over-allocate
     mi_assert_internal(size <= (MI_MAX_ALLOC_SIZE - MI_PADDING_SIZE) && alignment <= MI_PAGE_MAX_OVERALLOC_ALIGN);
     mi_assert_internal(size < SIZE_MAX - alignment); // `oversize` cannot overflow
     oversize = (size < MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : size) + alignment - 1;  // adjust for size <= 16; with size 0 and alignment 64k, we would allocate a 64k block and pointing just beyond that.
-    p = _mi_theap_malloc_with_profile_info(theap, oversize, zero, &page, size, alignment, offset);
-    if (p == NULL) return NULL;
   }
+  void* const p = _mi_theap_malloc_with_profile_info(theap, oversize, singleton_align, &page, size, alignment, offset);
+  if (p == NULL) return NULL;
   mi_assert_internal(page == mi_ptr_page(p));
   if (ppage!=NULL) { *ppage = page; }
 
@@ -166,7 +164,7 @@ static mi_decl_func_align mi_decl_noinline void* mi_theap_malloc_zero_aligned_at
         mi_page_t* page = NULL;
         // This attempt returns or frees p itself; the profiler must not adjust its address.
         void* p = (class_size == size ? _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), &page)
-                                      : _mi_theap_malloc_with_profile_info(theap, class_size, zero, &page, size, 1, 0));
+                                      : _mi_theap_malloc_with_profile_info(theap, class_size, mi_singleton_align_none(zero, false), &page, size, 1, 0));
         if (ppage!=NULL) { *ppage = page; }
         const bool is_aligned_or_null = (mi_addr(p) & (alignment-1))==0;
         if mi_likely(is_aligned_or_null) {

@@ -413,7 +413,7 @@ struct mi_theap_s {
   size_t                guarded_size_min;                    // minimal size for guarded objects
   size_t                guarded_size_max;                    // maximal size for guarded objects
   mi_theap_profiler_t   profilers[MI_PROFILERS_MAX];         // sampling state for each profiler slot of the heap
-  const struct mi_profile_alloc_info_s* profile_alloc_info;  // side channel for aligned allocation
+  const struct mi_profile_alloc_info_s* profile_alloc_info;  // side channel for aligned allocation to track the correct profile size and alignment
 
   // stats
   unsigned long long    heartbeat;                           // monotonic heartbeat count

@@ -68,10 +68,10 @@ static size_t mi_sample_countdown_next(size_t rate, uint64_t carry) {
   return (carry < rate ? rate - (size_t)carry : 0);
 }
 
-static void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage);
+static void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, mi_singleton_align_t singleton_align, mi_page_t** ppage);
 
 // Called when the theap sample countdown <= req_size; should call guarded or profiled allocation.
-static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage)
+static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, mi_singleton_align_t singleton_align, mi_page_t** ppage)
 {
   // the size has not yet been counted against the countdown (and does not include MI_PADDING_SIZE)
   mi_assert_internal(req_size <= MI_MAX_ALLOC_SIZE);
@@ -84,11 +84,11 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
     if (!_mi_is_empty_theap(theap)) {                    // avoid writing to the initial empty theap
       theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX; // avoid the sampling path for a long time
     }
-    return _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+    return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
   }
   // never sample allocations made by a profiler `on_alloc` callback (e.g. by `backtrace`) to avoid recursion
   if mi_unlikely(theap->tld->in_profiler) {
-    return _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+    return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
   }
 
   mi_assert_internal(!_mi_is_empty_theap(theap));
@@ -118,7 +118,7 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
 
   void* p;
   if (profile_due) {
-    p = mi_theap_malloc_profiled(theap,size,profile_requested,zero,ppage);  // can update the profile sample rates
+    p = mi_theap_malloc_profiled(theap,size,profile_requested,singleton_align,ppage);  // can update the profile sample rates
     for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
       mi_theap_profiler_t* const tp = &theap->profilers[i];
       if (profile_requested[i]!=0) { tp->sample_countdown = mi_sample_countdown_next(tp->sample_rate, profile_carry[i]); }
@@ -126,25 +126,25 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, bool
     if (guarded_excess > 0) { theap->guarded_sample_countdown = 0; }  // retry at the next allocation
   }
   else if (guarded_excess > 0) {
-    if (req_size >= theap->guarded_size_min && req_size <= theap->guarded_size_max) {
-      p = _mi_theap_malloc_guarded(theap,size,zero,ppage);
+    if (mi_singleton_is_none(singleton_align) && req_size >= theap->guarded_size_min && req_size <= theap->guarded_size_max) {
+      p = _mi_theap_malloc_guarded(theap,size,mi_singleton_align_zero(singleton_align),ppage);
       theap->guarded_sample_countdown = mi_sample_countdown_next(theap->guarded_sample_rate, mi_sample_carry(guarded_excess, req_size, theap->guarded_sample_rate));
     }
     else {
-      p = _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+      p = _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
       theap->guarded_sample_countdown = 0;  // retry at the next allocation
     }
   }
   else {
-    p = _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+    p = _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
   }
   mi_theap_sample_countdown_restart(theap);
   return p;
 }
 
-mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) mi_attr_noexcept
+mi_decl_noinline mi_decl_restrict void* _mi_theap_malloc_sampled(mi_theap_t* theap, size_t req_size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept
 {
-  void* const p = mi_theap_malloc_sampled_ex(theap, req_size, zero, ppage);
+  void* const p = mi_theap_malloc_sampled_ex(theap, req_size, singleton_align, ppage);
   if mi_unlikely(p==NULL) { errno = ENOMEM; }  // as in `alloc/alloc-generic.c:mi_malloc_generic_fallback`
   return p;
 }
@@ -161,12 +161,12 @@ typedef struct mi_profile_alloc_info_s {
   size_t      offset;
 } mi_profile_alloc_info_t;
 
-mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage, size_t requested_size, size_t alignment, size_t offset) {
+mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage, size_t requested_size, size_t alignment, size_t offset) {
   #if MI_PROFILE
   mi_theap_t* const original_theap = theap;
   theap = mi_theap_init(theap);
   if mi_unlikely(theap==NULL) {
-    if (mi_theap_is_thread_done(original_theap)) { return _mi_theap_malloc_zero(original_theap, size, mi_singleton_align_none(zero, false), ppage); }
+    if (mi_theap_is_thread_done(original_theap)) { return _mi_theap_malloc_zero(original_theap, size, singleton_align, ppage); }
     errno = ENOMEM;
     return NULL;
   }
@@ -175,14 +175,14 @@ mi_decl_restrict void* _mi_theap_malloc_with_profile_info(mi_theap_t* theap, siz
     const mi_profile_alloc_info_t info = { ppage, requested_size, alignment, offset };
     const mi_profile_alloc_info_t* const previous = theap->profile_alloc_info;
     theap->profile_alloc_info = &info;
-    void* const p = _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), ppage);
+    void* const p = _mi_theap_malloc_zero(theap, size, singleton_align, ppage);
     theap->profile_alloc_info = previous;
     return p;
   }
   #else
   MI_UNUSED(requested_size); MI_UNUSED(alignment); MI_UNUSED(offset);
   #endif
-  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), ppage);
+  return _mi_theap_malloc_zero(theap, size, singleton_align, ppage);
 }
 
 //----------------------------------------------------------------------------
@@ -301,7 +301,7 @@ static size_t mi_profiler_on_alloc(mi_theap_t* theap, size_t i, mi_profiler_t* p
 }
 
 // Allocate and call `on_alloc` for each due profiler (where `requested_since_last_sample[i]!=0`)
-static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, bool zero, mi_page_t** ppage)
+static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t size, const uint64_t* requested_since_last_sample, mi_singleton_align_t singleton_align, mi_page_t** ppage)
 {
   mi_assert_internal(theap!=NULL);
   mi_assert_internal(size>=MI_PADDING_SIZE);
@@ -325,22 +325,39 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
       if (prof->on_free!=NULL) { count++; header_size += mi_profiled_entry_size(prof); }
     }
   }
-  if (profs_count==0) { return _mi_malloc_generic_no_sample(theap,size,zero,ppage); }
+  if (profs_count==0) { return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage); }
 
   void* p;
   mi_profiled_entry_t* entry = NULL;
   if (count==0) {
     // just allocate without profiler data (as no profiler has an `on_free`)
-    p = _mi_malloc_generic_no_sample(theap,size,zero,ppage);
+    p = _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
     if (p==NULL) { return p; }
   }
   else {
     // overallocate a larger block to store the profiler data
     // [MI_BLOCK_TAG_PROFILED] [count] ([size] [profiler state] [ ... profile data ... ])* [... user data ...]
-    const size_t user_offset = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
+    size_t user_offset = mi_align_up(header_size, MI_MAX_ALIGN_SIZE);
+    mi_singleton_align_t block_align = singleton_align;
+    if (!mi_singleton_is_none(singleton_align)) {
+      // Align the user pointer while keeping the underlying singleton block naturally aligned.
+      size_t unit = MI_PAGE_OSPAGE_BLOCK_ALIGN2;
+      #if MI_CHERI
+      // Bound the required alignment using the largest possible prefix (one slice).
+      unit = mi_max(unit, mi_bounds_align(mi_bounds_size(_mi_os_good_alloc_size(size + MI_PAGE_ALIGN))));
+      #endif
+      const size_t offset = mi_singleton_align_offset(singleton_align);
+      const size_t block_offset = mi_align_up(offset + header_size, unit);
+      if (block_offset > MI_PAGE_ALIGN - mi_page_info_size() || size > MI_MAX_ALLOC_SIZE - (block_offset - offset)) {
+        return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
+      }
+      user_offset = block_offset - offset;
+      block_align = mi_singleton_align(mi_singleton_alignment(singleton_align), block_offset,
+                                      mi_singleton_align_zero(singleton_align), mi_singleton_align_is_new(singleton_align));
+    }
     const size_t oversize    = user_offset + size;
     mi_page_t* page = NULL;
-    mi_profiled_block_t* const pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,zero,&page);
+    mi_profiled_block_t* const pblock = (mi_profiled_block_t*)_mi_malloc_generic_no_sample(theap,oversize,block_align,&page);
     if (pblock==NULL) return NULL;
     mi_block_t* const block = &pblock->block;
     mi_assert_internal(page!=NULL);
@@ -359,6 +376,8 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     p = mi_ptr_bounded((uint8_t*)block + user_offset, mi_bounds_user_size(req_size));  // exclude the profile data in front
   }
 
+  mi_assert_internal(mi_singleton_is_none(singleton_align) ||
+                     mi_is_aligned((uint8_t*)p + mi_singleton_align_offset(singleton_align), mi_singleton_alignment(singleton_align)));
   const mi_profile_alloc_info_t* const info = theap->profile_alloc_info;
   const bool has_info = (info != NULL && info->ppage == ppage);
   const size_t user_size = (has_info ? info->requested_size : req_size);

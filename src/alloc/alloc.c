@@ -212,7 +212,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_xmalloc_small
   #if MI_SAMPLE==2
   if mi_unlikely(mi_theap_should_sample(theap,size)) {
     if (is_new) { return mi_theap_malloc_sampled_new(theap,size,zero,ppage); }
-           else { return _mi_theap_malloc_sampled(theap,size,zero,ppage); }
+           else { return _mi_theap_malloc_sampled(theap,size,mi_singleton_align_none(zero, false),ppage); }
   }
   #endif
 
@@ -1040,7 +1040,7 @@ static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t siz
 
 #if MI_SAMPLE==2
 static mi_decl_noinline void* mi_theap_malloc_sampled_new(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) {
-  void* p = _mi_theap_malloc_sampled(theap, req_size, zero, ppage);
+  void* p = _mi_theap_malloc_sampled(theap, req_size, mi_singleton_align_none(zero, true), ppage);
   if mi_unlikely(p == NULL) {
     return mi_theap_new_handler(theap, req_size);
   }

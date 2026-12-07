@@ -382,7 +382,7 @@ static bool mi_malloc_generic_check_size(size_t size) {
 }
 
 // Allocate from a page of the right size (without sampling)
-static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage, size_t sample_countdown_adjust)
+static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage)
 {
   // find (or allocate) a page of the right size
   mi_page_t* page = mi_find_page(theap, size, singleton_align);
@@ -392,7 +392,6 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
   }
 
   if mi_unlikely(page == NULL) { // out of memory
-    theap->sample_countdown -= sample_countdown_adjust;  // unadjust again if we failed to find a page
     _mi_error_message(ENOMEM, "unable to allocate memory (%zu bytes)\n", size - MI_PADDING_SIZE);
     return NULL;
   }
@@ -415,31 +414,6 @@ static mi_decl_func_align void* mi_malloc_generic_from_page(mi_theap_t* theap, s
   return p;
 }
 
-// Called when the sample countdown is reached: take a sample if possible, or otherwise allocate from a page
-static mi_decl_noinline void* mi_malloc_generic_sample(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage)
-{
-  const size_t req_size = size - MI_PADDING_SIZE;
-  if (mi_singleton_is_none(singleton_align) && theap->sample_rate!=0) {
-    return _mi_theap_malloc_sampled(theap,req_size,mi_singleton_align_zero(singleton_align),ppage);
-  }
-  mi_assert_internal(!_mi_is_empty_theap(theap));       // cannot write to the empty theap
-  mi_assert_internal(req_size <= MI_SAMPLE_COUNTDOWN_MAX);
-  size_t sample_countdown_adjust = 0;
-  if (theap->sample_rate==0) {
-    theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX;  // reset the countdown counter
-  }
-  #if MI_SAMPLE==2
-  else {
-    // Over-aligned singletons are not sampled; adjust the countdown instead.
-    mi_assert_internal(!mi_singleton_is_none(singleton_align));
-    mi_assert_internal(theap->sample_countdown <= SIZE_MAX - req_size);
-    sample_countdown_adjust = req_size;
-    theap->sample_countdown += req_size;                // adjust such that after `_mi_page_malloc_zero` the countdown is correct again
-  }
-  #endif
-  return mi_malloc_generic_from_page(theap, size, singleton_align, ppage, sample_countdown_adjust);
-}
-
 // Allocate on a thread after `mi_thread_done` (for example in thread-local destructors)
 // using the detached theap (instead of re-initializing the thread which could leak).
 // Note: `size` includes `MI_PADDING_SIZE`.
@@ -459,13 +433,10 @@ static inline void* mi_malloc_generic_fallback_ex(mi_theap_t* original_theap, si
   if (!mi_malloc_generic_check_size(size)) return NULL;
 
   if mi_unlikely(mi_theap_should_sample(theap, size - MI_PADDING_SIZE)) {
-    // sampled allocation
-    return mi_malloc_generic_sample(theap, size, singleton_align, ppage);
+    if (theap->sample_rate!=0) { return _mi_theap_malloc_sampled(theap, size - MI_PADDING_SIZE, singleton_align, ppage); }
+    theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX;
   }
-  else {
-    // direct allocation
-    return mi_malloc_generic_from_page(theap, size, singleton_align, ppage, 0);
-  }
+  return mi_malloc_generic_from_page(theap, size, singleton_align, ppage);
 }
 
 // Every failing allocation that reaches the generic path ends here (or in `_mi_theap_malloc_sampled`).
@@ -517,18 +488,18 @@ mi_decl_func_align mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, 
 }
 
 // Generic allocation without sampling
-mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* original_theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept
+mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* original_theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept
 {
   // do the admin first as it can update the sample rate; we never call it (or the sampling path) recursively here
   mi_theap_t* const theap = mi_malloc_generic_admin(original_theap);
   if mi_unlikely(theap==NULL) {
-    return (mi_theap_is_thread_done(original_theap) ? mi_malloc_generic_thread_done(size, mi_singleton_align_none(zero, false), ppage) : NULL);
+    return (mi_theap_is_thread_done(original_theap) ? mi_malloc_generic_thread_done(size, singleton_align, ppage) : NULL);
   }
   if (!mi_malloc_generic_check_size(size)) return NULL;
   const size_t sample_countdown = theap->sample_countdown;
   theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX;  // don't count this allocation
   mi_page_t* page = NULL;
-  void* p = mi_malloc_generic_from_page(theap, size, mi_singleton_align_none(zero, false), &page, 0);
+  void* p = mi_malloc_generic_from_page(theap, size, singleton_align, &page);
   if (ppage!=NULL) { *ppage = page; }
   // other allocations can be counted in batches during this allocation as well
   const size_t counted = MI_SAMPLE_COUNTDOWN_MAX - theap->sample_countdown;
