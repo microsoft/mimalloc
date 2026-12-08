@@ -292,7 +292,6 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
   mi_atomic_store_release(&theap->refcount,1);
   mi_atomic_store_ptr_release(mi_subproc_t,&theap->subproc,heap->subproc);
   mi_assert_internal(theap->stats.size == sizeof(mi_stats_t));
-  mi_assert_internal(sizeof(mi_theap_t) <= MI_SMALL_MAX_OBJ_SIZE);  // so theap records are allocated in small pages
   mi_theap_options_init(theap, heap);
   theap->guard_front = false;
   theap->guard_end = (MI_SECURE >= 5);  // 5 = guard page at the end of each page
@@ -378,7 +377,7 @@ mi_theap_t* _mi_theap_alloc(mi_heap_t* heap, mi_tld_t* tld) {
   mi_theap_t* theap;
 
   if (heap->exclusive_arena == NULL) {
-    theap = (mi_theap_t*)_mi_meta_zalloc(heap->subproc, sizeof(mi_theap_t), &memid);
+    theap = (mi_theap_t*)_mi_meta_malloc(heap->subproc, sizeof(mi_theap_t), &memid);  // no need to zero as `_mi_theap_init` initializes all fields
   }
   else {
     // theaps associated with a specific arena are allocated in that arena

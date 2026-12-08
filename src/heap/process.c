@@ -841,6 +841,7 @@ static void mi_process_init_once(void) {
   __mi_thread_id_helper = NULL;
   #endif
   _mi_verbose_message("process init: 0x%zx\n", _mi_thread_id());
+  mi_assert_internal(sizeof(mi_theap_t) <= MI_SMALL_MAX_OBJ_SIZE);  // so theap records are allocated in small pages
 
   _mi_detect_cpu_features();
   _mi_options_init();        // read environment (if possible)
