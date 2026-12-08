@@ -901,6 +901,9 @@ int main(void) {
       }
     }
     mi_heap_destroy(h);
+    // this thread's heap-API cache still references the destroyed heap's thread-heap state, which
+    // now lives in a main-heap page; look up another heap so that reference (and the page) is released
+    (void)mi_heap_get_theap(mi_heap_main());
 
     mi_collect(true);
     mi_stats_t_decl(stats1);
@@ -923,6 +926,7 @@ int main(void) {
     }
     mi_heap_destroy(h);
     mi_option_set(mi_option_disallow_arena_alloc, 0);
+    (void)mi_heap_get_theap(mi_heap_main());  // release this thread's cached reference to h's thread-heap state (see heap-os2)
     mi_collect(true);
     mi_stats_t_decl(stats1);
     mi_stats_get(&stats1);
