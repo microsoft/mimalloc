@@ -567,19 +567,19 @@ static int unix_mmap_fd(void) {
 #endif
 
 #if MI_UNIX_MACH_MTE
-// Allocate memory that supports memory tagging (as `mmap` has no MTE flag on macOS/iOS)
-static void* unix_mmap_memtag(size_t size, size_t try_alignment, int protect_flags, int fd) {
+// Allocate memory that supports memory tagging (as `mmap` has no MTE flag on macOS/iOS); `addr` is a hint where to start searching
+static void* unix_mmap_memtag(void* addr, size_t size, size_t try_alignment, int protect_flags, int fd) {
   const vm_offset_t mask = (mi_is_power_of_two(try_alignment) && try_alignment <= MI_GiB ? try_alignment - 1 : 0);
   const vm_prot_t prot = ((protect_flags & PROT_WRITE) != 0 ? VM_PROT_READ | VM_PROT_WRITE : VM_PROT_NONE);
-  vm_address_t addr = 0;
-  const kern_return_t err = vm_map(mach_task_self(), &addr, size, mask, VM_FLAGS_ANYWHERE | VM_FLAGS_MTE | (fd != -1 ? fd : 0),
+  vm_address_t p = (vm_address_t)addr;
+  const kern_return_t err = vm_map(mach_task_self(), &p, size, mask, VM_FLAGS_ANYWHERE | VM_FLAGS_MTE | (fd != -1 ? fd : 0),
                                    MEMORY_OBJECT_NULL, 0, FALSE, prot, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_DEFAULT);
   if (err != KERN_SUCCESS) {
     _mi_trace_message("unable to allocate memory tagged OS memory (error: %d, size: 0x%zx bytes, alignment: 0x%zx)\n", err, size, try_alignment);
     errno = ENOMEM;
     return NULL;
   }
-  return (void*)addr;
+  return (void*)p;
 }
 #endif
 
@@ -646,7 +646,7 @@ static void* unix_mmap(void* addr, size_t size, size_t try_alignment, int protec
     *is_large = false;
     if (large_only) return NULL;
     #if MI_UNIX_MACH_MTE
-    return unix_mmap_memtag(size, try_alignment, protect_flags, fd);
+    return unix_mmap_memtag(addr, size, try_alignment, protect_flags, fd);
     #else
     allow_huge = false;
     protect_flags |= PROT_MTE;  // also on `PROT_NONE` reservations as it is sticky with later `mprotect` calls

@@ -522,7 +522,7 @@ bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committe
   const size_t reserved = mi_memid_os_size(*memid);
   mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved);
   mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0 && reserve_end % _mi_os_page_size() == 0);
-  if (memid->is_pinned || memid->is_memtag ||
+  if (memid->is_pinned ||
       !mi_memid_os_size_fits(new_end) || new_end > UINTPTR_MAX - mi_addr(memid->mem.os.base)) return false;
   if (new_end <= committed_end) return true;
 

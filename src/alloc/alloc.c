@@ -657,15 +657,17 @@ static bool mi_realloc_needs_profile_header(mi_theap_t* theap, size_t newsize) {
   #endif
 }
 
-// Grow the block of an owned singleton `page` in place to `size` bytes (from the block start).
-static bool mi_page_singleton_try_grow(mi_page_t* page, size_t size) {
+// Grow the `block` of an owned singleton `page` in place to `size` bytes.
+static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size) {
   const size_t block_size = _mi_os_good_alloc_size(size + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
   if (block_size > mi_page_block_size(page)) {
     const size_t reserve_size = _mi_os_good_alloc_size(mi_realloc_reserve_size(page, size) + MI_PADDING_SIZE);
     if (!_mi_arenas_page_try_extend(page, block_size, reserve_size)) return false;
   }
   #if MI_PADDING
-  mi_page_block_setup_padding(page, (mi_block_t*)mi_page_start(page), size + MI_PADDING_SIZE);
+  mi_page_block_setup_padding(page, block, size + MI_PADDING_SIZE);
+  #else
+  MI_UNUSED(block);
   #endif
   return true;
 }
@@ -675,7 +677,7 @@ static bool mi_page_singleton_try_grow(mi_page_t* page, size_t size) {
 bool _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero) {
   mi_assert_internal(mi_page_is_singleton(page));
   mi_assert_internal(page->slice_pcommitted == 0);  // singletons are always fully committed
-  mi_block_t* const block = (mi_block_t*)mi_page_start(page);
+  mi_block_t* const block = (mi_block_t*)mi_ptr_with_addr(p, mi_addr(mi_page_start(page)));  // with the memory tag of `p`
   const size_t adjust = mi_addr(p) - mi_addr(block);
   if (newsize > MI_MAX_ALLOC_SIZE - adjust || mi_block_ptr_is_guarded(block, p)) return false;
   mi_block_t* const pblock = mi_page_profiled_block(page, p);
@@ -683,7 +685,7 @@ bool _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, siz
   // claiming an abandoned page fails if it is concurrently visited; a page owned by another thread cannot grow
   const bool claimed = (mi_page_is_abandoned(page) && mi_page_claim_ownership(page));
   if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return false;
-  const bool grown = mi_page_singleton_try_grow(page, adjust + newsize);
+  const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize);
   if (claimed) { _mi_abandoned_page_unown(page, NULL); }  // never frees the page as `p` is live
   if (!grown) return false;
   if (zero) { mi_memzero((uint8_t*)p + oldsize, _mi_page_usable_size(page,p) - oldsize); }

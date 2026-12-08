@@ -845,7 +845,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
   mi_assert_internal(mi_page_block_size(page) < block_size);
 
-  if (page->memid.guard_front || page->memid.is_pinned || page->memid.is_memtag ||
+  if (page->memid.guard_front || page->memid.is_pinned || mi_page_is_memtag(page) ||
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
 
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
