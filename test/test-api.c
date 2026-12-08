@@ -610,6 +610,22 @@ int main(void) {
     mi_free(p);
   };
 
+  CHECK_BODY("realloc-grow-reserve") {  // reserved blocks grow in place (and in secure mode move their end guard page)
+    const size_t size = 8*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_reserve(size, 8*size);
+    result = (p != NULL);
+    if (result) { memset(p, 1, size); }
+    for (size_t newsize = 2*size; newsize <= 8*size && result; newsize *= 2) {
+      uint8_t* q = (uint8_t*)mi_realloc(p, newsize);
+      result = (q != NULL && mem_has_vals(q, newsize/2, 1));
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p);
+      #endif
+      if (q != NULL) { memset(q, 1, newsize); p = q; }  // also writes where the previous end guard page was
+    }
+    mi_free(p);
+  };
+
   CHECK_BODY("reallocarray-null-sizezero") {
     void* p = mi_reallocarray(NULL,0,16);  // issue #574
     result = (p != NULL && errno == 0);

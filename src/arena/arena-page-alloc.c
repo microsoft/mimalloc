@@ -719,8 +719,7 @@ static mi_page_t* mi_arenas_page_singleton_alloc(mi_theap_t* theap, size_t block
   #endif
   const size_t slice_count = _mi_slice_count_of_size(mi_page_guard_front_block_start(guards.front, block_size) + size + memtag_slack + guards.end);
 
-  // an end guard page prevents growing in place
-  const size_t reserve_size = (reserve > block_size && guards.end == 0 ? _mi_size_of_slices(slice_count + _mi_slice_count_of_size(reserve - block_size)) : 0);
+  const size_t reserve_size = (reserve > block_size ? _mi_size_of_slices(slice_count + _mi_slice_count_of_size(reserve - block_size)) : 0);
   mi_page_t* page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, block_align_offset, reserve_size, start_hint, true /* commit singletons always */, guards);
   if (page == NULL) return NULL;
 
@@ -803,11 +802,17 @@ static size_t mi_page_full_size(mi_page_t* page) {
   }
 }
 
+// The extent from the slice start of a singleton `page` with a block of `block_size` bytes (including an end guard page).
+static size_t mi_singleton_extent(const mi_page_t* page, size_t block_size) {
+  const size_t end = mi_page_slice_offset_of(page, block_size);
+  return (page->memid.guard_end ? mi_align_up(end, _mi_os_page_size()) + _mi_os_secure_guard_page_size() : end);
+}
+
 // Extend the singleton memory to hold `block_size` bytes, trying to reserve up to `reserve_size` bytes first.
 // Arena memory is not extended past its slices to reserve (as the block is better moved to reserved OS memory).
 static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size) {
-  const size_t size = mi_page_slice_offset_of(page, block_size);
-  const size_t reserve = (reserve_size > block_size ? mi_page_slice_offset_of(page, reserve_size) : size);
+  const size_t size = mi_singleton_extent(page, block_size);
+  const size_t reserve = (reserve_size > block_size ? mi_singleton_extent(page, reserve_size) : size);
   mi_memid_t* const memid = &page->memid;
   if (memid->memkind == MI_MEM_ARENA) {
     const size_t slices = _mi_slice_count_of_size(size);
@@ -840,16 +845,22 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
   mi_assert_internal(mi_page_block_size(page) < block_size);
 
-  if (page->memid.guard_end || page->memid.is_pinned || page->memid.is_memtag ||
+  if (page->memid.guard_front || page->memid.is_pinned || page->memid.is_memtag ||
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
 
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
   if (!mi_singleton_try_extend(page, block_size, reserve_size) || !_mi_page_map_resize(page, block_size)) return false;
   const size_t extra = block_size - page->block_size;
+  const size_t guard_end = mi_page_guard_end_offset(page);
   page->block_size = block_size;
   #if MI_FREE_IS_CHECKED
   mi_atomic_store_relaxed(&page->capacity_size, block_size);
   #endif
+  if (page->memid.guard_end) {  // move the end guard page (reset first as the new one may overlap)
+    uint8_t* const slice_start = mi_page_slice_start(page);
+    _mi_os_secure_guard_page_reset_at(mi_page_subproc(page), slice_start + guard_end, page->memid);
+    _mi_os_secure_guard_page_set_at(mi_page_subproc(page), slice_start + mi_page_guard_end_offset(page), page->memid);
+  }
   mi_heap_t* const heap = mi_page_heap(page);
   mi_heap_stat_increase(heap, page_committed, extra);
   #if MI_STATS
@@ -872,8 +883,8 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
 
   mi_subproc_t* const subproc = mi_page_subproc(page);  // read before the page leaves its heap (as the heap may be deleted concurrently)
   // free a reserved tail of a singleton first so the purge policy applies to the used part only
-  if (page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page) && !page->memid.guard_end) {
-    _mi_arena_shrink(subproc, &page->memid, _mi_slice_count_of_size(mi_page_slice_offset_of(page, mi_page_size(page))));
+  if (page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page)) {
+    _mi_arena_shrink(subproc, &page->memid, _mi_slice_count_of_size(mi_singleton_extent(page, mi_page_size(page))));
   }
 
   mi_arena_t* arena = NULL;
