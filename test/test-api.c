@@ -72,6 +72,18 @@ static bool realloc_first_on_thread(void) {
   fresh_realloc_block = q;
   return (q[0] == 42);
 }
+static mi_heap_t* realloc_reserve_heap;
+static bool realloc_reserve_on_thread(void) {  // a non-huge cross-thread realloc of a reserved block does not reserve OS memory
+  mi_free(mi_heap_malloc(realloc_reserve_heap, 8));  // initialize the theap
+  mi_stats_t_decl(stats0);
+  mi_stats_get(&stats0);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(realloc_reserve_heap, fresh_realloc_block, 48*1024);
+  mi_stats_t_decl(stats1);
+  mi_stats_get(&stats1);
+  if (q == NULL) return false;
+  fresh_realloc_block = q;
+  return (q[0] == 42 && stats1.mmap_calls.total == stats0.mmap_calls.total);
+}
 static bool test_thread_heap_release(void);
 static bool test_heap_delete_concurrent_free(void);
 #ifdef __cplusplus
@@ -1193,6 +1205,21 @@ int main(void) {
       result = mi_run_on_thread(&realloc_first_on_thread);
       mi_free(fresh_realloc_block);
     }
+  }
+
+  CHECK_THREADS_BODY("realloc-reserve-on-thread") {  // the singleton stays owned (and cannot grow on another thread)
+    const long retain = mi_option_get(mi_option_page_full_retain);
+    mi_option_set(mi_option_page_full_retain, -1);
+    realloc_reserve_heap = mi_heap_new();
+    fresh_realloc_block = (uint8_t*)mi_heap_malloc_reserve(realloc_reserve_heap, 1000, 16*MI_MiB);
+    result = (fresh_realloc_block != NULL);
+    if (result) {
+      fresh_realloc_block[0] = 42;
+      result = mi_run_on_thread(&realloc_reserve_on_thread);
+      mi_free(fresh_realloc_block);
+    }
+    mi_option_set(mi_option_page_full_retain, retain);
+    mi_heap_delete(realloc_reserve_heap);
   }
 
   #ifdef __cplusplus

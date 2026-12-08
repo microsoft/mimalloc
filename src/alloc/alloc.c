@@ -640,10 +640,10 @@ mi_decl_noinline void _mi_page_realloc_resample(mi_theap_t* theap, mi_page_t* pa
 // Grow huge blocks in place
 // ----------------------------------------------------------
 
-// The reservation for growing a block in `page` (or NULL) to `size`: twice the size past the remap threshold
+// The reservation for growing a block in `page` (or NULL) to a huge `size`: twice the size past the remap threshold
 // or in an OS singleton (and 0 otherwise). Past the threshold, arena blocks are moved to reserved OS memory.
 static size_t mi_realloc_reserve_size(const mi_page_t* page, size_t size) {
-  if (size > MI_MAX_ALLOC_SIZE/2 || !_mi_os_has_virtual_reserve()) return 0;
+  if (size <= MI_LARGE_MAX_OBJ_SIZE || size > MI_MAX_ALLOC_SIZE/2 || !_mi_os_has_virtual_reserve()) return 0;
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
   return (threshold > 0 && (size >= threshold || (page != NULL && mi_page_is_os_singleton(page))) ? 2*size : 0);
 }
