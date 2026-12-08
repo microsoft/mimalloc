@@ -38,6 +38,7 @@ static inline my_profiler_t* downcast( mi_profiler_t* prof ) {
 // We store ptr in user_data so on_free can verify the round-trip.
 
 #define TEST_THRESHOLD (16 * 1024)
+#define TEST_NONHUGE_SIZE (MI_LARGE_MAX_OBJ_SIZE/2)  // not huge (also on 32-bit) but at least TEST_THRESHOLD so always sampled
 
 static mi_heap_t* observed_heap;
 static uint64_t observed_heap_allocs;
@@ -283,10 +284,9 @@ static void test_profiler_realloc(void) {
     }
   }
   CHECK_BODY("profiler: a (non-huge) profiled block is reallocated afresh") {
-    const size_t size = 4 * TEST_THRESHOLD;
-    void* p = mi_malloc(size);
+    void* p = mi_malloc(TEST_NONHUGE_SIZE);
     void* const q = p;
-    result = realloc_is_resampled(&p, size - 1024, 0) && p != q;
+    result = realloc_is_resampled(&p, TEST_NONHUGE_SIZE - 1024, 0) && p != q;
     mi_free(p);
   }
   CHECK_BODY("profiler: an unprofiled block that shrinks in place is not sampled") {
@@ -305,10 +305,10 @@ static void test_profiler_realloc(void) {
     mi_free(p);
   }
   CHECK_BODY("profiler: mi_expand fails for a (non-huge) profiled block") {
-    void* p = mi_malloc(4 * TEST_THRESHOLD);
+    void* p = mi_malloc(TEST_NONHUGE_SIZE);
     const uint64_t allocs = my_profiler.alloc_count;
     const uint64_t frees  = my_profiler.free_count;
-    result = (mi_expand(p, 4 * TEST_THRESHOLD - 1024) == NULL && my_profiler.alloc_count == allocs && my_profiler.free_count == frees);
+    result = (mi_expand(p, TEST_NONHUGE_SIZE - 1024) == NULL && my_profiler.alloc_count == allocs && my_profiler.free_count == frees);
     mi_free(p);
   }
   CHECK_BODY("profiler: mi_expand of a huge profiled block is sampled as a reallocation in place") {
