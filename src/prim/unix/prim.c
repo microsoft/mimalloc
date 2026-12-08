@@ -654,6 +654,9 @@ static void* unix_mmap(void* addr, size_t size, size_t try_alignment, int protec
   }
   #endif
   int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+  #if defined(MAP_EXCL)
+  if (addr != NULL) { flags |= MAP_FIXED | MAP_EXCL; }  // BSD: ASLR randomizes a hint, so request exactly `addr` (failing if it is in use)
+  #endif
   if (_mi_os_has_overcommit()) {
     flags |= MAP_NORESERVE;
   }
