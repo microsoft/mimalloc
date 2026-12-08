@@ -78,6 +78,11 @@ static size_t mi_page_meta_in_front_block_start(size_t block_size, bool os_align
   if (os_align) {
     offset = MI_PAGE_ALIGN;
   }
+  else if (block_size != 0 && (block_size % MI_PAGE_OSPAGE_BLOCK_ALIGN2) == 0) {
+    // align blocks that are a multiple of MI_PAGE_OSPAGE_BLOCK_ALIGN2 (4KiB) (or to the cache offset unit)
+    const size_t alignment = (mi_page_block_can_use_large_cache_offset(block_size) ? MI_PAGE_LARGE_CACHE_OFFSET_UNIT : MI_PAGE_OSPAGE_BLOCK_ALIGN2);
+    offset = mi_align_up(mi_page_info_size(), alignment);
+  }
   else if (block_size != 0 && mi_is_power_of_two(block_size) && block_size <= MI_PAGE_MAX_START_BLOCK_ALIGN2) {
     // naturally align power-of-2 blocks up to MI_PAGE_MAX_START_BLOCK_ALIGN2 size (4KiB)
     offset = mi_align_up(mi_page_info_size(), block_size);
@@ -85,11 +90,6 @@ static size_t mi_page_meta_in_front_block_start(size_t block_size, bool os_align
   else if (block_size != 0 && block_size <= MI_SMALL_SIZE_MAX) {
     // align small blocks to their size
     offset = mi_align_up(mi_page_info_size(), block_size);
-  }
-  else if (block_size != 0 && (block_size % MI_PAGE_OSPAGE_BLOCK_ALIGN2) == 0) {
-    // align blocks that are a multiple of MI_PAGE_OSPAGE_BLOCK_ALIGN2 (4KiB) (or to the cache offset unit)
-    const size_t alignment = (mi_page_block_can_use_large_cache_offset(block_size) ? MI_PAGE_LARGE_CACHE_OFFSET_UNIT : MI_PAGE_OSPAGE_BLOCK_ALIGN2);
-    offset = mi_align_up(mi_page_info_size(), alignment);
   }
   else {
     // otherwise start after the info

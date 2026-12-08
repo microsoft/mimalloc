@@ -95,9 +95,10 @@ static inline size_t mi_page_info_size(void) {
 }
 
 // Can the first block in a page with blocks of size `bsize` have a large cache offset? (see `MI_PAGE_LARGE_CACHE_OFFSET`; smaller blocks use a small cache offset)
+// This includes small blocks that are a multiple of 4 KiB as otherwise all their blocks map to the same cache set (issue #1543).
 static inline bool mi_block_size_has_large_cache_offset(size_t bsize) {
   #if MI_PAGE_LARGE_CACHE_OFFSET
-  return (bsize > MI_SMALL_MAX_OBJ_SIZE);
+  return (bsize > MI_SMALL_MAX_OBJ_SIZE || (bsize != 0 && (bsize % MI_PAGE_OSPAGE_BLOCK_ALIGN2) == 0));
   #else
   return false;
   #endif
@@ -118,10 +119,10 @@ static inline bool mi_block_size_is_medium(size_t bsize) {
 static inline size_t mi_natural_alignment_of_size(size_t bsize) {
   const size_t lowbit = bsize & (~bsize + 1);  // largest power of 2 that divides `bsize`
   if (bsize <= MI_SMALL_SIZE_MAX) return lowbit;                                            // small blocks start at a multiple of their size
-  if (mi_is_power_of_two(bsize) && bsize <= MI_PAGE_MAX_START_BLOCK_ALIGN2) return bsize;   // power-of-two blocks up to 4KiB
   if ((bsize % MI_PAGE_OSPAGE_BLOCK_ALIGN2) == 0) {                                         // multiples of 4KiB are 4KiB aligned (or cache offset unit aligned)
     return (mi_block_size_has_large_cache_offset(bsize) ? MI_PAGE_LARGE_CACHE_OFFSET_UNIT : MI_PAGE_OSPAGE_BLOCK_ALIGN2);
   }
+  if (mi_is_power_of_two(bsize) && bsize <= MI_PAGE_MAX_START_BLOCK_ALIGN2) return bsize;   // power-of-two blocks below 4KiB
   return (lowbit < MI_MAX_ALIGN_SIZE ? lowbit : MI_MAX_ALIGN_SIZE);                         // otherwise blocks start at least `MI_MAX_ALIGN_SIZE` aligned
 }
 
