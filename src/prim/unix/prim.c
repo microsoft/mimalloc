@@ -432,6 +432,9 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   }
   #endif
   config->has_memtag = (mi_option_is_enabled(mi_option_mte) && unix_detect_memtag(config));
+  #if MI_UNIX_LINUX_REMAP && MI_UNIX_LINUX_MTE
+  if (config->has_memtag) { config->has_remap = false; }  // qemu-user makes `src` inaccessible after a remap with memory tagging
+  #endif
   #if MI_PAC >= 2
   config->has_pac = unix_detect_pac_cpu();
   #endif
