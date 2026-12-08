@@ -415,6 +415,8 @@ void _mi_stats_print(const char* name, size_t id, const mi_stats_t* stats, mi_ou
     mi_print_stat_counter(&stats->pages_unown_cas_retry, "unown retry", out, arg);
     mi_print_stat_counter(&stats->pages_extended, "extended", out, arg);
     mi_print_stat_counter(&stats->pages_retire, "retire", out, arg);
+    mi_print_stat_counter(&stats->page_os_extended, "os extend", out, arg);
+    mi_print_stat_counter(&stats->page_os_remapped, "os remap", out, arg);
     mi_print_stat_counter(&stats->pages_stat_updates, "stat updates", out, arg);
     mi_print_average(stats->pages_stat_updates.total, stats->pages_stat_update_count.total, "stat avg", out, arg);
     mi_print_average(stats->page_searches_count.total, stats->page_searches.total, "searches", out, arg);

@@ -545,7 +545,10 @@ bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committe
     if (end > reserved) { mi_os_prim_free(subproc, base + reserved, end - reserved, 0, false); }
     return false;
   }
-  if (end > reserved) { memid->mem.os.psize = mi_memid_os_pages(end); }
+  if (end > reserved) {
+    memid->mem.os.psize = mi_memid_os_pages(end);
+    mi_os_stat_counter_increase(subproc, page_os_extended, 1);
+  }
   mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) + (new_end - committed_end));
   return true;
 }
@@ -927,7 +930,7 @@ bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
 
 // Copy `size` bytes from `src` to `dst` (committed and not overlapping) where the whole OS pages inside `src`
 // are moved by remapping if possible (if `dst` is at the same OS page offset); afterwards `src` has unspecified contents.
-void _mi_os_move(void* dst, void* src, size_t size) {
+void _mi_os_move(mi_subproc_t* subproc, void* dst, void* src, size_t size) {
   const size_t psize = _mi_os_page_size();
   uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
   uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
@@ -935,6 +938,7 @@ void _mi_os_move(void* dst, void* src, size_t size) {
     const size_t head = (size_t)(start - (uint8_t*)src);
     const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start));
     if (err == 0) {
+      mi_os_stat_counter_increase(subproc, page_os_remapped, 1);
       mi_memcpy(dst, src, head);
       mi_memcpy((uint8_t*)dst + (end - (uint8_t*)src), end, (size_t)((uint8_t*)src + size - end));
       return;

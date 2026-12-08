@@ -735,7 +735,7 @@ static void mi_realloc_copy(mi_page_t* newpage, void* newp, const mi_page_t* pag
   #if !MI_CHERI && !MI_TRACK_ENABLED
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
   if (threshold > 0 && size >= threshold && mi_page_can_remap(page) && mi_page_can_remap(newpage)) {
-    _mi_os_move(newp, p, size);
+    _mi_os_move(mi_page_subproc(page), newp, p, size);
     return;
   }
   #else
