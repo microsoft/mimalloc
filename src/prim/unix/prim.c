@@ -419,8 +419,8 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   #if defined(MAP_ALIGNED) || defined(MAP_ALIGN)
   config->has_aligned_alloc = true;   // see `unix_mmap_prim_aligned`
   #endif
-  #if MI_UNIX_LINUX_REMAP || MI_UNIX_MACH_REMAP
-  config->has_remap = true;           // see `_mi_prim_remap_move`
+  #if (MI_UNIX_LINUX_REMAP || MI_UNIX_MACH_REMAP) && MI_INTPTR_SIZE >= 8
+  config->has_remap = true;           // see `_mi_prim_remap_move` (not on 32-bit, where qemu-user makes `src` inaccessible after a remap)
   #endif
   config->large_page_size = unix_detect_large_page_size();
   config->has_transparent_huge_pages = (config->large_page_size <= MI_UNIX_MAX_THP_PAGE_SIZE) && unix_detect_thp();
