@@ -372,27 +372,21 @@ mi_theap_t* _mi_theap_alloc(mi_heap_t* heap, mi_tld_t* tld) {
   mi_theap_t* theap;
 
   if (heap->exclusive_arena == NULL) {
-    // Experimental initialized-thread path. Keep bootstrap, other subprocesses,
-    // detached metadata allocators, and secure builds on the original allocator.
-    mi_theap_t* default_pool = NULL;
     #if MI_SECURE == 0
-    mi_subproc_t* main_subproc = _mi_subproc_main();
-    if (_mi_thread_is_initialized() && heap->subproc == main_subproc &&
-        tld->subproc == main_subproc && tld->thread_id != MI_THREAD_ID_DETACHED &&
-        heap != main_subproc->heap_main) {
-      default_pool = _mi_theap_main();
-      if (default_pool != NULL &&
-          (default_pool->tld != tld || mi_theap_heap_peek(default_pool) != main_subproc->heap_main)) {
-        default_pool = NULL;
-      }
-    }
-    #endif
-    if (default_pool != NULL) {
-      // Preserve the original zero-initialization contract; only placement changes.
-      theap = (mi_theap_t*)mi_theap_zalloc(default_pool, sizeof(mi_theap_t));
+    // On a live thread of the heap's subprocess, allocate from that thread's main theap without
+    // taking the meta-data lock, as for `mi_heap_t` (see `heap/heap.c:_mi_heap_new_for_subproc`).
+    // Both live in pages of the subprocess main heap, which `mi_subproc_destroy` frees last.
+    // Main heaps are excluded first: their theap is created during thread init (before thread
+    // locals may be read) and on the detached tld.
+    mi_theap_t* const main_theap =
+      (!mi_is_heap_main(heap) && heap->subproc == tld->subproc ? _mi_theap_main() : NULL);
+    if (main_theap != NULL && main_theap->tld == tld) {  // `tld` is this thread's (not a detached tld)
+      theap = (mi_theap_t*)mi_theap_zalloc(main_theap, sizeof(mi_theap_t));
       memid = (theap == NULL ? _mi_memid_none() : _mi_memid_create_malloc(theap, sizeof(mi_theap_t), true));
     }
-    else {
+    else
+    #endif
+    {
       theap = (mi_theap_t*)_mi_meta_zalloc(heap->subproc, sizeof(mi_theap_t), &memid);
     }
   }

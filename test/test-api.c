@@ -1547,6 +1547,7 @@ static bool test_heap_delete_concurrent_free(void) {
   return true;
 }
 
+#if MI_SECURE == 0
 // Thread-heap state (`mi_theap_t`) of a private heap is allocated from the calling thread's
 // main theap on initialized threads (see `heap/theap.c:_mi_theap_alloc`).
 static bool theap_in_main_theap(mi_theap_t* theap) {
@@ -1568,6 +1569,25 @@ static void default_pool_metadata_worker(size_t id) {
   default_pool_live = mi_heap_malloc(default_pool_test_heap, 73);  // outlives this thread
   default_pool_worker_ok = (default_pool_live != NULL && theap_in_main_theap(mi_heap_get_theap(default_pool_test_heap)));
 }
+
+// A worker in another subprocess places thread-heap state in its own (subprocess) main theap;
+// it exits with one heap still alive, which `mi_subproc_destroy` must then clean up.
+static mi_subproc_id_t default_pool_subproc;
+static void default_pool_subproc_worker(size_t id) {
+  (void)id;
+  mi_subproc_add_current_thread(default_pool_subproc);
+  mi_heap_t* const destroyed = mi_heap_new();
+  mi_heap_t* const kept = mi_heap_new();
+  bool ok = (destroyed != NULL && kept != NULL);
+  ok = ok && theap_in_main_theap(mi_heap_get_theap(destroyed));
+  ok = ok && theap_in_main_theap(mi_heap_get_theap(kept));
+  ok = ok && mi_heap_malloc(destroyed, 41) != NULL;
+  ok = ok && mi_heap_malloc(kept, 57) != NULL;  // outlives this thread
+  if (destroyed != NULL) { mi_heap_destroy(destroyed); }
+  default_pool_worker_ok = ok;
+}
+
+#endif
 
 static bool test_default_pool_metadata(void) {
   #if MI_SECURE != 0
@@ -1613,6 +1633,15 @@ static bool test_default_pool_metadata(void) {
   ok = ok && default_pool_worker_ok;
   mi_heap_delete(default_pool_test_heap);  // the live block migrates to the main heap
   mi_free(default_pool_live);
+
+  // 4. the same in a non-main subprocess, followed by destroying that subprocess
+  default_pool_subproc = mi_subproc_new();
+  default_pool_worker_ok = false;
+  const test_worker_t subproc_work = { &default_pool_subproc_worker, 0 };
+  if (!test_thread_start(&thread, &subproc_work)) { mi_subproc_destroy(default_pool_subproc); return false; }
+  test_thread_join(thread);
+  ok = ok && default_pool_worker_ok;
+  mi_subproc_destroy(default_pool_subproc);
   return ok;
   #endif
 }
