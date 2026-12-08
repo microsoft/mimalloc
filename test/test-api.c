@@ -906,6 +906,9 @@ int main(void) {
       }
     }
     mi_heap_destroy(h);
+    // this thread's heap-API cache still references the destroyed heap's thread-heap state, which
+    // now lives in a main-heap page; look up another heap so that reference (and the page) is released
+    (void)mi_heap_get_theap(mi_heap_main());
 
     mi_collect(true);
     mi_stats_t_decl(stats1);
@@ -928,6 +931,7 @@ int main(void) {
     }
     mi_heap_destroy(h);
     mi_option_set(mi_option_disallow_arena_alloc, 0);
+    (void)mi_heap_get_theap(mi_heap_main());  // release this thread's cached reference to h's thread-heap state (see heap-os2)
     mi_collect(true);
     mi_stats_t_decl(stats1);
     mi_stats_get(&stats1);
@@ -1543,36 +1547,61 @@ static bool test_heap_delete_concurrent_free(void) {
   return true;
 }
 
+// Thread-heap state (`mi_theap_t`) of a private heap is allocated from the calling thread's
+// main theap on initialized threads (see `heap/theap.c:_mi_theap_alloc`).
+static bool theap_in_main_theap(mi_theap_t* theap) {
+  return (theap != NULL && mi_ptr_page(theap)->theap == _mi_theap_main());
+}
+
+static int64_t pages_current_after_collect(void) {
+  mi_collect(true);
+  mi_stats_t_decl(stats);
+  mi_stats_get(&stats);
+  return stats.pages.current;
+}
+
 static mi_heap_t* default_pool_test_heap;
 static void* default_pool_live;
 static bool default_pool_worker_ok;
 static void default_pool_metadata_worker(size_t id) {
   (void)id;
-  default_pool_live = mi_heap_malloc(default_pool_test_heap, 73);
-  mi_theap_t* state = mi_heap_theap(default_pool_test_heap);
-  mi_page_t* page = mi_ptr_page(state);
-  default_pool_worker_ok = (default_pool_live != NULL && page != NULL && page->theap == _mi_theap_main());
-  // The user allocation survives the allocating thread's exit.
+  default_pool_live = mi_heap_malloc(default_pool_test_heap, 73);  // outlives this thread
+  default_pool_worker_ok = (default_pool_live != NULL && theap_in_main_theap(mi_heap_get_theap(default_pool_test_heap)));
 }
+
 static bool test_default_pool_metadata(void) {
   #if MI_SECURE != 0
-  return true; // secure builds deliberately retain the original metadata path
+  return true;  // secure builds keep thread-heap state in the meta-data theap
   #else
   mi_thread_init();
-  mi_theap_t* pool = _mi_theap_main();
-  mi_heap_t* a = mi_heap_new();
+  bool ok = true;
+
+  // 1. placement, also while the default theap is overridden by a private heap
+  mi_heap_t* const a = mi_heap_new();
   if (a == NULL) return false;
-  mi_theap_t* ta = mi_heap_theap(a);
-  bool ok = (mi_ptr_page(ta)->theap == pool);
-  mi_theap_t* previous = mi_theap_set_default(ta);
-  mi_heap_t* b = mi_heap_new();
-  if (b == NULL) { mi_theap_set_default(previous); mi_heap_destroy(a); return false; }
-  mi_theap_t* tb = mi_heap_theap(b);
-  // An overridden default must not make metadata depend on that private heap.
-  ok = ok && (mi_ptr_page(tb)->theap == pool);
+  mi_theap_t* const ta = mi_heap_get_theap(a);
+  ok = ok && theap_in_main_theap(ta);
+  mi_theap_t* const previous = mi_theap_set_default(ta);
+  mi_heap_t* const b = mi_heap_new();
+  ok = ok && b != NULL && theap_in_main_theap(mi_heap_get_theap(b));
   mi_theap_set_default(previous);
-  mi_heap_destroy(b);
+  if (b != NULL) { mi_heap_destroy(b); }
   mi_heap_destroy(a);
+
+  // 2. a destroyed heap's thread-heap state stays alive while this thread's heap-API cache
+  //    references it (see `prim/prim-tls.c:_mi_theap_cached_set`); once the thread looks up
+  //    another heap it is freed and the destroy leaves no main-heap page behind
+  (void)mi_heap_get_theap(mi_heap_main());  // drop references left by part 1
+  const int64_t pages0 = pages_current_after_collect();
+  mi_heap_t* const c = mi_heap_new();
+  if (c == NULL) return false;
+  mi_theap_t* const tc = mi_heap_get_theap(c);  // caches c's thread-heap state
+  ok = ok && theap_in_main_theap(tc);
+  mi_heap_destroy(c);
+  (void)mi_heap_get_theap(mi_heap_main());
+  ok = ok && pages_current_after_collect() == pages0;
+
+  // 3. a worker's thread-heap state and a live block survive the worker's exit and the heap delete
   default_pool_test_heap = mi_heap_new();
   if (default_pool_test_heap == NULL) return false;
   default_pool_worker_ok = false;
@@ -1582,7 +1611,7 @@ static bool test_default_pool_metadata(void) {
   if (!test_thread_start(&thread, &work)) { mi_heap_destroy(default_pool_test_heap); return false; }
   test_thread_join(thread);
   ok = ok && default_pool_worker_ok;
-  mi_heap_delete(default_pool_test_heap);
+  mi_heap_delete(default_pool_test_heap);  // the live block migrates to the main heap
   mi_free(default_pool_live);
   return ok;
   #endif

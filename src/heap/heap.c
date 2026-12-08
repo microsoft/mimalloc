@@ -276,16 +276,6 @@ static void mi_heap_free_theaps(mi_heap_t* heap) {
       theap = next;
     }
   }
-  #if MI_SECURE == 0
-  // Ordinary-pool metadata must not remain live solely through this thread's
-  // stale API cache after destruction. Other threads retain their own references.
-  if (_mi_thread_is_initialized()) {
-    mi_theap_t* cached = _mi_theap_cached();
-    if (cached != NULL && cached != _mi_theap_default() && mi_theap_heap_peek(cached) == NULL) {
-      _mi_theap_cached_set((mi_theap_t*)&_mi_theap_empty, _mi_thread_tld());
-    }
-  }
-  #endif
 }
 
 // free the heap resources (assuming the pages are already moved/destroyed, and all theaps have been freed)
