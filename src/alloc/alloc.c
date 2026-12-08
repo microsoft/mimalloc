@@ -717,9 +717,9 @@ mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const 
 }
 
 #if !MI_CHERI && !MI_TRACK_ENABLED
-// Can the OS pages of the block in `page` be remapped? Only in OS singletons (and not if readers may still access a freed block).
+// Can the OS pages of the block in `page` be remapped? Only in OS singletons (which are never memory tagged), and not if readers may still access a freed block.
 static bool mi_page_can_remap(const mi_page_t* page) {
-  return (mi_page_is_os_singleton(page) && !page->memid.is_pinned && !page->memid.is_memtag && !mi_heap_qsbr_is_enabled(mi_page_heap(page)));
+  return (mi_page_is_os_singleton(page) && !page->memid.is_pinned && !mi_heap_qsbr_is_enabled(mi_page_heap(page)));
 }
 #endif
 
