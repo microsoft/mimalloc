@@ -32,7 +32,7 @@ static const mi_page_t mi_page_empty = {
   {0,0,0},                // xused
   #endif
   NULL,                   // local_free
-  0,                      // block_size
+  MI_ATOMIC_VAR_INIT(0),  // block_size
   #if MI_PAGE_META_IS_ALIGNED
   MI_ATOMIC_VAR_INIT(NULL),  // self
   #endif

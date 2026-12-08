@@ -77,12 +77,14 @@ static void* _mi_page_malloc_corrupted(mi_theap_t* theap, mi_page_t* page, size_
 
 static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, size_t sample_countdown, bool zero, bool is_new, mi_page_t** ppage)
 {
-  if (page->block_size != 0) { // not the empty theap
+  #if MI_DEBUG>1
+  if (mi_atomic_load_relaxed(&page->block_size) != 0) { // not the empty theap
     mi_assert_internal(mi_page_block_size(page) >= size);
     mi_assert_internal(mi_is_aligned(mi_page_slice_start(page), MI_PAGE_ALIGN));
     mi_assert_internal(mi_ptr_page(mi_page_start(page))==page);
     mi_assert_internal(mi_page_alloc_count(page) + mi_page_last_used(page) >= mi_page_used(page));
   }
+  #endif
 
   // check the free list
   mi_block_t* const block = page->free;
@@ -120,7 +122,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
   page->xused = xused;
 
   mi_assert_internal(page->free == NULL || mi_ptr_page(page->free) == page);
-  mi_assert_internal(page->block_size < MI_MAX_ALIGN_SIZE || mi_is_aligned(block, MI_MAX_ALIGN_SIZE));
+  mi_assert_internal(mi_page_block_size(page) < MI_MAX_ALIGN_SIZE || mi_is_aligned(block, MI_MAX_ALIGN_SIZE));
 
   #if MI_SAMPLE==2
   const size_t req_size = size - MI_PADDING_SIZE;
@@ -144,20 +146,20 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
   // allow use of the block internally
   // note: when tracking we need to avoid ever touching the MI_PADDING since
   // that is tracked by valgrind etc. as non-accessible (through the red-zone, see `mimalloc/track.h`)
-  const size_t bsize = mi_page_usable_block_size(page);
-  mi_track_mem_undefined(block, bsize);
+  mi_track_mem_undefined(block, mi_page_usable_block_size(page));
 
   // track per-block statistics
   mi_assert_internal(mi_page_alloc_count(page) + mi_page_last_used(page) >= mi_page_used(page));
 
   // in debug mode initialize with 0xD0
   #if (MI_DEBUG>0) && !MI_TRACK_ENABLED && !MI_TSAN
-  if mi_likely(!zero && !mi_page_is_singleton(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
+  if mi_likely(!zero && !mi_page_is_singleton(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, mi_page_usable_block_size(page)); }
   #endif
 
   // zero the block? note: we need to zero the full block size (issue #63)
   if mi_unlikely(zero) {
     if (!page->free_is_zero) {
+      const size_t bsize = mi_page_usable_block_size(page);
       mi_assert_internal(bsize%MI_SIZE_SIZE == 0);
       #if !MI_PADDING
       return mi_ptr_bounded_data(mi_memzero_block(block,bsize), mi_bounds_user_size(size));  // use tail-call
@@ -167,7 +169,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
     }
     else {
       mi_atomic_store_relaxed(&block->next, 0);
-      mi_track_mem_defined(block, bsize);
+      mi_track_mem_defined(block, mi_page_usable_block_size(page));
     }
   }
 
@@ -609,7 +611,7 @@ mi_decl_noinline bool _mi_page_singleton_can_shrink(const mi_page_t* page, size_
 
 // Reset the OS pages of the unused tail of a block that is shrunk in place to release the memory.
 // The tail stays accessible since the usable size is unchanged; any padding or guard page comes after the usable
-// size and is never touched.
+// size and is never touched. (A later realloc that copies the block also copies (and faults in) the reset tail.)
 void _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
   mi_assert_internal(newsize <= usable);
   if (usable - newsize < _mi_os_page_size() || !mi_page_can_reset_tail(page)) return;

@@ -157,7 +157,7 @@ static inline void mi_free_block_mt_publish_n(mi_page_t* page, mi_block_t* head,
   if (is_newly_owned) {
     mi_assert_internal(mi_page_is_abandoned(page));
     #if MI_BATCH_SPLICE
-    if (count > 1 && page->block_size <= MI_SMALL_SIZE_MAX) { mi_free_block_mt_splice(page, head, tail, count); }
+    if (count > 1 && mi_page_block_size(page) <= MI_SMALL_SIZE_MAX) { mi_free_block_mt_splice(page, head, tail, count); }
     #endif
     mi_free_try_collect_mt(page, head, allow_reclaim);
   }
@@ -761,7 +761,7 @@ static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_is_abandoned(page));
   mi_assert_internal(!mi_page_all_free(page));
-  mi_assert_internal(page->block_size <= MI_MAX_RECLAIM_OBJ_SIZE);
+  mi_assert_internal(mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE);
   mi_assert_internal(reclaim_on_free >= 0);
 
   // dont reclaim if we just have terminated this thread and we should
@@ -791,7 +791,7 @@ static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long
   }
 
   // are we within the reclaim limit?
-  if (max_reclaim >= 0 && !mi_page_queue_len_is_atmost(theap, page->block_size, max_reclaim)) {
+  if (max_reclaim >= 0 && !mi_page_queue_len_is_atmost(theap, mi_page_block_size(page), max_reclaim)) {
     return false;
   }
 
@@ -813,7 +813,7 @@ static void mi_decl_noinline mi_free_try_collect_mt(mi_page_t* page, mi_block_t*
   // mi_assert_internal(!allow_reclaim || _mi_subproc() == mi_page_subproc(page));  // never reclaim across subprocesses
 
   // we own the page now, and it is safe to collect the thread atomic free list
-  if (page->block_size <= MI_SMALL_SIZE_MAX) {
+  if (mi_page_block_size(page) <= MI_SMALL_SIZE_MAX) {
     // use the `_partly` version to avoid atomic operations since we already have the `mt_free` pointing into the thread free list
     // (after this the `used` count might be too high (as some blocks may have been concurrently added to the thread free list and are yet uncounted).
     //  however, if the page became completely free, the used count is guaranteed to be 0.)
@@ -833,7 +833,7 @@ static void mi_decl_noinline mi_free_try_collect_mt(mi_page_t* page, mi_block_t*
 
   // try to: 1. free it, 2. reclaim it, or 3. reabandon it to be mapped
   if (mi_abandoned_page_collect_empty(page)) return;
-  if (allow_reclaim && page->block_size <= MI_MAX_RECLAIM_OBJ_SIZE && reclaim_on_free >= 0) {  // early test for better codegen
+  if (allow_reclaim && mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE && reclaim_on_free >= 0) {  // early test for better codegen
     if (mi_abandoned_page_try_reclaim(page, reclaim_on_free)) return;
   }
   if (mi_abandoned_page_try_reabandon_to_mapped(page)) return;
@@ -1233,7 +1233,12 @@ mi_decl_nodiscard static bool mi_check_padding_on_free(const mi_page_t* page, co
 #else
 
 mi_decl_nodiscard static bool mi_check_padding_on_free(const mi_page_t* page, const mi_block_t* block, bool is_guarded, size_t* usable_size) {
+  #if (MI_DEBUG>0) || MI_TRACK_ENABLED
   *usable_size = mi_page_usable_size_of(page,block,is_guarded);
+  #else
+  MI_UNUSED(page); MI_UNUSED(block); MI_UNUSED(is_guarded);
+  *usable_size = 0;  // only used for debug filling and tracking
+  #endif
   return true;
 }
 

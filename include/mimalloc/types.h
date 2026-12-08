@@ -234,7 +234,7 @@ typedef struct mi_decl_align(64) mi_page_s {
   mi_block_t*               free;              // list of available free blocks (`malloc` allocates from this list)
   mi_used_t                 xused;             // number of blocks in use (including blocks in `thread_free`) (and the allocated count for statistics)
   mi_block_t*               local_free;        // list of deferred free blocks by this thread (migrates to `free`)
-  size_t                    block_size;        // const: size available in each block (always `>0`)
+  _Atomic(size_t)           block_size;        // size available in each block (always `>0`) (atomic as the owner can grow a singleton in place)
   #if (MI_PAGE_META_IS_ALIGNED)
   _Atomic(struct mi_page_s*) self;             // points to the actual page info (for pages that span multiple slices)
   #endif

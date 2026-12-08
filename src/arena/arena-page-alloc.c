@@ -155,7 +155,7 @@ static bool mi_page_meta_prefer_in_front(size_t block_size, bool os_align, bool 
 // Also determines the offset of the first block.
 static mi_page_t* mi_page_meta_select(uint8_t* slice_start, size_t slice_count, mi_page_t* page_meta, size_t block_size, size_t start_hint, bool os_align, bool reserving,
                                       mi_page_guards_t* guards, size_t* block_start) {
-  mi_assert_internal(page_meta == NULL || page_meta->block_size == 0);
+  mi_assert_internal(page_meta == NULL || mi_atomic_load_relaxed(&page_meta->block_size) == 0);
   mi_page_t* page;
   size_t offset;
   if (page_meta == NULL || mi_page_meta_prefer_in_front(block_size, os_align, reserving)) {
@@ -516,7 +516,7 @@ static void mi_arenas_page_init_meta(mi_theap_t* theap, mi_page_t* page, uint8_t
 
   // initialize page meta-data
   page->reserved = (uint16_t)reserved;
-  page->block_size = block_size;
+  mi_atomic_store_relaxed(&page->block_size, block_size);
   #if MI_FREE_IS_CHECKED
   // exact for offsets and block sizes below 2^32 (see `alloc/free.c:mi_page_block_index`)
   mi_assert_internal(reserved==1 || (uint64_t)reserved * block_size <= UINT32_MAX);
@@ -548,7 +548,7 @@ static void mi_arenas_page_link_aligned_meta(mi_page_t* page, uint8_t* slice_sta
     // (note: the entries of adjacent slices are not adjacent, see `mi_page_meta_aligned_index`)
     for(size_t i = 1; i < max_page_meta_count; i++) {
       mi_page_t* const meta = mi_page_meta_load(mi_aligned_ptr_page0(slice_start + _mi_size_of_slices(i)));
-      mi_assert_internal(meta->block_size == 0);
+      mi_assert_internal(mi_atomic_load_relaxed(&meta->block_size) == 0);
       mi_atomic_store_ptr_release(mi_page_t,&meta->self,page);
     }
   }
@@ -902,9 +902,9 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t r
 
 // Set the larger `block_size` of an extended singleton `page` (moving the end guard page) and account the extra size.
 static void mi_singleton_set_block_size(mi_page_t* page, size_t block_size) {
-  const size_t extra = block_size - page->block_size;
+  const size_t extra = block_size - mi_page_block_size(page);
   const size_t guard_end = mi_page_guard_end_offset(page);
-  page->block_size = block_size;
+  mi_atomic_store_relaxed(&page->block_size, block_size);
   #if MI_FREE_IS_CHECKED
   mi_atomic_store_relaxed(&page->capacity_size, block_size);
   #endif
@@ -929,8 +929,8 @@ static void mi_singleton_set_block_size(mi_page_t* page, size_t block_size) {
 static void mi_singleton_memtag_grow(mi_page_t* page, size_t old_block_size) {
   if (!mi_page_is_memtag(page)) return;
   uint8_t* const start = mi_page_start(page);
-  if (page->block_size <= MI_LARGE_MAX_OBJ_SIZE) {
-    mi_memtag_store((uint8_t*)mi_memtag_load(start) + old_block_size, page->block_size - old_block_size);
+  if (mi_page_block_size(page) <= MI_LARGE_MAX_OBJ_SIZE) {
+    mi_memtag_store((uint8_t*)mi_memtag_load(start) + old_block_size, mi_page_block_size(page) - old_block_size);
   }
   else {
     mi_memtag_clear(start, old_block_size);
@@ -952,7 +952,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
 
   const size_t size = _mi_page_notify_size(page);
-  const size_t old_block_size = page->block_size;
+  const size_t old_block_size = mi_page_block_size(page);
   if (!mi_singleton_try_extend(page, block_size, reserve_size)) return false;
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
   const bool resized = _mi_page_map_resize(page, block_size);
@@ -965,7 +965,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   mi_heap_t* const heap = mi_page_heap(page);
   if (mi_heap_has_page_profiler(heap)) {
     mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, size, old_block_size, page, heap);
-    mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, false /* can_veto */, _mi_page_notify_size(page), page->block_size, page, heap);
+    mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, false /* can_veto */, _mi_page_notify_size(page), mi_page_block_size(page), page, heap);
   }
   return resized;
 }
@@ -1052,7 +1052,7 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
     mi_atomic_sub_acq_rel(&page->heap->os_page_count, 1);  // last access to the heap (see `mi_heap_move_pages`)
     if (slice_committed > 0) { mi_memid_os_set_committed(&memid, slice_committed); }  // committed on-demand
   }
-  if (mi_page_meta_is_separated(page)) { page->block_size = 0; }  // for assertion checking
+  if (mi_page_meta_is_separated(page)) { mi_atomic_store_relaxed(&page->block_size, (size_t)0); }  // for assertion checking
   const size_t full_size = _mi_page_full_size(page);
   mi_page_meta_memtag_done(page, memid);  // the page meta data cannot be accessed anymore
   _mi_arenas_free(subproc, slice_start, full_size, memid);
@@ -1077,7 +1077,7 @@ static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_t
   _mi_page_update_stats(page);        // and update the stats
   // report the release while the page still belongs to the heap: `mi_heap_delete` waits for pages owned by a concurrent free
   if (notify && mi_heap_has_page_profiler(heap)) {
-    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, _mi_page_notify_size(page), page->block_size, page, heap);
+    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, _mi_page_notify_size(page), mi_page_block_size(page), page, heap);
   }
   _mi_arenas_page_free_prim(page);
 }

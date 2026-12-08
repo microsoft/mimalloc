@@ -54,8 +54,9 @@ static inline mi_page_queue_t* mi_page_queue(const mi_theap_t* theap, size_t siz
 
 // Get the block size of a page
 static inline size_t mi_page_block_size(const mi_page_t* page) {
-  mi_assert_internal(page->block_size > 0);
-  return page->block_size;
+  const size_t block_size = mi_atomic_load_relaxed(&page->block_size);
+  mi_assert_internal(block_size > 0);
+  return block_size;
 }
 
 // Page start
@@ -311,7 +312,7 @@ static inline bool mi_page_reuse_is_delayed(const mi_page_t* page) {
 }
 
 static inline bool mi_page_is_small(const mi_page_t* page) {
-  return (page->block_size <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
+  return (mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
 }
 
 // Can `p` in `page` be freed by `mi_free_small` (and thus by `mi_free_sized` with a small size)? Either in a small page,
