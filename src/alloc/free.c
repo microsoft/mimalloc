@@ -408,7 +408,7 @@ static mi_decl_forceinline bool mi_ptr_page_is_valid_ex(const void* p, const cha
   }
   #endif
   #if !MI_GUARDED
-  if (free_small) { mi_assert_internal(page->block_size <= MI_SMALL_MAX_OBJ_SIZE); /* free small should only be called on small pages */ }
+  if (free_small) { mi_assert_internal(mi_page_can_free_small(page,p)); /* free small should only be called on small blocks */ }
   #endif
   #if MI_FREE_IS_CHECKED
   // the page map maps all slices of a page, so `p` may still point below the page start (into the page meta data,
@@ -613,7 +613,7 @@ mi_decl_func_offset_align void mi_free_sized(void* p, size_t size) mi_attr_noexc
         return;
       }
     }
-    else if mi_unlikely(size <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page) && !is_guarded) {
+    else if mi_unlikely(size <= MI_SMALL_SIZE_MAX && !mi_page_can_free_small(page,p) && !is_guarded) {
       _mi_error_message(EINVAL, "pointer %p is freed with 'mi_free_sized' with size %zu (<= MI_SMALL_SIZE_MAX), but it was allocated in a non-small page with block size %zu -- maybe a mismatched delete operator?\n", p, size, mi_page_block_size(page));
       mi_free(p);
       return;

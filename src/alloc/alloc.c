@@ -417,10 +417,11 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc(mi_heap_t* heap, size_t 
 // ----------------------------------------------------------
 
 // Reserve OS memory for a block of `reserve` bytes if supported (and otherwise allocate a regular block),
-// preferably starting the block at `start_hint` (see `mi_singleton_reserve`).
+// preferably starting the block at `start_hint` (see `mi_singleton_reserve`). The block can have any size
+// (and be freed with `mi_free_small` if small, see `mi_page_can_free_small`).
 static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, size_t start_hint, bool zero) {
   #if !MI_CHERI && !MI_TRACK_ENABLED
-  if (reserve > size && size > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
+  if (reserve > size && reserve > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
     return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), start_hint, zero, false);  // as a block size
   }
   #else
@@ -430,7 +431,9 @@ static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reser
 }
 
 static mi_decl_restrict void* mi_theap_malloc_reserve(mi_theap_t* theap, size_t size, size_t reserve, bool zero) mi_attr_noexcept {
-  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_reserve(size, reserve, MI_ARENA_SLICE_SIZE, zero), NULL);
+  const mi_singleton_align_t align = mi_singleton_align_reserve(size, reserve, MI_ARENA_SLICE_SIZE, zero);
+  if (mi_singleton_is_none(align)) return _mi_theap_malloc_zero(theap, size, align, NULL);
+  return mi_theap_malloc_generic(theap, size, align, NULL);  // also for small sizes
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_heap_malloc_reserve(mi_heap_t* heap, size_t size, size_t reserve) mi_attr_noexcept {
@@ -593,9 +596,15 @@ void* mi_expand(void* p, size_t newsize) mi_attr_noexcept {
 // Can we reset the unused tail of a block in `page` when shrinking in place? Only for singleton pages, and not
 // for pinned memory, memory tagged pages (as the OS may lose the tags of the reset part), if the OS cannot reset,
 // or if purging is disabled.
-bool _mi_page_can_reset_tail(const mi_page_t* page) {
+static bool mi_page_can_reset_tail(const mi_page_t* page) {
   return (mi_page_is_singleton(page) && !page->memid.is_pinned && !mi_page_is_memtag(page) && _mi_os_has_reset() &&
           mi_option_get(mi_option_purge_delay) >= 0);
+}
+
+// A singleton can shrink in place (resetting the unused tail) if the new size is huge and at least half (see issue #1488),
+// or if it reserves OS memory to grow in place (so the reservation is kept for a later grow).
+mi_decl_noinline bool _mi_page_singleton_can_shrink(const mi_page_t* page, size_t size, size_t newsize) {
+  return (((newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2) || _mi_arenas_page_has_reserve(page)) && mi_page_can_reset_tail(page));
 }
 
 // Reset the OS pages of the unused tail of a block that is shrunk in place to release the memory.
@@ -603,7 +612,7 @@ bool _mi_page_can_reset_tail(const mi_page_t* page) {
 // size and is never touched.
 void _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
   mi_assert_internal(newsize <= usable);
-  if (usable - newsize < _mi_os_page_size() || !_mi_page_can_reset_tail(page)) return;
+  if (usable - newsize < _mi_os_page_size() || !mi_page_can_reset_tail(page)) return;
   _mi_os_reset(mi_page_subproc(page), (uint8_t*)p + newsize, usable - newsize, true);  // eager as it can be large; aligns inward to whole OS pages
 }
 
@@ -768,7 +777,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   if (oldsize > size) { oldsize = size; }
   // check if we can reuse the existing block
-  if mi_unlikely(newsize>0 && mi_realloc_can_shrink_in_place(page,size,newsize) && mi_realloc_can_stay_in_place(page,p,size)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
+  if mi_unlikely(newsize>0 && mi_realloc_can_shrink_in_place(page,p,size,newsize) && mi_realloc_can_stay_in_place(page,p,size)) { // note: newsize must be > 0 or otherwise we return NULL for realloc(NULL,0)
     mi_assert_internal(page!=NULL); // note: page!=NULL (since if p==NULL, we have size=0 and size>=newsize>0
     mi_realloc_resample_in_place(theap, page, p, newsize);
     if (zero && newsize > oldsize) { mi_memzero((uint8_t*)p + oldsize, size - oldsize); }

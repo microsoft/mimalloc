@@ -638,6 +638,41 @@ int main(void) {
     mi_free(p);
   };
 
+  CHECK_BODY("realloc-reserve-small") {  // small blocks in a reserved singleton grow and shrink in place (keeping the reservation)
+    static const size_t sizes[] = { 1000, 4*MI_MiB, 1, 32*MI_MiB, 100, 48*MI_MiB, 8 };
+    const size_t nsizes = sizeof(sizes)/sizeof(sizes[0]);
+    for (size_t start = 0; start <= MI_MiB && result; start += MI_MiB) {  // from a small and a huge initial size
+      size_t size = (start == 0 ? 8 : start);
+      uint8_t* p = (uint8_t*)mi_malloc_reserve(size, 64*MI_MiB);
+      result = (p != NULL && mi_usable_size(p) >= size);
+      if (result) { memset(p, 1, size); }
+      for (size_t i = 0; i < nsizes && result; i++) {
+        const size_t newsize = sizes[i];
+        uint8_t* q = (uint8_t*)mi_realloc(p, newsize);
+        result = (q != NULL && mi_usable_size(q) >= newsize && mem_has_vals(q, (size < newsize ? size : newsize), 1));
+        #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+        result = result && (q == p);
+        #endif
+        if (q != NULL) { memset(q, 1, newsize); p = q; size = newsize; }
+      }
+      mi_free_sized(p, size);  // can be freed as a small block
+    }
+  };
+
+  CHECK_BODY("realloc-reserve-free-small") {  // a reserved block shrunk to a small size can be freed with `mi_free_small`
+    for (size_t start = 0; start <= MI_MiB && result; start += MI_MiB) {
+      uint8_t* p = (uint8_t*)mi_malloc_reserve(start, MI_GiB);
+      result = (p != NULL);
+      if (result) { memset(p, 1, start); }
+      uint8_t* q = (uint8_t*)mi_realloc(p, 100);
+      result = result && (q != NULL && mi_usable_size(q) >= 100 && mem_has_vals(q, (start < 100 ? start : 100), 1));
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p);
+      #endif
+      mi_free_small(q);
+    }
+  };
+
   CHECK_BODY("realloc-grow-shrink") {  // interleaved blocks grow and shrink between small, arena, OS reserved, extended, and remapped memory
     const long threshold = mi_option_get(mi_option_remap_threshold);
     const long os_extend = mi_option_get(mi_option_os_extend);
@@ -675,7 +710,7 @@ int main(void) {
           }
         }
       }
-      for (size_t i = 0; i < n; i++) {  // a block shrunk to a small size must have moved to a small page
+      for (size_t i = 0; i < n; i++) {  // a block shrunk to a small size must be freeable as a small block (in a small page or a reserved singleton)
         if (blocks[i].align == 0) { mi_free_sized(blocks[i].p, blocks[i].size); }
                              else { mi_free_sized_aligned(blocks[i].p, blocks[i].size, blocks[i].align); }
       }

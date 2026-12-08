@@ -314,6 +314,18 @@ static inline bool mi_page_is_small(const mi_page_t* page) {
   return (page->block_size <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
 }
 
+// Can `p` in `page` be freed by `mi_free_small` (and thus by `mi_free_sized` with a small size)? Either in a small page,
+// or in a singleton with `p` in its first small page (with the page meta data in front if `mi_free_small` relies on it).
+static inline bool mi_page_can_free_small(const mi_page_t* page, const void* p) {
+  if mi_likely(mi_page_is_small(page)) return true;
+  #if MI_PAGE_META_SMALL_IS_ALIGNED
+  const mi_addr_t start = mi_addr(page);
+  #else
+  const mi_addr_t start = mi_addr(mi_page_slice_start(page));
+  #endif
+  return (mi_page_is_singleton(page) && mi_align_down(mi_addr(p), MI_SMALL_PAGE_SIZE) == start);
+}
+
 static inline size_t mi_page_min_commit_size(void) {
   const size_t psize = _mi_os_page_size();
   return (MI_PAGE_MIN_COMMIT_SIZE >= psize ? MI_PAGE_MIN_COMMIT_SIZE : psize);

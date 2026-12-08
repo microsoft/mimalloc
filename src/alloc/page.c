@@ -215,7 +215,7 @@ static void mi_theap_page_merge_stats(mi_theap_t* theapx, const mi_page_t* page,
   mi_assert_internal(freed <= INT64_MAX);
 
   // adjust stats
-  const size_t bin = _mi_bin(bsize);
+  const size_t bin = _mi_page_stats_bin(page);  // (singletons are always counted as huge as they may grow in place)
   if (alloc_count > 0) {
     mi_theapx_stat_counter_increase(heap, theapx, malloc_count, alloc_count);
     mi_theapx_stat_increase(heap, theapx, allocated, allocated);
@@ -588,7 +588,7 @@ void _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done) {
 mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment, mi_singleton_align_t singleton_align) {
   mi_assert_internal(pq != NULL);
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
-  mi_assert_internal(page_alignment > 0 || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size);
+  mi_assert_internal(page_alignment > 0 || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size || !mi_singleton_is_none(singleton_align));
   mi_page_t* page;
   bool reclaimed;
   do {

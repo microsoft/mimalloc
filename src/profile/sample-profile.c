@@ -415,7 +415,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     #if MI_PAGE_META_SMALL_IS_ALIGNED
     // we should never allocate something allocated as small in a non-small page or otherwise aligned mi_free_small may fail.
     // (that is why we need to limit the profiler_data_size and `MI_PROFILERS_MAX` as well)
-    if (size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_block_size(page) <= MI_SMALL_MAX_OBJ_SIZE); }
+    if (size <= MI_SMALL_SIZE_MAX) { mi_assert_internal(mi_page_can_free_small(page, (uint8_t*)block + user_offset)); }
     #endif
 
     // Set up the profiled block as an interior pointer so the interior "slow" path is taken on mi_free (where we catch it to call on_free)

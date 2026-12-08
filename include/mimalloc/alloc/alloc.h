@@ -22,7 +22,7 @@ struct mi_singleton_align_s {
 
 
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
-bool                   _mi_page_can_reset_tail(const mi_page_t* page);
+bool                   _mi_page_singleton_can_shrink(const mi_page_t* page, size_t size, size_t newsize);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
 bool                   _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero);
 mi_block_t*            _mi_page_profiled_block(const mi_page_t* page, const void* p);
@@ -63,22 +63,21 @@ static inline bool mi_realloc_check_same_heap(mi_theap_t* theap, const mi_page_t
   return _mi_realloc_check_same_heap_slow(theap,heap,p);
 }
 
-// Can a reallocation to `newsize` keep a block of `size` usable bytes in `page` in place?
-// Only if it fits with at most 12.5% waste, or if the new size is huge and at least half and we can
-// reset the unused tail (see issue #1488).
+// Can a reallocation to `newsize` keep a block `p` of `size` usable bytes in `page` in place?
+// Only if it fits with at most 12.5% waste, or if it is in a singleton that can shrink (see `_mi_page_singleton_can_shrink`).
 #ifndef MI_REALLOC_SHRINK_FACTOR
 #define MI_REALLOC_SHRINK_FACTOR 8     // size - (size/MI_REALLOC_SHRINK_FACTOR) is the maximum allowed waste when shrinking
 #endif
-static inline bool mi_realloc_can_shrink_in_place(const mi_page_t* page, size_t size, size_t newsize) {
-  if mi_likely(newsize > size) return false;                                             // grow
-  if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_is_small(page)) return false;  // keep `mi_free_sized(p,newsize)` valid
-  if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true;           // not too much waste
-  return (newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2 && _mi_page_can_reset_tail(page));  // huge singleton pages
+static inline bool mi_realloc_can_shrink_in_place(const mi_page_t* page, const void* p, size_t size, size_t newsize) {
+  if mi_likely(newsize > size) return false;                                                    // grow
+  if mi_unlikely(newsize <= MI_SMALL_SIZE_MAX && !mi_page_can_free_small(page,p)) return false;  // keep `mi_free_sized(p,newsize)` valid
+  if mi_likely(newsize >= size - (size/MI_REALLOC_SHRINK_FACTOR)) return true;                  // not too much waste
+  return (mi_page_is_singleton(page) && _mi_page_singleton_can_shrink(page, size, newsize));
 }
 
-// If reallocated to a smaller size, potentially reset memory in the unused tail for huge blocks.
+// If a singleton is reallocated to a smaller size, potentially reset memory in the unused tail.
 static inline void mi_page_try_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable) {
-  if mi_unlikely(usable > MI_LARGE_MAX_OBJ_SIZE && newsize < usable) { _mi_page_reset_tail(page, p, newsize, usable); }
+  if mi_unlikely(newsize < usable && mi_page_is_singleton(page)) { _mi_page_reset_tail(page, p, newsize, usable); }
 }
 
 // The profiled block of `p` (or NULL if `p` is not profiled). Profiled blocks are always in pages with interior pointers.
