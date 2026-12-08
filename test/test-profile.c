@@ -11,6 +11,8 @@ terms of the MIT license. A copy of the license can be found in the file
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
+#include <errno.h>
 
 #include "mimalloc.h"
 #include "mimalloc-profile.h"
@@ -464,6 +466,294 @@ static void test_profiler_version(void) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Page accounting with `on_page`
+// ---------------------------------------------------------------------------
+
+typedef struct page_profiler_s {
+  mi_profiler_t profiler;
+  bool   accept;            // accept acquisitions
+  bool   accept_reserve;    // accept reservations
+  size_t reserve_calls;
+  size_t acquire_calls;
+  size_t release_calls;
+  size_t acquired_bytes;
+  size_t released_bytes;
+  size_t errors;            // releases beyond the acquired bytes, or an unexpected `page` argument
+} page_profiler_t;
+
+static bool mi_cdecl on_page(mi_profiler_t* profiler, mi_on_page_event_t event, size_t page_full_size, size_t block_size, const mi_page_t* page, mi_heap_t* heap) {
+  MI_UNUSED(heap); MI_UNUSED(block_size);
+  page_profiler_t* const pp = (page_profiler_t*)profiler;
+  if (page_full_size == 0 || (page == NULL) != (event == MI_ON_PAGE_RESERVE)) { pp->errors++; }
+  if (event == MI_ON_PAGE_RESERVE) {
+    pp->reserve_calls++;
+    return pp->accept_reserve;
+  }
+  if (event == MI_ON_PAGE_ACQUIRE) {
+    pp->acquire_calls++;
+    if (!pp->accept) return false;
+    pp->acquired_bytes += page_full_size;
+  }
+  else {
+    pp->release_calls++;
+    pp->released_bytes += page_full_size;
+    if (pp->released_bytes > pp->acquired_bytes) { pp->errors++; }
+  }
+  return true;
+}
+
+static void page_profiler_init(page_profiler_t* pp, bool accept) {
+  static const mi_profiler_t page_only = { MI_PROFILE_VERSION, "page", NULL, 0, 0, false, NULL, NULL, NULL, NULL, &on_page, NULL };
+  memset(pp, 0, sizeof(*pp));
+  pp->profiler = page_only;
+  pp->accept = accept;
+  pp->accept_reserve = true;
+}
+
+static bool page_profiler_balanced(const page_profiler_t* pp) {
+  return (pp->errors == 0 && pp->acquired_bytes == pp->released_bytes);
+}
+
+// A new heap with the page profiler attached.
+static mi_heap_t* page_heap_new(page_profiler_t* pp) {
+  mi_heap_t* const heap = mi_heap_new();
+  if (heap == NULL) return NULL;
+  if (!mi_heap_profile(heap, &pp->profiler)) {
+    mi_heap_destroy(heap);
+    return NULL;
+  }
+  return heap;
+}
+
+static void* page_heap_alloc(mi_heap_t* heap, size_t size, size_t alignment, bool zero) {
+  return (alignment != 0 ? mi_heap_malloc_aligned(heap, size, alignment) : (zero ? mi_heap_zalloc(heap, size) : mi_heap_malloc(heap, size)));
+}
+
+// A vetoed reservation or acquisition fails the allocation like out-of-memory; after accepting, the page is
+// acquired and released on destroy.
+static bool test_page_veto_ex(size_t size, size_t alignment, bool zero, bool veto_reserve) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, veto_reserve);
+  pp.accept_reserve = !veto_reserve;
+  mi_heap_t* const heap = page_heap_new(&pp);
+  if (heap == NULL) return false;
+  errno = 0;
+  void* p = page_heap_alloc(heap, size, alignment, zero);
+  bool result = (p == NULL && errno == ENOMEM && pp.reserve_calls >= 1 && pp.acquired_bytes == 0 && pp.release_calls == 0);
+  result = result && (veto_reserve ? pp.acquire_calls == 0 : pp.acquire_calls >= 1);
+  pp.accept = pp.accept_reserve = true;
+  p = page_heap_alloc(heap, size, alignment, zero);
+  result = result && p != NULL && pp.acquired_bytes > 0 && pp.release_calls == 0;
+  if (p != NULL && alignment != 0) { result = result && ((uintptr_t)p % alignment == 0); }
+  if (p != NULL && zero) {
+    for (size_t i = 0; i < size; i++) { result = result && ((uint8_t*)p)[i] == 0; }
+  }
+  mi_free(p);
+  mi_heap_destroy(heap);
+  return (result && pp.release_calls >= 1 && page_profiler_balanced(&pp));
+}
+
+static bool test_page_veto(size_t size, size_t alignment, bool zero) {
+  return (test_page_veto_ex(size, alignment, zero, true) && test_page_veto_ex(size, alignment, zero, false));
+}
+
+// Pages are also charged when arena allocation is disallowed (and pages come from the OS).
+static bool test_page_disallow_arena_alloc(bool delete_heap) {
+  const long disallow_arena_alloc = mi_option_get(mi_option_disallow_arena_alloc);
+  mi_option_enable(mi_option_disallow_arena_alloc);
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  mi_heap_t* const heap = page_heap_new(&pp);
+  bool result = (heap != NULL);
+  if (result) {
+    void* small = mi_heap_malloc(heap, 37);
+    void* large = mi_heap_malloc(heap, 8 * 1024 * 1024);
+    result = (small != NULL && large != NULL && pp.acquire_calls >= 2 && pp.release_calls == 0);
+    if (delete_heap) { mi_heap_delete(heap); } else { mi_heap_destroy(heap); }
+    result = result && page_profiler_balanced(&pp);
+    if (delete_heap) {
+      // the pages moved to the main heap and are no longer reported to this profiler
+      const size_t release_calls = pp.release_calls;
+      mi_free(small);
+      mi_free(large);
+      mi_collect(true);
+      result = result && pp.release_calls == release_calls;
+    }
+  }
+  mi_option_set(mi_option_disallow_arena_alloc, disallow_arena_alloc);
+  return (result && page_profiler_balanced(&pp));
+}
+
+// A page that is freed before the heap is destroyed is released once.
+static bool test_page_release_before_destroy(void) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  mi_heap_t* const heap = page_heap_new(&pp);
+  if (heap == NULL) return false;
+  void* p = mi_heap_malloc(heap, 8 * 1024 * 1024);
+  mi_free(p);
+  mi_heap_collect(heap, true);
+  bool result = (p != NULL && pp.release_calls == 1 && page_profiler_balanced(&pp));
+  mi_heap_destroy(heap);
+  return (result && pp.release_calls == 1 && page_profiler_balanced(&pp));
+}
+
+// A deleted heap releases its pages while the blocks stay valid in the main heap.
+static bool test_page_delete_releases(void) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  mi_heap_t* const heap = page_heap_new(&pp);
+  if (heap == NULL) return false;
+  uint8_t* const p = (uint8_t*)mi_heap_malloc(heap, 64);
+  if (p == NULL) { mi_heap_destroy(heap); return false; }
+  *p = 42;
+  mi_heap_delete(heap);
+  bool result = (pp.release_calls == 1 && page_profiler_balanced(&pp) && *p == 42);
+  mi_free(p);
+  mi_collect(true);
+  return (result && pp.release_calls == 1 && page_profiler_balanced(&pp));
+}
+
+typedef struct page_move_target_s {
+  page_profiler_t   pp;
+  const page_profiler_t* source;
+  size_t            block_size;
+  bool              acquired_before_release;
+} page_move_target_t;
+
+static bool mi_cdecl on_page_move_target(mi_profiler_t* profiler, mi_on_page_event_t event, size_t page_full_size, size_t block_size, const mi_page_t* page, mi_heap_t* heap) {
+  page_move_target_t* const target = (page_move_target_t*)profiler;
+  if (block_size != target->block_size) return true;  // the main heap also has pages that predate this profiler
+  if (event == MI_ON_PAGE_ACQUIRE) { target->acquired_before_release = (heap == mi_heap_main() && target->source->release_calls == 0); }
+  return on_page(profiler, event, page_full_size, block_size, page, heap);
+}
+
+// A page that moves to a profiled heap is acquired by the destination before it is released by the source.
+static bool test_page_move_to_profiled_heap(void) {
+  page_profiler_t source;
+  page_profiler_init(&source, true);
+  mi_heap_t* const heap = page_heap_new(&source);
+  if (heap == NULL) return false;
+  uint8_t* const p = (uint8_t*)mi_heap_malloc(heap, 8 * 1024 * 1024);
+  if (p == NULL) { mi_heap_destroy(heap); return false; }
+  page_move_target_t target;
+  page_profiler_init(&target.pp, true);
+  target.pp.profiler.on_page = &on_page_move_target;
+  target.source = &source;
+  target.block_size = mi_allocated_size(p);
+  target.acquired_before_release = false;
+  if (!mi_heap_profile(mi_heap_main(), &target.pp.profiler)) { mi_heap_destroy(heap); return false; }
+  *p = 42;
+  mi_heap_delete(heap);
+  const bool moved = (mi_heap_contains(mi_heap_main(), p) && *p == 42);
+  mi_free(p);
+  mi_collect(true);
+  const bool detached = mi_heap_profile_detach(mi_heap_main(), &target.pp.profiler);
+  return (moved && detached && target.acquired_before_release &&
+          source.release_calls == 1 && page_profiler_balanced(&source) &&
+          target.pp.acquire_calls == 1 && target.pp.release_calls == 1 && page_profiler_balanced(&target.pp) &&
+          target.pp.released_bytes == source.released_bytes);
+}
+
+// An abandoned page is reclaimed by another thread without acquiring it again.
+static mi_heap_t* page_reclaim_heap;
+
+static bool page_abandon_worker(void) {
+  mi_theap_guarded_set_sample_rate(mi_heap_theap(page_reclaim_heap), 0, 0);
+  return (mi_heap_malloc(page_reclaim_heap, 37) != NULL);  // leave the block so the page is abandoned on thread exit
+}
+
+static bool page_reclaim_worker(void) {
+  mi_theap_guarded_set_sample_rate(mi_heap_theap(page_reclaim_heap), 0, 0);
+  void* const p = mi_heap_malloc(page_reclaim_heap, 37);
+  mi_free(p);
+  return (p != NULL);
+}
+
+static bool test_page_reclaim(void) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  page_reclaim_heap = page_heap_new(&pp);
+  if (page_reclaim_heap == NULL) return false;
+  bool result = mi_run_on_thread(&page_abandon_worker) && pp.acquire_calls == 1;
+  pp.accept = false;  // the reclaimed page needs no new acquisition
+  result = result && mi_run_on_thread(&page_reclaim_worker) && pp.acquire_calls == 1 && pp.release_calls == 0;
+  mi_heap_destroy(page_reclaim_heap);
+  page_reclaim_heap = NULL;
+  return (result && pp.release_calls == 1 && page_profiler_balanced(&pp));
+}
+
+// With two page profilers, a veto by either one fails the allocation and the other is released again.
+static bool test_page_multiple_profilers(void) {
+  #if MI_PROFILERS_MAX > 1
+  page_profiler_t first;
+  page_profiler_t second;
+  page_profiler_init(&first, true);
+  page_profiler_init(&second, false);
+  mi_heap_t* const heap = page_heap_new(&first);
+  if (heap == NULL) return false;
+  if (!mi_heap_profile(heap, &second.profiler)) { mi_heap_destroy(heap); return false; }
+  errno = 0;
+  void* p = mi_heap_malloc(heap, 37);
+  bool result = (p == NULL && errno == ENOMEM && second.acquire_calls >= 1 && second.acquired_bytes == 0);
+  result = result && first.acquire_calls == second.acquire_calls && first.release_calls == first.acquire_calls && page_profiler_balanced(&first);
+  second.accept = true;
+  p = mi_heap_malloc(heap, 37);
+  result = result && p != NULL && second.acquired_bytes > 0 && first.acquired_bytes - first.released_bytes == second.acquired_bytes;
+  mi_free(p);
+  mi_heap_destroy(heap);
+  return (result && page_profiler_balanced(&first) && page_profiler_balanced(&second));
+  #else
+  return true;
+  #endif
+}
+
+// A started profiler with only `on_page` does not cause any sampling.
+static bool test_page_only_no_sampling(void) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  mi_heap_t* const heap = page_heap_new(&pp);
+  if (heap == NULL) return false;
+  mi_profiler_start(&pp.profiler);
+  bool result = true;
+  for (size_t i = 0; result && i < 1000; i++) {
+    void* const p = mi_heap_malloc(heap, 64 * 1024);
+    result = (p != NULL);
+    mi_free(p);
+  }
+  // check only the sampling state of our slot, as other profilers may be inherited from the subprocess
+  mi_theap_t* const theap = mi_heap_theap(heap);
+  bool found = false;
+  for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
+    if (heap->profilers[i] == &pp.profiler) { found = true; result = result && theap->profilers[i].sample_rate == 0; }
+  }
+  result = result && found;
+  mi_profiler_stop(&pp.profiler);
+  mi_heap_destroy(heap);
+  return (result && page_profiler_balanced(&pp));
+}
+
+static void test_page_profiler(void) {
+  CHECK("page profiler: veto tiny", test_page_veto(1, 0, false));
+  CHECK("page profiler: veto small", test_page_veto(37, 0, false));
+  CHECK("page profiler: veto 8KiB", test_page_veto(8192, 0, false));
+  CHECK("page profiler: veto 64KiB", test_page_veto(65536, 0, false));
+  CHECK("page profiler: veto 1MiB", test_page_veto(1024 * 1024, 0, false));
+  CHECK("page profiler: veto 8MiB", test_page_veto(8 * 1024 * 1024, 0, false));
+  CHECK("page profiler: veto aligned", test_page_veto(97, 1024 * 1024, false));
+  CHECK("page profiler: veto zero", test_page_veto(128, 0, true));
+  CHECK("page profiler: veto OS page", test_page_veto(mi_arena_max_object_size() + 1024 * 1024, 0, false));
+  CHECK("page profiler: disallow arena alloc, destroy", test_page_disallow_arena_alloc(false));
+  CHECK("page profiler: disallow arena alloc, delete", test_page_disallow_arena_alloc(true));
+  CHECK("page profiler: release before destroy", test_page_release_before_destroy());
+  CHECK("page profiler: delete releases pages", test_page_delete_releases());
+  CHECK("page profiler: move to a profiled heap", test_page_move_to_profiled_heap());
+  CHECK_THREADS("page profiler: reclaim does not acquire again", test_page_reclaim());
+  CHECK("page profiler: veto by one of two profilers", test_page_multiple_profilers());
+  CHECK("page profiler: page-only profiler does not sample", test_page_only_no_sampling());
+}
+
 int main(void) {
   mi_profile(&my_profiler.profiler);
   mi_profiler_start(&my_profiler.profiler);
@@ -484,6 +774,7 @@ int main(void) {
   test_profiler_disabled_heap();
   test_profiler_multiple();
   test_profiler_version();
+  test_page_profiler();
 
   return print_test_summary();
 }

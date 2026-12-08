@@ -262,6 +262,14 @@ static void mi_heap_move_page(const mi_heap_move_info_t* info, mi_page_t* page) 
     mi_theap_stat_increase(theap_target, page_bins[sbin], 1);
     mi_theap_stat_increase(theap_target, pages, 1);
 
+    // report the move to the page profilers before the page can be reclaimed (and freed) in the new heap;
+    // a move cannot be vetoed
+    if (mi_heap_has_page_profiler(heap_target) || mi_heap_has_page_profiler(heap)) {
+      const size_t size = _mi_page_full_size(page);
+      mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, false /* can_veto */, size, page->block_size, page, heap_target);
+      mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, size, page->block_size, page, heap);
+    }
+
     // and abandon in the new heap
     _mi_arenas_page_abandon(page, theap_target);
   }
