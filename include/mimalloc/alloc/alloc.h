@@ -24,7 +24,7 @@ struct mi_singleton_align_s {
 mi_decl_restrict void* _mi_page_malloc_zero(mi_theap_t* theap, mi_page_t* page, size_t size, bool zero) mi_attr_noexcept;                  // called from `_mi_theap_malloc_aligned`
 bool                   _mi_page_singleton_can_shrink(const mi_page_t* page, size_t size, size_t newsize);
 void                   _mi_page_reset_tail(const mi_page_t* page, void* p, size_t newsize, size_t usable);
-bool                   _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t oldsize, size_t newsize, bool zero);
+bool                   _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero);
 mi_block_t*            _mi_page_profiled_block(const mi_page_t* page, const void* p);
 void                   _mi_page_realloc_resample(mi_theap_t* theap, mi_page_t* page, mi_block_t* pblock, void* p, size_t newsize);
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
@@ -112,7 +112,7 @@ static mi_decl_forceinline void mi_realloc_resample_in_place(mi_theap_t* theap, 
 // Only blocks in a singleton page (huge or over-aligned) that is abandoned or owned by this thread can grow in place.
 static inline bool mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
   if mi_likely(newsize <= size || page == NULL || !mi_page_is_singleton(page)) return false;
-  return _mi_page_try_grow_in_place(theap, page, p, oldsize, newsize, zero);
+  return _mi_page_try_grow_in_place(theap, page, p, size, oldsize, newsize, zero);
 }
 
 // ---------------------------------------------------------------------------

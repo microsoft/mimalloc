@@ -51,6 +51,8 @@ typedef enum mi_on_page_event_e {
 
 // Called on page events of an attached heap (even while sampling is stopped, possibly concurrently).
 // To balance, only count acquisitions and releases. Returning `false` on a reserve or acquire vetoes the page (as out-of-memory).
+// The `page_full_size` of an acquire or release excludes uncommitted reserved memory; a page that grows in place
+// is reported as a release of the old size followed by an acquire of the new size (which cannot be vetoed).
 // The callback must not allocate from or free to the profiled heap on the calling thread (as it can be called during
 // internal page queue traversals); using other heaps is fine. Note: when profiling `mi_heap_main()` this includes `malloc`/`free`.
 // See `mi_heap_profile` for the lifetime rules.

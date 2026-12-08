@@ -678,7 +678,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh_ex(mi_theap_t* theap, size_t slice_
 static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_theapx, bool notify);
 
 // Allocate a fresh page for the page profilers of the heap: the requested slices are reserved before the
-// allocation, and the page is acquired with its full size after the allocation.
+// allocation, and the page is acquired with its committed size after the allocation (see `_mi_page_notify_size`).
 // A veto fails like out-of-memory (and an allocated page is freed again).
 static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment,
                                             size_t block_align_offset, size_t reserve_size, size_t start_hint,bool commit,
@@ -692,7 +692,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   if (!mi_heap_page_notify(MI_ON_PAGE_RESERVE, true /* can_veto */, _mi_size_of_slices(slice_count), block_size, NULL, heap)) return NULL;
   mi_page_t* const page = mi_arenas_page_alloc_fresh_ex(theap, slice_count, block_size, block_alignment, block_align_offset, reserve_size, start_hint, commit, guards);
   if (page == NULL) return NULL;
-  if (!mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, true /* can_veto */, _mi_page_full_size(page), block_size, page, heap)) {
+  if (!mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, true /* can_veto */, _mi_page_notify_size(page), block_size, page, heap)) {
     mi_page_set_theap(page, NULL);
     mi_arenas_page_free_direct_ex(page, theap, false);
     return NULL;
@@ -864,6 +864,15 @@ bool _mi_arenas_page_has_reserve(const mi_page_t* page) {
           mi_singleton_os_committed_end(page, mi_singleton_os_prefix(page)) < mi_memid_os_size(page->memid));
 }
 
+// The size of `page` reported to the page profilers: the full size without the uncommitted reservation of an OS singleton.
+size_t _mi_page_notify_size(mi_page_t* page) {
+  if (mi_page_is_singleton(page) && page->memid.memkind == MI_MEM_OS) {
+    const size_t prefix = mi_singleton_os_prefix(page);
+    return (mi_singleton_os_committed_end(page, prefix) - prefix);
+  }
+  return _mi_page_full_size(page);
+}
+
 // Extend the singleton memory to hold `block_size` bytes, trying to reserve up to `reserve_size` bytes first.
 // Arena memory is not extended past its slices to reserve (as the block is better moved to reserved OS memory).
 static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size) {
@@ -891,18 +900,8 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t r
   }
 }
 
-bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size)
-{
-  mi_assert_internal(mi_page_is_owned(page));
-  mi_assert_internal(mi_page_is_abandoned(page) || mi_page_thread_id(page) == _mi_thread_id());
-  mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
-  mi_assert_internal(mi_page_block_size(page) < block_size);
-
-  if (page->memid.guard_front || page->memid.is_pinned || mi_page_is_memtag(page) ||
-      !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
-
-  // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
-  if (!mi_singleton_try_extend(page, block_size, reserve_size) || !_mi_page_map_resize(page, block_size)) return false;
+// Set the larger `block_size` of an extended singleton `page` (moving the end guard page) and account the extra size.
+static void mi_singleton_set_block_size(mi_page_t* page, size_t block_size) {
   const size_t extra = block_size - page->block_size;
   const size_t guard_end = mi_page_guard_end_offset(page);
   page->block_size = block_size;
@@ -920,10 +919,34 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   mi_heap_stat_increase(heap, allocated, extra);
   mi_heap_stat_increase(heap, malloc_huge, extra);
   #if MI_STATS==1
-  mi_heap_stat_counter_increase(heap, malloc_requested, extra);
+  mi_heap_stat_counter_increase(heap, malloc_requested, extra);  // coarse: the usable size
   #endif
   #endif
-  return true;
+}
+
+bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size)
+{
+  mi_assert_internal(mi_page_is_owned(page));
+  mi_assert_internal(mi_page_is_abandoned(page) || mi_page_thread_id(page) == _mi_thread_id());
+  mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
+  mi_assert_internal(mi_page_block_size(page) < block_size);
+
+  if (page->memid.guard_front || page->memid.is_pinned || mi_page_is_memtag(page) ||
+      !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
+
+  const size_t size = _mi_page_notify_size(page);
+  const size_t old_block_size = page->block_size;
+  if (!mi_singleton_try_extend(page, block_size, reserve_size)) return false;
+  // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
+  const bool resized = _mi_page_map_resize(page, block_size);
+  if (resized) { mi_singleton_set_block_size(page, block_size); }
+  // report the extension to the page profilers as a release followed by an acquire with the new size
+  mi_heap_t* const heap = mi_page_heap(page);
+  if (mi_heap_has_page_profiler(heap)) {
+    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, size, old_block_size, page, heap);
+    mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, false /* can_veto */, _mi_page_notify_size(page), page->block_size, page, heap);
+  }
+  return resized;
 }
 
 void _mi_arenas_page_free_prim(mi_page_t* page) {
@@ -1033,7 +1056,7 @@ static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_t
   _mi_page_update_stats(page);        // and update the stats
   // report the release while the page still belongs to the heap: `mi_heap_delete` waits for pages owned by a concurrent free
   if (notify && mi_heap_has_page_profiler(heap)) {
-    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, _mi_page_full_size(page), page->block_size, page, heap);
+    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, _mi_page_notify_size(page), page->block_size, page, heap);
   }
   _mi_arenas_page_free_prim(page);
 }

@@ -77,6 +77,7 @@ mi_arena_pages_t* _mi_heap_ensure_arena_pages(mi_heap_t* heap, mi_arena_t* arena
 
 // defined in `arena-page-alloc.c`
 size_t            _mi_page_full_size(mi_page_t* page);
+size_t            _mi_page_notify_size(mi_page_t* page);
 void              _mi_arenas_page_free_prim(mi_page_t* page);  // free a page without modifying page_bin stats
 
 #endif

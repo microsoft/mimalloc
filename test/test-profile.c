@@ -599,6 +599,25 @@ static bool test_page_release_before_destroy(void) {
   return (result && pp.release_calls == 1 && page_profiler_balanced(&pp));
 }
 
+// A reserved block is acquired with its committed size, and growing in place re-acquires it with the new size.
+static bool test_page_reserve_grow(void) {
+  page_profiler_t pp;
+  page_profiler_init(&pp, true);
+  mi_heap_t* const heap = page_heap_new(&pp);
+  if (heap == NULL) return false;
+  const size_t reserve = (sizeof(void*) >= 8 ? 1024 * 1024 * 1024 : 64 * 1024 * 1024);
+  void* p = mi_heap_malloc_reserve(heap, 1024 * 1024, reserve);
+  bool result = (p != NULL && pp.acquired_bytes - pp.released_bytes < reserve);
+  void* q = mi_heap_realloc(heap, p, 8 * 1024 * 1024);
+  const size_t current = pp.acquired_bytes - pp.released_bytes;
+  result = result && q != NULL && current >= 8 * 1024 * 1024 && current < reserve;
+  mi_free(q);
+  mi_heap_collect(heap, true);
+  result = result && page_profiler_balanced(&pp);
+  mi_heap_destroy(heap);
+  return (result && page_profiler_balanced(&pp));
+}
+
 // A deleted heap releases its pages while the blocks stay valid in the main heap.
 static bool test_page_delete_releases(void) {
   page_profiler_t pp;
@@ -747,6 +766,7 @@ static void test_page_profiler(void) {
   CHECK("page profiler: disallow arena alloc, destroy", test_page_disallow_arena_alloc(false));
   CHECK("page profiler: disallow arena alloc, delete", test_page_disallow_arena_alloc(true));
   CHECK("page profiler: release before destroy", test_page_release_before_destroy());
+  CHECK("page profiler: reserve and grow in place", test_page_reserve_grow());
   CHECK("page profiler: delete releases pages", test_page_delete_releases());
   CHECK("page profiler: move to a profiled heap", test_page_move_to_profiled_heap());
   CHECK_THREADS("page profiler: reclaim does not acquire again", test_page_reclaim());
