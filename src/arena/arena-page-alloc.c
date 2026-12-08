@@ -816,8 +816,8 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
   // unregister page
   _mi_page_map_unregister(page);
 
-  // reset the memory tags of the blocks so free memory is untagged again
-  if (mi_page_is_memtag(page)) {
+  // reset the memory tags of the blocks so free memory is untagged again (a vetoed fresh page has no capacity yet)
+  if (mi_page_is_memtag(page) && page->capacity > 0) {
     mi_memtag_clear(mi_page_start(page), mi_page_capacity_size(page));
   }
 
