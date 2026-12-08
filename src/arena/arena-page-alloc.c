@@ -938,12 +938,15 @@ static void mi_singleton_memtag_grow(mi_page_t* page, size_t old_block_size) {
   }
 }
 
-bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size)
+// Extend the block of a singleton `page` to `block_size` bytes (reserving up to `reserve_size` bytes if possible).
+// On success, `is_zero` is set if the extended part is zero (as memory past the block is never written).
+bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size, bool* is_zero)
 {
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_is_abandoned(page) || mi_page_thread_id(page) == _mi_thread_id());
   mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
   mi_assert_internal(mi_page_block_size(page) < block_size);
+  *is_zero = false;
 
   if (page->memid.guard_front || page->memid.is_pinned ||
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
@@ -954,6 +957,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
   const bool resized = _mi_page_map_resize(page, block_size);
   if (resized) {
+    *is_zero = page->memid.initially_zero;
     mi_singleton_set_block_size(page, block_size);
     mi_singleton_memtag_grow(page, old_block_size);
   }

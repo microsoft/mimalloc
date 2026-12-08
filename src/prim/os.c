@@ -505,7 +505,7 @@ static void* mi_os_prim_alloc_at(mi_subproc_t* subproc, void* hint_addr, size_t 
 // Extend the committed suffix; all ends are byte offsets from the original mapping base.
 // First commit into the existing reservation, and only map adjacent memory beyond it if it can be freed as one.
 // Beyond the reservation, try to reserve up to `reserve_end` (and otherwise exactly up to `new_end`).
-static bool mi_os_try_reserve_adjacent(mi_subproc_t* subproc, uint8_t* addr, size_t size) {
+static bool mi_os_try_reserve_adjacent(mi_subproc_t* subproc, mi_memid_t* memid, uint8_t* addr, size_t size) {
   bool large = false, zero = false;
   void* p = NULL;
   mi_os_stat_counter_increase(subproc, mmap_calls, 1);
@@ -515,6 +515,7 @@ static bool mi_os_try_reserve_adjacent(mi_subproc_t* subproc, uint8_t* addr, siz
     return false;
   }
   mi_os_stat_increase(subproc, reserved, size);
+  if (!zero) { memid->initially_zero = false; }
   return true;
 }
 
@@ -531,10 +532,10 @@ bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committe
   if (new_end > reserved) {
     if (!mi_os_mem_config()->has_partial_free || !mi_option_is_enabled(mi_option_os_extend)) return false;  // the adjacent mapping must be freed with the base
     if (reserve_end > new_end && mi_memid_os_size_fits(reserve_end) && reserve_end <= UINTPTR_MAX - mi_addr(base) &&
-        mi_os_try_reserve_adjacent(subproc, base + reserved, reserve_end - reserved)) {
+        mi_os_try_reserve_adjacent(subproc, memid, base + reserved, reserve_end - reserved)) {
       end = reserve_end;
     }
-    else if (mi_os_try_reserve_adjacent(subproc, base + reserved, new_end - reserved)) {
+    else if (mi_os_try_reserve_adjacent(subproc, memid, base + reserved, new_end - reserved)) {
       end = new_end;
     }
     else {

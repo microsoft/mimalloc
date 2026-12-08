@@ -671,12 +671,13 @@ static inline void* mi_page_ptr_retag(const mi_page_t* page, void* p) {
   return (mi_page_is_memtag(page) ? p : mi_ptr_memtag_meta(p));
 }
 
-// Grow the `block` of an owned singleton `page` in place to `size` bytes.
-static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size) {
+// Grow the `block` of an owned singleton `page` in place to `size` bytes (with `is_zero` set if the extended part is zero).
+static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size, bool* is_zero) {
   const size_t block_size = _mi_os_good_alloc_size(size + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
+  *is_zero = false;
   if (block_size > mi_page_block_size(page)) {
     const size_t reserve_size = _mi_os_good_alloc_size(mi_realloc_reserve_size(page, size) + MI_PADDING_SIZE);
-    if (!_mi_arenas_page_try_extend(page, block_size, reserve_size)) return false;
+    if (!_mi_arenas_page_try_extend(page, block_size, reserve_size, is_zero)) return false;
   }
   #if MI_PADDING
   mi_page_block_setup_padding(page, (mi_block_t*)mi_page_ptr_retag(page, block), size + MI_PADDING_SIZE);
@@ -701,11 +702,18 @@ void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, si
   // claiming an abandoned page fails if it is concurrently visited; a page owned by another thread cannot grow
   const bool claimed = (mi_page_is_abandoned(page) && mi_page_claim_ownership(page));
   if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return NULL;
-  const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize);
+  const size_t old_end = mi_page_block_size(page) - adjust;  // the old block end relative to `p`
+  bool is_zero;
+  const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize, &is_zero);
   if (claimed) { _mi_abandoned_page_unown(page, NULL); }  // never frees the page as `p` is live
   if (!grown) return NULL;
   p = mi_page_ptr_retag(page, p);
-  if (zero) { mi_memzero((uint8_t*)p + oldsize, _mi_page_usable_size(page,p) - oldsize); }
+  if (zero) {  // the extended part past the old block end may already be zero
+    const size_t usable = _mi_page_usable_size(page,p);
+    const size_t end = (is_zero ? mi_min(old_end, usable) : usable);
+    mi_memzero((uint8_t*)p + oldsize, end - oldsize);
+    mi_assert_expensive(mi_mem_is_zero((uint8_t*)p + end, usable - end));
+  }
   #if MI_STATS>=2
   mi_heap_stat_counter_increase(mi_page_heap(page), malloc_requested, newsize - size);
   #else

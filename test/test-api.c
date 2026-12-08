@@ -638,6 +638,22 @@ int main(void) {
     mi_free(p);
   };
 
+  #if !MI_CHERI && !MI_TRACK_ENABLED && MI_DEBUG < 3 && !defined(__wasi__) && !defined(__EMSCRIPTEN__)  // (full debug checks the zero part)
+  CHECK_BODY("rezalloc-grow-reserve-untouched") {  // growing in place does not touch the already zero extended part
+    const size_t size = 128*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_reserve(MI_MiB, size);
+    result = (p != NULL);
+    if (result) { memset(p, 1, MI_MiB); }
+    size_t rss_before = 0, rss_after = 0;
+    mi_process_info(NULL, NULL, NULL, &rss_before, NULL, NULL, NULL, NULL);
+    uint8_t* q = (uint8_t*)mi_rezalloc(p, MI_MiB, size);
+    mi_process_info(NULL, NULL, NULL, &rss_after, NULL, NULL, NULL, NULL);
+    result = result && (q != NULL && mi_addr(q) == mi_addr(p) && rss_after < rss_before + size/2 &&
+                        mem_has_vals(q, MI_MiB, 1) && q[MI_MiB] == 0 && q[size/2] == 0 && q[size-1] == 0);
+    mi_free(q);
+  };
+  #endif
+
   CHECK_BODY("realloc-reserve-small") {  // small blocks in a reserved singleton grow and shrink in place (keeping the reservation)
     static const size_t sizes[] = { 1000, 4*MI_MiB, 1, 32*MI_MiB, 100, 48*MI_MiB, 8 };
     const size_t nsizes = sizeof(sizes)/sizeof(sizes[0]);

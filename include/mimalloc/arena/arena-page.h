@@ -12,7 +12,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // For an over-aligned singleton, block_start + the offset of `singleton_align` is aligned; block_size includes the offset.
 mi_page_t*    _mi_arenas_page_alloc(mi_theap_t* theap, size_t block_size, size_t page_alignment, mi_singleton_align_t singleton_align);
-bool          _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size);
+bool          _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size, bool* is_zero);
 bool          _mi_arenas_page_has_reserve(const mi_page_t* page);
 void          _mi_arenas_page_free_direct(mi_page_t* page, mi_theap_t* current_theapx /* can be NULL */);
 bool          _mi_arenas_page_free(mi_page_t* page, mi_theap_t* current_theapx /* can be NULL */);
