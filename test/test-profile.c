@@ -144,7 +144,56 @@ bool test_profiler_samples(void) {
   return true;
 }
 
+static void test_profiler_aligned(void) {
+  CHECK_BODY("profiler: aligned allocation reports the returned pointer and requested size") {
+    const size_t size = 4 * TEST_THRESHOLD;
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees = my_profiler.free_count;
+    void* p = mi_malloc_aligned_at(size, 4096, 1);
+    result = (p != NULL && my_profiler.alloc_count == allocs + 1 &&
+              my_profiler.last_ptr == p && my_profiler.last_size == size);
+    mi_free(p);
+    result = result && my_profiler.free_count == frees + 1;
+  }
+}
+
 #define MAXLOOP 100000
+
+static void test_profiler_overaligned_singleton(void) {
+  CHECK_BODY("profiler: over-aligned singleton reports the aligned pointer on allocation and free") {
+    const size_t size = 4 * TEST_THRESHOLD;
+    const size_t alignment = 2 * MI_PAGE_MAX_OVERALLOC_ALIGN;
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees = my_profiler.free_count;
+    uint8_t* p = (uint8_t*)mi_zalloc_aligned(size, alignment);
+    result = (p != NULL && (uintptr_t)p % alignment == 0 && mi_usable_size(p) >= size &&
+              p[0] == 0 && p[size-1] == 0 && my_profiler.alloc_count == allocs + 1 &&
+              my_profiler.last_ptr == p && my_profiler.last_size == size);
+    mi_free(p);
+    result = result && my_profiler.free_count == frees + 1;
+  }
+  CHECK_BODY("profiler: small over-aligned singleton reports the original request size") {
+    const uint64_t before = my_profiler.alloc_count;
+    for (int i = 0; i < MAXLOOP && my_profiler.alloc_count == before; i++) {
+      void* p = mi_malloc_aligned(24, 2 * MI_PAGE_MAX_OVERALLOC_ALIGN);
+      if (p==NULL) break;
+      mi_free(p);
+    }
+    result = (my_profiler.alloc_count > before && my_profiler.last_size == 24);
+  }
+}
+
+static void test_profiler_aligned_size_class(void) {
+  CHECK_BODY("profiler: a promoted aligned size class preserves the requested size") {
+    const uint64_t before = my_profiler.alloc_count;
+    for (int i = 0; i < MAXLOOP && my_profiler.alloc_count == before; i++) {
+      void* p = mi_malloc_aligned(24, 64);
+      if (p==NULL) break;
+      mi_free(p);
+    }
+    result = (my_profiler.alloc_count > before && my_profiler.last_size == 24);
+  }
+}
 
 bool test_profiler_record_fields(void) {
   CHECK_BODY("profiler: record ptr and size are non-zero") {
@@ -630,6 +679,9 @@ int main(void) {
   #endif
   test_profiler_upscaled_at_least_size();
   test_profiler_samples();
+  test_profiler_aligned();
+  test_profiler_overaligned_singleton();
+  test_profiler_aligned_size_class();
   test_profiler_record_fields();
   test_profiler_on_free_called();
   test_profiler_free_count_le_alloc_count();

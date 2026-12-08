@@ -52,7 +52,8 @@ static LONG WINAPI report_crash(EXCEPTION_POINTERS* exception) {
     struct {
       SYMBOL_INFO info;
       char name[256];
-    } symbol = { 0 };
+    } symbol;
+    memset(&symbol, 0, sizeof(symbol));
     symbol.info.SizeOfStruct = sizeof(SYMBOL_INFO);
     symbol.info.MaxNameLen = sizeof(symbol.name);
     const DWORD64 address = (DWORD64)(uintptr_t)record->ExceptionAddress;
@@ -63,7 +64,8 @@ static LONG WINAPI report_crash(EXCEPTION_POINTERS* exception) {
     else {
       fprintf(stderr, "  free-batch: symbol lookup failed (error %lu)\n", GetLastError());
     }
-    IMAGEHLP_LINE64 line = { 0 };
+    IMAGEHLP_LINE64 line;
+    memset(&line, 0, sizeof(line));
     line.SizeOfStruct = sizeof(line);
     DWORD line_displacement = 0;
     if (SymGetLineFromAddr64(process, address, &line_displacement, &line)) {
@@ -265,7 +267,7 @@ static mi_theap_t* consumer_theap;
 
 // use the heap (so this thread has a theap for it) and free a block of it
 static void free_separate_block(size_t h, size_t i) {
-  (void)mi_heap_theap(separate_heaps[h]);
+  if (mi_heap_theap(separate_heaps[h]) == NULL) return;
   mi_free(separate_blocks[h][i]);
 }
 

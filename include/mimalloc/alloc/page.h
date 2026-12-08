@@ -17,8 +17,8 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../arena/arena.h"
 #include "../track.h"
 
-mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
-mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, bool zero, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
+mi_decl_restrict void* _mi_malloc_generic(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
+mi_decl_restrict void* _mi_malloc_generic_no_sample(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept mi_attr_malloc;
 
 void          _mi_page_retire(mi_page_t* page) mi_attr_noexcept;       // free the page if there are no other pages with many free blocks
 void          _mi_page_unfull(mi_page_t* page);
@@ -32,7 +32,7 @@ mi_decl_nodiscard bool _mi_page_init(mi_theap_t* theap, mi_page_t* page);
 void          _mi_page_update_stats(mi_page_t* page);
 
 void          _mi_theap_collect_retired(mi_theap_t* theap, bool force);
-void          _mi_theap_collect_huge_pages(mi_theap_t* theap);
+void          _mi_theap_collect_singleton_pages(mi_theap_t* theap);
 bool          _mi_theap_page_reclaim(mi_theap_t* theap, mi_page_t* page);  // true if an empty page was freed
 #if MI_DEBUG>1
 bool          _mi_page_is_valid(mi_page_t* page);
@@ -139,6 +139,10 @@ static inline bool mi_page_is_singleton(const mi_page_t* page) {
   return (page->reserved == 1);
 }
 
+static inline bool mi_page_is_os_singleton(const mi_page_t* page) {
+  return (mi_page_is_singleton(page) && page->memid.memkind == MI_MEM_OS);
+}
+
 // Get the usable block size of a page without fixed padding.
 // This may still include internal padding due to alignment and rounding up size classes.
 static inline size_t mi_page_usable_block_size(const mi_page_t* page) {
@@ -238,7 +242,7 @@ static inline size_t mi_page_last_used(const mi_page_t* page) {
   #if MI_SIZE_SIZE >= 8
   return (page->xused.used_alloc >> 32) & 0xFFFF;
   #else
-  return page->xlast_used;
+  return page->xused.last_used;
   #endif
 }
 
@@ -246,7 +250,7 @@ static inline size_t mi_page_last_alloc(const mi_page_t* page) {
   #if MI_SIZE_SIZE >= 8
   return (page->xused.used_alloc >> 48) & 0xFFFF;
   #else
-  return page->xlast_alloc;
+  return page->xused.last_alloc;
   #endif
 }
 
@@ -308,10 +312,6 @@ static inline bool mi_page_reuse_is_delayed(const mi_page_t* page) {
 
 static inline bool mi_page_is_small(const mi_page_t* page) {
   return (page->block_size <= MI_SMALL_MAX_OBJ_SIZE && !mi_page_is_singleton(page));
-}
-
-static inline bool mi_page_is_huge(const mi_page_t* page) {
-  return page->memid.is_huge;
 }
 
 static inline size_t mi_page_min_commit_size(void) {

@@ -7,7 +7,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc.h"
 #include "mimalloc/prim/prim-tls.h"
 #include "mimalloc/util/stats.h"
-#include "mimalloc/alloc/page.h"
+#include "mimalloc/alloc/alloc.h"
 #include "mimalloc/profile/sample-guarded.h"
 
 static void mi_theap_guarded_set_sample_rate_ex(mi_theap_t* theap, size_t sample_rate, size_t seed) {
@@ -124,7 +124,7 @@ mi_decl_restrict void* _mi_theap_malloc_guarded(mi_theap_t* theap, size_t size, 
   const size_t bsize    = mi_align_up(mi_align_up(obj_size, MI_MAX_ALIGN_SIZE) + sizeof(mi_block_t), MI_MAX_ALIGN_SIZE);
   const size_t req_size = mi_align_up(bsize + os_page_size, os_page_size);
   // const size_t threshold = mi_theap_disable_profiler(theap);
-  mi_block_t* const block = (mi_block_t*)_mi_malloc_generic_no_sample(theap, req_size, false /* don't zero */, ppage);
+  mi_block_t* const block = (mi_block_t*)_mi_malloc_generic_no_sample(theap, req_size, mi_singleton_align_none(false, false), ppage);
   // mi_theap_enable_profiler(theap,threshold);
   if (block==NULL) return NULL;
   size_t usable_size = 0;

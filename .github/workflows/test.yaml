@@ -323,13 +323,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup
-        uses: jirutka/setup-alpine@ae3b3ddba35054804fc4a3507b519fa7e8152050 # v1.4.1
+      # run the setup-alpine script directly as its action uses an unpinned post-run action (only for cleanup)
+      - name: Checkout setup-alpine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          arch: ${{ matrix.arch }}
+          repository: jirutka/setup-alpine
+          ref: ae3b3ddba35054804fc4a3507b519fa7e8152050 # v1.4.1
+          path: .setup-alpine
+          persist-credentials: false
+
+      - name: Setup
+        shell: bash
+        working-directory: .setup-alpine
+        run: sudo -E ./setup-alpine.sh
+        env:
+          INPUT_ARCH: ${{ matrix.arch }}
           # (the default of the action is used if `apk_tools_url` is not set)
-          apk-tools-url: ${{ matrix.apk_tools_url || 'https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.14.10/x86_64/apk.static#!sha256!34bb1a96f0258982377a289392d4ea9f3f4b767a4bb5806b1b87179b79ad8a1c' }}
-          packages: build-base cmake ${{ matrix.packages }}
+          INPUT_APK_TOOLS_URL: ${{ matrix.apk_tools_url || 'https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.14.10/x86_64/apk.static#!sha256!34bb1a96f0258982377a289392d4ea9f3f4b767a4bb5806b1b87179b79ad8a1c' }}
+          INPUT_BRANCH: latest-stable
+          INPUT_EXTRA_KEYS: ''
+          INPUT_EXTRA_REPOSITORIES: ''
+          # dl-cdn can serve stale packages that mismatch the index ("BAD signature")
+          INPUT_MIRROR_URL: https://dl-4.alpinelinux.org/alpine
+          INPUT_PACKAGES: build-base cmake ${{ matrix.packages }}
+          INPUT_SHELL_NAME: alpine.sh
+          INPUT_VOLUMES: ''
 
       - name: Release, clang
         if: matrix.target == 'riscv64'
@@ -490,6 +508,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CI_CMAKE: emcmake cmake
+      EMCC_CFLAGS: -Wno-version-check   # emsdk releases can bundle a newer binaryen than emcc expects
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -510,8 +529,12 @@ jobs:
 
   # WASI: build with wasi-sdk (with CMake and directly from `src/static.c`) and run with wasmtime
   wasi:
-    name: wasi
+    name: wasi${{ matrix.target }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [p1, p2]
     env:
       WASI_SDK_URL: https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz
       WASI_SDK_SHA256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
@@ -531,7 +554,7 @@ jobs:
           curl -sSfL -o wasmtime.tar.xz "$WASMTIME_URL"
           echo "$WASMTIME_SHA256  wasmtime.tar.xz" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/wasmtime" && tar xJf wasmtime.tar.xz -C "$RUNNER_TEMP/wasmtime" --strip-components=1
-          echo "CI_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/wasi-sdk/share/cmake/wasi-sdk-p1.cmake -DWASI_SDK_PREFIX=$RUNNER_TEMP/wasi-sdk -DCMAKE_CROSSCOMPILING_EMULATOR=$RUNNER_TEMP/wasmtime/wasmtime;-S;inherit-env=y -DMI_BUILD_SHARED=OFF" >> "$GITHUB_ENV"
+          echo "CI_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=$RUNNER_TEMP/wasi-sdk/share/cmake/wasi-sdk-${{ matrix.target }}.cmake -DWASI_SDK_PREFIX=$RUNNER_TEMP/wasi-sdk -DCMAKE_CROSSCOMPILING_EMULATOR=$RUNNER_TEMP/wasmtime/wasmtime;-S;inherit-env=y -DMI_BUILD_SHARED=OFF" >> "$GITHUB_ENV"
 
       - name: Release
         run: sh .github/ci/cmake-test.sh release-wasi Release
@@ -541,12 +564,12 @@ jobs:
 
       - name: Release, Static
         run: |
-          "$RUNNER_TEMP/wasi-sdk/bin/clang" --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -Iinclude src/static.c test/main.c -o main.wasm
+          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -Iinclude src/static.c test/main.c -o main.wasm
           "$RUNNER_TEMP/wasmtime/wasmtime" main.wasm
 
       - name: Debug, Static
         run: |
-          "$RUNNER_TEMP/wasi-sdk/bin/clang" --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O0 -g -DMI_DEBUG=3 -Iinclude src/static.c test/main.c -o main-debug.wasm
+          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O0 -g -DMI_DEBUG=3 -Iinclude src/static.c test/main.c -o main-debug.wasm
           "$RUNNER_TEMP/wasmtime/wasmtime" main-debug.wasm
 
   # MSYS2

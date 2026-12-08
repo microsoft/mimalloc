@@ -39,7 +39,7 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
   padding->canary = mi_ptr_encode_canary(page,block);
   padding->delta  = (uint32_t)(delta);
   #if MI_PADDING_CHECK_BYTES
-  if (!mi_page_is_huge(page)) {
+  if (!mi_page_is_singleton(page)) {
     uint8_t* fill = (uint8_t*)padding - delta;
     const size_t maxpad = (delta > MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : delta); // set at most N initial padding bytes
     for (size_t i = 0; i < maxpad; i++) { fill[i] = MI_DEBUG_PADDING; }
@@ -51,18 +51,16 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
 
 // C++ new handler support
 static void* mi_theap_new_handler(mi_theap_t* theap, size_t size);
-static mi_decl_noinline void* mi_malloc_generic_new(mi_theap_t* theap, size_t size, size_t zero_huge_alignment, mi_page_t** ppage) {
-  void* p = _mi_malloc_generic(theap, size, zero_huge_alignment, ppage);
+static mi_decl_noinline void* mi_malloc_generic_new(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) {
+  void* p = _mi_malloc_generic(theap, size, singleton_align, ppage);
   if (p == NULL) { return mi_theap_new_handler(theap, size - MI_PADDING_SIZE); }
   return p;
 }
 #if defined(_MSC_VER) && !defined(__clang__)
 // for the msvc compiler to get tail-calls
-static mi_decl_noinline void* mi_malloc_generic_msvc(mi_theap_t* theap, size_t size, size_t zero_new_huge_alignment, mi_page_t** ppage) mi_attr_noexcept {
-  const bool is_new = ((zero_new_huge_alignment & 2) != 0);
-  const size_t zero_huge_alignment = (zero_new_huge_alignment & ~2);
-  if (is_new) { return mi_malloc_generic_new(theap, size, zero_huge_alignment, ppage); }
-         else { return _mi_malloc_generic(theap, size, zero_huge_alignment, ppage); }
+static mi_decl_noinline void* mi_malloc_generic_msvc(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept {
+  if (mi_singleton_align_is_new(singleton_align)) { return mi_malloc_generic_new(theap, size, singleton_align, ppage); }
+  return _mi_malloc_generic(theap, size, singleton_align, ppage);
 }
 #endif
 
@@ -88,17 +86,17 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
 
   // check the free list
   mi_block_t* const block = page->free;
+  mi_opaque(page);                 // no paired load of `free` and `xused`
   mi_used_t xused = page->xused;
-  #if defined(__GNUC__)
-  __asm("" : : "r"(xused) : );     // load the `xused` field before the test
-  #endif
+  mi_opaque(xused.used_alloc);     // pre-load the `xused` field before the test
   xused.used_alloc += 0x10001;
   if mi_unlikely(block == NULL) {
+    const mi_singleton_align_t singleton_align = mi_singleton_align_none(zero, is_new);
     #if defined(_MSC_VER) && !defined(__clang__)
-    return mi_malloc_generic_msvc(theap, size, (zero ? 1 : 0) | (is_new ? 2 : 0), ppage);
+    return mi_malloc_generic_msvc(theap, size, singleton_align, ppage);
     #else
-    if (is_new) { return mi_malloc_generic_new(theap, size, (zero ? 1 : 0), ppage); }
-           else { return _mi_malloc_generic(theap, size, (zero ? 1 : 0), ppage); }
+    if (is_new) { return mi_malloc_generic_new(theap, size, singleton_align, ppage); }
+           else { return _mi_malloc_generic(theap, size, singleton_align, ppage); }
     #endif
   }
   mi_assert_internal(block != NULL && mi_ptr_page(block) == page);
@@ -154,7 +152,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_page_malloc_zero(mi_theap_t
 
   // in debug mode initialize with 0xD0
   #if (MI_DEBUG>0) && !MI_TRACK_ENABLED && !MI_TSAN
-  if mi_likely(!zero && !mi_page_is_huge(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
+  if mi_likely(!zero && !mi_page_is_singleton(page)) { mi_debug_fill(page, block, MI_DEBUG_UNINIT, bsize); }
   #endif
 
   // zero the block? note: we need to zero the full block size (issue #63)
@@ -214,7 +212,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_xmalloc_small
   #if MI_SAMPLE==2
   if mi_unlikely(mi_theap_should_sample(theap,size)) {
     if (is_new) { return mi_theap_malloc_sampled_new(theap,size,zero,ppage); }
-           else { return _mi_theap_malloc_sampled(theap,size,zero,ppage); }
+           else { return _mi_theap_malloc_sampled(theap,size,mi_singleton_align_none(zero, false),ppage); }
   }
   #endif
 
@@ -236,18 +234,17 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_xmalloc_small
 // Internal generic allocation.
 // Goes to `alloc/alloc-generic.c:_mi_malloc_generic` which handles large and aligned allocations.
 // Every small allocation eventually goes through this generic allocation path if it cannot be satisfied from the small page cache.
-static mi_decl_forceinline void* mi_theap_malloc_generic(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) mi_attr_noexcept
+static mi_decl_forceinline void* mi_theap_malloc_generic(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept
 {
   #if !MI_THEAP_INITASNULL
   mi_assert(theap!=NULL);
   #endif
   mi_assert(mi_theap_matches_thread(theap));   // theaps are thread local
-  mi_assert((huge_alignment & 1)==0);
-  void* const p = _mi_malloc_generic(theap, size + MI_PADDING_SIZE, (zero ? 1 : 0) | huge_alignment, ppage);  // note: size can overflow but it is detected in malloc_generic
-  mi_track_malloc(p, size, zero);
+  void* const p = _mi_malloc_generic(theap, size + MI_PADDING_SIZE, singleton_align, ppage);  // note: size can overflow but it is detected in malloc_generic
+  mi_track_malloc(p, size, mi_singleton_align_zero(singleton_align));
 
   #if MI_DEBUG>3
-  if (p != NULL && zero) {
+  if (p != NULL && mi_singleton_align_zero(singleton_align)) {
     mi_assert_expensive(mi_mem_is_zero(p, size));
   }
   #endif
@@ -267,7 +264,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_xmalloc_small_zero(mi
     return mi_theap_nonnull_xmalloc_small_zero(theap, xsize, is_wsize, zero, false, ppage);
   }
   else {
-    return mi_theap_malloc_generic(theap, (is_wsize ? xsize * MI_SIZE_SIZE : xsize), zero, 0, ppage);    // tailcall
+    return mi_theap_malloc_generic(theap, (is_wsize ? xsize * MI_SIZE_SIZE : xsize), mi_singleton_align_none(zero, false), ppage);    // tailcall
   }
   #endif
 }
@@ -337,19 +334,19 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc_small(mi_heap_t* heap, s
 // Main allocation functions: mi_malloc and variants (zalloc, wmalloc, wzalloc)
 // ------------------------------------------------------------------------------
 
-mi_decl_nodiscard static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_malloc_zero(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) mi_attr_noexcept {
+mi_decl_nodiscard static mi_decl_forceinline mi_decl_restrict void* mi_theap_nonnull_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept {
   mi_assert(theap!=NULL);
   // fast path for small objects
   if mi_likely(size <= MI_SMALL_SIZE_MAX) {
-    mi_assert_internal(huge_alignment == 0);
-    return mi_theap_nonnull_xmalloc_small_zero(theap, size, false, zero, false, ppage);
+    mi_assert_internal(mi_singleton_is_none(singleton_align));
+    return mi_theap_nonnull_xmalloc_small_zero(theap, size, false, mi_singleton_align_zero(singleton_align), false, ppage);
   }
   else {
-    return mi_theap_malloc_generic(theap, size, zero, huge_alignment, ppage);
+    return mi_theap_malloc_generic(theap, size, singleton_align, ppage);
   }
 }
 
-mi_decl_nodiscard extern mi_decl_forceinline mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, bool zero, size_t huge_alignment, mi_page_t** ppage) mi_attr_noexcept {
+mi_decl_nodiscard extern mi_decl_forceinline mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept {
   // fast path for small objects
   #if MI_THEAP_INITASNULL
   if mi_likely(theap!=NULL && size <= MI_SMALL_SIZE_MAX)
@@ -357,33 +354,33 @@ mi_decl_nodiscard extern mi_decl_forceinline mi_decl_restrict void* _mi_theap_ma
   if mi_likely(size <= MI_SMALL_SIZE_MAX)
   #endif
   {
-    mi_assert_internal(huge_alignment == 0);
-    return mi_theap_nonnull_xmalloc_small_zero(theap, size, false, zero, false, ppage);
+    mi_assert_internal(mi_singleton_is_none(singleton_align));
+    return mi_theap_nonnull_xmalloc_small_zero(theap, size, false, mi_singleton_align_zero(singleton_align), false, ppage);
   }
   else {
-    return mi_theap_malloc_generic(theap, size, zero, huge_alignment, ppage);
+    return mi_theap_malloc_generic(theap, size, singleton_align, ppage);
   }
 }
 
 mi_decl_nodiscard static inline mi_decl_restrict void* mi_theap_nonnull_malloc(mi_theap_t* theap, size_t size) mi_attr_noexcept {
   mi_assert(theap!=NULL);
-  return mi_theap_nonnull_malloc_zero(theap, size, false, 0, NULL);
+  return mi_theap_nonnull_malloc_zero(theap, size, mi_singleton_align_none(false, false), NULL);
 }
 
 mi_decl_nodiscard static inline mi_decl_restrict void* mi_theap_nonnull_zalloc(mi_theap_t* theap, size_t size) mi_attr_noexcept {
   mi_assert(theap!=NULL);
-  return mi_theap_nonnull_malloc_zero(theap, size, true, 0, NULL);
+  return mi_theap_nonnull_malloc_zero(theap, size, mi_singleton_align_none(true, false), NULL);
 }
 
 // Main allocation functions
 // (note: to reduce variants, we only use nonnull theap variants for small allocations)
 
 mi_decl_nodiscard extern inline mi_decl_func_align mi_decl_restrict void* mi_theap_malloc(mi_theap_t* theap, size_t size) mi_attr_noexcept {
-  return _mi_theap_malloc_zero(theap, size, false, 0, NULL);
+  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(false, false), NULL);
 }
 
 mi_decl_nodiscard extern inline mi_decl_func_align mi_decl_restrict void* mi_theap_zalloc(mi_theap_t* theap, size_t size) mi_attr_noexcept {
-  return _mi_theap_malloc_zero(theap, size, true, 0, NULL);
+  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(true, false), NULL);
 }
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_malloc(size_t size) mi_attr_noexcept {
@@ -471,7 +468,7 @@ static inline void* mi_block_usable_size( void* p, const mi_page_t* page, size_t
 
 static mi_decl_noinline mi_decl_restrict void* mi_theap_umalloc_zero_generic(mi_theap_t* theap, size_t size, bool zero, size_t* pusable_size) mi_attr_noexcept {
   mi_page_t* page = NULL;
-  void* const p = _mi_theap_malloc_zero(theap, size, zero, 0, &page);
+  void* const p = _mi_theap_malloc_zero(theap, size, mi_singleton_align_none(zero, false), &page);
   return mi_block_usable_size(p,page,size,pusable_size);
 }
 
@@ -616,7 +613,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763
-  void* const newp = _mi_theap_malloc_zero(theap,newsize,false /* no zero */,0,&newpage);
+  void* const newp = _mi_theap_malloc_zero(theap,newsize,mi_singleton_align_none(false, false),&newpage);
   if mi_likely(newp != NULL) {
     const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
     const size_t usable = _mi_page_usable_size(newpage,newp);
@@ -1043,7 +1040,7 @@ static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t siz
 
 #if MI_SAMPLE==2
 static mi_decl_noinline void* mi_theap_malloc_sampled_new(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) {
-  void* p = _mi_theap_malloc_sampled(theap, req_size, zero, ppage);
+  void* p = _mi_theap_malloc_sampled(theap, req_size, mi_singleton_align_none(zero, true), ppage);
   if mi_unlikely(p == NULL) {
     return mi_theap_new_handler(theap, req_size);
   }
@@ -1064,7 +1061,7 @@ static mi_decl_forceinline mi_decl_restrict void* mi_theap_alloc_new_inline(mi_t
     return mi_theap_nonnull_xmalloc_small_zero(theap, size, false /* is wsize? */, false /* zero */, true /* is_new */, NULL);
   }
   else {
-    return mi_malloc_generic_new(theap, size + MI_PADDING_SIZE, 0, NULL);
+    return mi_malloc_generic_new(theap, size + MI_PADDING_SIZE, mi_singleton_align_none(false, true), NULL);
   }
 }
 

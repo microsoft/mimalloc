@@ -422,7 +422,7 @@ extern "C" {
   void*  reallocf(void* p, size_t newsize) MI_FORWARD2(mi_reallocf,p,newsize)
   size_t malloc_size(const void* p)        MI_FORWARD1(mi_malloc_size,p)
   #if !defined(__ANDROID__) && !defined(__FreeBSD__) && !defined(__DragonFly__) && !defined(__EMSCRIPTEN__)
-  size_t malloc_usable_size(void *p)       MI_FORWARD1(mi_malloc_usable_size,p)
+  size_t malloc_usable_size(void *p)       { return mi_malloc_usable_size(p); }  // no alias as the types differ
   #else
   size_t malloc_usable_size(const void *p) MI_FORWARD1(mi_malloc_usable_size,p)
   #endif

@@ -344,35 +344,41 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
   mi_option_set(mi_option_disallow_arena_alloc, previous_os);
   require(p != NULL);
   mi_page_t* page = mi_ptr_page(p);
-  require(mi_page_is_singleton(page) && (page->memid.memkind != MI_MEM_ARENA) == os);
+  require(mi_page_is_singleton(page) && mi_page_is_os_singleton(page) == os);
   require(mi_page_is_abandoned(page) == !protected_heap);
-  mi_page_queue_t* huge = &theap->pages[MI_BIN_HUGE];
+  mi_page_queue_t* singleton = &theap->pages[MI_BIN_SINGLETON];
   if (protected_heap) {
-    require(mi_page_queue_of(page) == huge && huge->count == 1 && !mi_page_is_in_full(page));
+    require(mi_page_queue_of(page) == singleton && singleton->count == 1 && !mi_page_is_in_full(page));
     require(mi_thread_id_of(p) == theap->tld->thread_id);
   }
   remote_block = p;
   require(mi_run_on_thread(&remote_free));
   if (protected_heap) {
     require(!mi_page_is_abandoned(page) && mi_page_theap(page) == theap);
-    // The next huge allocation must discover the remote free even though abandonment is enabled.
+    // The next singleton allocation must discover the remote free even though abandonment is enabled.
     void* q = mi_heap_malloc(heap, size);
-    require(q != NULL && page_count(heap) == 2 && huge->count == 2);
+    require(q != NULL && page_count(heap) == 2 && singleton->count == 2);
     require(mi_page_all_free(page) && qsbr_count(theap) == 1 && theap->qsbr_delayed == page);
     const uint64_t goal = page->qsbr.goal;
     require(goal != 0);
-    _mi_theap_collect_huge_pages(theap);
+    _mi_theap_collect_singleton_pages(theap);
     require(page_count(heap) == 2 && page->qsbr.goal == goal && qsbr_count(theap) == 1);
     qsbr_complete();
     void* r = mi_heap_malloc(heap, size);
-    require(r != NULL && page_count(heap) == 2 && huge->count == 2 && qsbr_count(theap) == 0);
+    require(r != NULL && page_count(heap) == 2 && singleton->count == 2 && qsbr_count(theap) == 0);
     mi_free(q);
     mi_free(r);
     require(qsbr_count(theap) == 2);
     qsbr_complete();
     mi_heap_collect(heap, true);
   }
-  require(page_count(heap) == 0 && huge->count == 0 && qsbr_count(theap) == 0);
+  require(page_count(heap) == 0 && singleton->count == 0 && qsbr_count(theap) == 0);
+  if (os && !protected_heap) {
+    void* aligned = mi_heap_malloc_aligned(heap, 64, 2*MI_PAGE_MAX_OVERALLOC_ALIGN);
+    require(aligned != NULL && mi_page_is_os_singleton(mi_ptr_page(aligned)));
+    require(mi_page_is_abandoned(mi_ptr_page(aligned)));
+    mi_free(aligned);
+  }
   mi_heap_destroy(heap);
   return true;
 }

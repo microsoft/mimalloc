@@ -1,5 +1,8 @@
 #include "../src/arena/arena.h"
 #include "../src/arena/arena-page.h"
+#include "../src/alloc/page.h"
+#include "mimalloc/alloc/alloc.h"
+#include "mimalloc/alloc/free.h"
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/heap/theap.h"
 #include "mimalloc/prim/prim.h"
@@ -355,13 +358,32 @@ static bool test_arena_huge_aligned_block(mi_arena_id_t arena_id, void* p, size_
   return (page != NULL && page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page));
 }
 
+static bool test_singleton_align_offset(mi_theap_t* theap, bool arena) {
+  const size_t offset = 4096;
+  const size_t alignment = 4*MI_PAGE_ALIGN;
+  const size_t block_size = MI_PAGE_ALIGN + offset;
+  const size_t size = block_size - MI_PADDING_SIZE;
+  mi_page_t* page = NULL;
+  uint8_t* block = (uint8_t*)_mi_theap_malloc_zero(theap, size, mi_singleton_align(alignment, offset, true, false), &page);
+  if (block == NULL) return false;
+  uint8_t* p = block + offset;
+  mi_page_set_has_interior_pointers(page, true);
+  const bool ok = ((page->memid.memkind == MI_MEM_ARENA) == arena && mi_is_aligned(p, alignment) &&
+                   mi_ptr_page(block) == page && mi_ptr_page(p) == page && _mi_page_ptr_unalign(page, p) == (mi_block_t*)block &&
+                   mi_usable_size(p) >= size - offset && p[0] == 0 && p[size - offset - 1] == 0);
+  memset(block, 0, offset);
+  memset(p, 0xA5, block_size - MI_PADDING_SIZE - offset);
+  mi_free(p);
+  return ok;
+}
+
 static bool test_arena_huge_aligned(void) {
   const size_t arena_size = 64 * MI_MiB;
   mi_arena_id_t arena_id;
   if (mi_reserve_os_memory_ex(arena_size, false, false, true, &arena_id) != 0) return false;
   mi_heap_t* heap = mi_heap_new_in_arena(arena_id);
   if (heap == NULL) return false;
-  bool result = true;
+  bool result = test_singleton_align_offset(_mi_heap_theap(heap), true);
   // repeat to ensure that the unaligned slices are released again
   for (size_t iter = 0; result && iter < 32; iter++) {
     for (size_t alignment = 2*MI_PAGE_MAX_OVERALLOC_ALIGN; result && alignment <= 4*MI_MiB; alignment *= 2) {
@@ -792,7 +814,7 @@ static bool test_theap_delete_owner(void) {
       mi_theap_delete(main);
       result = (mi_theap_get_default() == theap && main->tld == tld &&
                 *q == 43 && mi_thread_id_of(q) == 0 && result);
-      (void)mi_heap_get_theap(cached ? heap : mi_heap_main());
+      result = (mi_heap_get_theap(cached ? heap : mi_heap_main()) != NULL && result);
       mi_theap_delete(theap);
       result = (mi_theap_get_default() == main && main->tld == tld &&
                 heap->theaps == NULL && *p == 42 && mi_heap_of(p) == heap &&
@@ -833,7 +855,7 @@ static bool abandon_owner(void) {
     else { memset(cleanup_blocks[i], (int)i, 4096); }
   }
   mi_free(mi_malloc(128));
-  (void)mi_heap_get_theap(cleanup_heap);
+  result = (mi_heap_get_theap(cleanup_heap) == cleanup_theap && result);
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   result = (cleanup_theap->page_count == 0 && cleanup_theap->page_count_os == 0 &&
@@ -907,7 +929,7 @@ static bool delete_owner(void) {
   cleanup_blocks[0] = mi_theap_malloc(theap, 64);
   const bool allocated = (cleanup_blocks[0] != NULL);
   mi_theap_set_default(theap);
-  (void)mi_heap_get_theap(mi_heap_main()); // the default is deliberately not protected by the cache
+  const bool cached = (mi_heap_get_theap(mi_heap_main()) != NULL); // the default is deliberately not protected by the cache
   mi_atomic_store_release(&cleanup_state, 1);
   while (mi_atomic_load_acquire(&cleanup_state) < 2) { _mi_prim_thread_yield(); }
   if (cleanup_set_default) { mi_theap_set_default(NULL); }  // can run while another thread deletes or destroys the heap of `theap`
@@ -915,7 +937,7 @@ static bool delete_owner(void) {
   const bool restored = (!cleanup_set_default || _mi_theap_default() == main);  // check before `mi_malloc` can restore the main theap
   mi_atomic_store_release(&cleanup_state, 3);
   void* p = mi_malloc(32);
-  const bool result = (allocated && restored && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
+  const bool result = (allocated && cached && restored && p != NULL && mi_theap_get_default() == main && mi_heap_of(p) == mi_heap_main());
   mi_free(p);
   return result;
 }
@@ -1141,6 +1163,7 @@ int main(void) {
   CHECK("arena-oversized-alloc", test_arena_oversized_alloc());
   #endif
   CHECK("arena-huge-aligned", test_arena_huge_aligned());
+  CHECK("os-singleton-align-offset", test_singleton_align_offset(mi_theap_get_default(), false));
   #if MI_PAGE_META_IS_SEPARATED && !MI_PAGE_META_IS_ALIGNED
   CHECK("arena-page-meta-permutation", test_arena_page_meta_permutation());
   #endif

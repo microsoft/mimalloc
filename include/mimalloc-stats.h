@@ -106,7 +106,8 @@ typedef enum mi_chunkbin_e {
 
 
 // Define the statistics structure
-#define MI_BIN_HUGE             (73U)   // see types.h
+#define MI_BIN_SINGLETON        (73U)             // single-block pages; usually with a large size, but can also be small with large alignment or reserved space.
+#define MI_BIN_HUGE             MI_BIN_SINGLETON  // for compatibility
 #define MI_STAT_COUNT(stat)     mi_stat_count_t stat;
 #define MI_STAT_COUNTER(stat)   mi_stat_counter_t stat;
 
@@ -122,9 +123,9 @@ typedef struct mi_stats_s
   mi_stat_counter_t _stat_counter_reserved[4];
 
   // size segregated statistics
-  mi_stat_count_t   malloc_bins[MI_BIN_HUGE+1];   // allocation per size bin
-  mi_stat_count_t   page_bins[MI_BIN_HUGE+1];     // pages allocated per size bin
-  mi_stat_count_t   chunk_bins[MI_CBIN_COUNT];    // chunks per page sizes
+  mi_stat_count_t   malloc_bins[MI_BIN_SINGLETON+1];  // allocation per size bin
+  mi_stat_count_t   page_bins[MI_BIN_SINGLETON+1];    // pages allocated per size bin
+  mi_stat_count_t   chunk_bins[MI_CBIN_COUNT];        // chunks per page sizes
 } mi_stats_t;
 
 #undef MI_STAT_COUNT

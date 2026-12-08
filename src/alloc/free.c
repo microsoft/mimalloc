@@ -104,6 +104,7 @@ static inline void mi_free_block_local(mi_page_t* page, mi_block_t* block, bool 
 
   // actual free: push on the local free list fast-path
   mi_used_t xused = page->xused;
+  mi_opaque(page);                // no paired load of `xused` and `local_free`
   mi_block_t* lfree = page->local_free;
   xused.used_alloc--;
   mi_block_set_next(page, block, lfree);
@@ -440,7 +441,7 @@ static mi_decl_forceinline bool mi_ptr_page_is_valid(const void* p, const char* 
 }
 
 static mi_decl_forceinline mi_page_t* mi_ptr_page_validate(const void* p, const char* msg) {
-  mi_page_t* page;
+  mi_page_t* page = NULL;
   return (mi_ptr_page_is_valid(p,msg,&page) ? page : NULL);
 }
 
@@ -664,8 +665,8 @@ mi_decl_func_align bool mi_cfree(void* p) mi_attr_noexcept {
 }
 
 // deprecated
-void mi_free_size(void* p, size_t size) mi_attr_noexcept { return mi_free_sized(p, size); }
-void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { return mi_free_sized_aligned(p, size, alignment); }
+void mi_free_size(void* p, size_t size) mi_attr_noexcept { mi_free_sized(p, size); }
+void mi_free_size_aligned(void* p, size_t size, size_t alignment) mi_attr_noexcept { mi_free_sized_aligned(p, size, alignment); }
 
 
 // --------------------------------------------------------------------------------------------
@@ -1190,7 +1191,7 @@ static bool mi_verify_padding(const mi_page_t* page, const mi_block_t* block, si
   mi_assert_internal(bsize >= delta);
   *size = bsize - delta;
   #if MI_PADDING_CHECK_BYTES
-  if (!mi_page_is_huge(page)) {
+  if (!mi_page_is_singleton(page)) {
     uint8_t* fill = (uint8_t*)block + bsize - delta;
     const size_t maxpad = (delta > MI_MAX_ALIGN_SIZE ? MI_MAX_ALIGN_SIZE : delta); // check at most the first N padding bytes
     mi_track_mem_defined(fill, maxpad);

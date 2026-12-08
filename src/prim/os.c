@@ -433,7 +433,7 @@ void _mi_os_free_ex(mi_subproc_t* subproc, void* addr, size_t size, bool still_c
     void* const base = memid.mem.os.base;
     const size_t full_size = mi_memid_os_size(memid);
     mi_assert_internal((uint8_t*)base <= (uint8_t*)addr && (uint8_t*)addr + size <= (uint8_t*)base + full_size);
-    if (memid.memkind == MI_MEM_OS_HUGE) {
+    if (memid.is_os_huge) {
       mi_assert(memid.is_pinned);
       mi_os_free_huge_os_pages(subproc, base, full_size);
     }
@@ -1049,7 +1049,7 @@ void* _mi_os_alloc_huge_os_pages(mi_subproc_t* subproc, size_t pages, int numa_n
   if (page != 0) {
     mi_assert(start != NULL);
     *memid = _mi_memid_create_os(start, allocated, allocated, all_zero, true /* is_large */);
-    memid->memkind = MI_MEM_OS_HUGE;
+    memid->is_os_huge = true;
     mi_assert(memid->is_pinned);
     #if MI_TRACK_ASAN
     if (all_zero) { mi_track_mem_defined(start,allocated); }

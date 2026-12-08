@@ -23,19 +23,19 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // Empty page used to initialize the small free pages array
 static const mi_page_t mi_page_empty = {
+  MI_ATOMIC_VAR_INIT(0),  // xthread_id
+  NULL,                   // page_start
+  NULL,                   // free
+  #if MI_SIZE_SIZE >= 8
+  {0},                    // xused
+  #else
+  {0,0,0},                // xused
+  #endif
+  NULL,                   // local_free
+  0,                      // block_size
   #if MI_PAGE_META_IS_ALIGNED
   MI_ATOMIC_VAR_INIT(NULL),  // self
   #endif
-  MI_ATOMIC_VAR_INIT(0),  // xthread_id
-  NULL,                   // free
-  NULL,                   // local_free
-  0,                      // block_size
-  {0},                    // xused
-  #if MI_SIZE_SIZE < 8
-  0,                      // xlast_used
-  0,                      // xlast_alloc
-  #endif
-  NULL,                   // page_start
   #if MI_FREE_IS_CHECKED
   MI_ATOMIC_VAR_INIT(0),  // capacity_size
   #endif
@@ -97,7 +97,7 @@ static const mi_page_t mi_page_empty = {
     QNULL( 10240), QNULL( 12288), QNULL( 14336), QNULL( 16384), QNULL( 20480), QNULL( 24576), QNULL( 28672), QNULL( 32768), /* 56 */ \
     QNULL( 40960), QNULL( 49152), QNULL( 57344), QNULL( 65536), QNULL( 81920), QNULL( 98304), QNULL(114688), QNULL(131072), /* 64 */ \
     QNULL(163840), QNULL(196608), QNULL(229376), QNULL(262144), QNULL(327680), QNULL(393216), QNULL(458752), QNULL(524288), /* 72 */ \
-    QNULL(MI_LARGE_MAX_OBJ_WSIZE + 1  /* 655360, Huge queue */), \
+    QNULL(MI_LARGE_MAX_OBJ_WSIZE + 1  /* Singleton queue */), \
     QNULL(MI_LARGE_MAX_OBJ_WSIZE + 2) /* Full queue */ }
 
 #define MI_STAT_COUNT_NULL()  {0,0,0}
@@ -164,6 +164,7 @@ mi_decl_hidden mi_decl_cache_align const mi_theap_t _mi_theap_empty = {
   0, 0,                   // sample rate, requested
   0, 0, 0, 0,             // guarded rate, countdown, min, max
   { { NULL, 0, 0, 0 } },  // profilers
+  NULL,                   // profile_alloc_info
   0,                      // heartbeat
   { {0}, {0}, 0, true },  // random
   0, 0,                   // page count, OS page count
@@ -215,7 +216,7 @@ void _mi_process_seal(void) {
 
 // Set a callback `fun` with `arg` in the sealed fields `pfun` and `parg` (using a seqlock so readers always see a consistent pair).
 // The fields must be in the sealed process data (and are writable once unsealed).
-void _mi_process_set_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void* fun, void* arg) {
+void _mi_process_set_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void* fun, void* arg) {
   mi_process_sealed_t* const sealed = _mi_process_unseal();
   const size_t seq = mi_atomic_load_relaxed(&sealed->callbacks_seq);
   mi_atomic_store_relaxed(&sealed->callbacks_seq, seq + 1);           // odd while updating
@@ -226,7 +227,7 @@ void _mi_process_set_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* 
 }
 
 // Get a consistent callback pair from the sealed fields `pfun` and `parg`.
-void* _mi_process_get_callback(const _Atomic(void*)* pfun, const _Atomic(void*)* parg, void** arg) {
+void* _mi_process_get_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void** arg) {
   const mi_process_sealed_t* const sealed = mi_process_get_sealed();
   size_t seq;
   void* fun;
@@ -313,7 +314,11 @@ mi_decl_noinline mi_process_metadata_t* _mi_process_metadata_init(void) {
     mi_memid_t memid;
     mi_process_metadata_t* metadata = (mi_process_metadata_t*)_mi_os_alloc_with_guards(NULL /* bootstrap stats */, sizeof(mi_process_metadata_t), true /* commit */, false /* allow large */, &memid);
     if (metadata == NULL) {
+      #if defined(__wasi__)
+      _mi_fatal_error("unable to allocate the process meta data (%zu bytes) (maybe you need to link with `-Wl,--max-memory=1073741824`?)\n", sizeof(mi_process_metadata_t));
+      #else
       _mi_fatal_error("unable to allocate the process meta data (%zu bytes)\n", sizeof(mi_process_metadata_t));
+      #endif
     }
     if (!memid.initially_zero) { mi_memzero_aligned(metadata, sizeof(mi_process_metadata_t)); }
     if (mi_memtag_use_for_meta(!memid.is_pinned)) {  // all non-large OS memory supports tagging
