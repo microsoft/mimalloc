@@ -455,6 +455,11 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
   return (ok ? 0 : (int)GetLastError());
 }
 
+int _mi_prim_remap_move(void* src, void* dst, size_t size) {
+  MI_UNUSED(src); MI_UNUSED(dst); MI_UNUSED(size);
+  return ENOTSUP;
+}
+
 int _mi_prim_guard(void* addr, size_t size, bool set_guard, bool is_committed) {
   if (is_committed) {
     // protecting requires committed memory; on a set we first release the physical memory

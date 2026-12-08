@@ -46,6 +46,7 @@ static const mi_os_mem_config_t mi_os_mem_config_default = {
   true,     // has virtual reserve? (if true we can reserve virtual address space without using commit or physical memory)
   true,     // has reset? (if false, `_mi_prim_reset` is a no-op)
   false,    // has aligned allocation? (if true the OS can directly allocate at a requested alignment)
+  false,    // has remap? (if true memory can be moved to another address without copying)
   false,    // has transparent huge pages? (if true we purge in (aligned) large page size chunks only to not fragment such pages)
   false,    // is elevated? (set in `_mi_os_init`)
   false,    // has pointer authentication? (only detected with `MI_PAC=ON`)
@@ -922,6 +923,25 @@ bool _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_res
 // to be recommitted if it is to be re-used later on.
 bool _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size) {
   return _mi_os_purge_ex(subproc, p, size, true, size, NULL, NULL, NULL);
+}
+
+// Copy `size` bytes from `src` to `dst` (committed and not overlapping) where the whole OS pages inside `src`
+// are moved by remapping if possible (if `dst` is at the same OS page offset); afterwards `src` has unspecified contents.
+void _mi_os_move(void* dst, void* src, size_t size) {
+  const size_t psize = _mi_os_page_size();
+  uint8_t* const start = (uint8_t*)mi_align_up_ptr(src, psize);
+  uint8_t* const end   = (uint8_t*)mi_align_down_ptr((uint8_t*)src + size, psize);
+  if (mi_os_mem_config()->has_remap && end > start && (mi_addr(dst) - mi_addr(src)) % psize == 0) {
+    const size_t head = (size_t)(start - (uint8_t*)src);
+    const int err = _mi_prim_remap_move(start, (uint8_t*)dst + head, (size_t)(end - start));
+    if (err == 0) {
+      mi_memcpy(dst, src, head);
+      mi_memcpy((uint8_t*)dst + (end - (uint8_t*)src), end, (size_t)((uint8_t*)src + size - end));
+      return;
+    }
+    _mi_verbose_message("unable to remap memory, falling back to copying (error: %d, address: %p, size: 0x%zx bytes)\n", err, src, size);
+  }
+  mi_memcpy(dst, src, size);
 }
 
 

@@ -416,20 +416,21 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc(mi_heap_t* heap, size_t 
 // Reserve: allocate in OS memory with room to grow in place
 // ----------------------------------------------------------
 
-// Reserve OS memory for a block of `reserve` bytes if supported (and otherwise allocate a regular block).
-static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, bool zero) {
+// Reserve OS memory for a block of `reserve` bytes if supported (and otherwise allocate a regular block),
+// preferably starting the block at `start_hint` (see `mi_singleton_reserve`).
+static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, size_t start_hint, bool zero) {
   #if !MI_CHERI && !MI_TRACK_ENABLED
   if (reserve > size && size > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
-    return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), zero, false);  // as a block size
+    return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), start_hint, zero, false);  // as a block size
   }
   #else
-  MI_UNUSED(size); MI_UNUSED(reserve);
+  MI_UNUSED(size); MI_UNUSED(reserve); MI_UNUSED(start_hint);
   #endif
   return mi_singleton_align_none(zero, false);
 }
 
 static mi_decl_restrict void* mi_theap_malloc_reserve(mi_theap_t* theap, size_t size, size_t reserve, bool zero) mi_attr_noexcept {
-  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_reserve(size, reserve, zero), NULL);
+  return _mi_theap_malloc_zero(theap, size, mi_singleton_align_reserve(size, reserve, MI_ARENA_SLICE_SIZE, zero), NULL);
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_heap_malloc_reserve(mi_heap_t* heap, size_t size, size_t reserve) mi_attr_noexcept {
@@ -704,10 +705,41 @@ mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const 
   return false;
 }
 
+#if !MI_CHERI && !MI_TRACK_ENABLED
+// Can the OS pages of the block in `page` be remapped? Only in OS singletons (and not if readers may still access a freed block).
+static bool mi_page_can_remap(const mi_page_t* page) {
+  return (mi_page_is_os_singleton(page) && !page->memid.is_pinned && !page->memid.is_memtag && !mi_heap_qsbr_is_enabled(mi_page_heap(page)));
+}
+#endif
+
+// The block start of `page` (or NULL) in its slices if its OS pages can be remapped (as the new block needs the same cache offset).
+static size_t mi_realloc_start_hint(const mi_page_t* page) {
+  #if !MI_CHERI && !MI_TRACK_ENABLED
+  if (page != NULL && mi_page_can_remap(page)) return (size_t)(mi_page_start(page) - mi_page_slice_start(page));
+  #else
+  MI_UNUSED(page);
+  #endif
+  return MI_ARENA_SLICE_SIZE;
+}
+
 // Growing past the remap threshold (or growing an OS singleton) reserves twice the size to grow in place later.
 static mi_singleton_align_t mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize) {
   const size_t reserve = (newsize > size ? mi_realloc_reserve_size(page, newsize) : 0);
-  return (reserve > 0 ? mi_singleton_align_reserve(newsize, reserve, false) : mi_singleton_align_none(false, false));
+  return (reserve > 0 ? mi_singleton_align_reserve(newsize, reserve, mi_realloc_start_hint(page), false) : mi_singleton_align_none(false, false));
+}
+
+// Copy `size` bytes from `p` to `newp`, moving the OS pages between OS singletons past the remap threshold (leaving `p` with unspecified contents).
+static void mi_realloc_copy(mi_page_t* newpage, void* newp, const mi_page_t* page, void* p, size_t size) {
+  #if !MI_CHERI && !MI_TRACK_ENABLED
+  const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
+  if (threshold > 0 && size >= threshold && mi_page_can_remap(page) && mi_page_can_remap(newpage)) {
+    _mi_os_move(newp, p, size);
+    return;
+  }
+  #else
+  MI_UNUSED(newpage); MI_UNUSED(page);
+  #endif
+  mi_memcpy(newp, p, size);
 }
 
 static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_pre, size_t* pusable_size_post) mi_attr_noexcept {
@@ -763,7 +795,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
     }
     if mi_likely(p != NULL) {
       mi_track_mem_defined(p,copy_size);  // _mi_useable_size may be too large for byte precise memory tracking..
-      mi_memcpy(newp, p, copy_size);  // `p` may be unaligned if allocated with an offset (`mi_malloc_aligned_at`)
+      mi_realloc_copy(newpage, newp, page, p, copy_size);  // `p` may be unaligned if allocated with an offset (`mi_malloc_aligned_at`)
       mi_free(p); // only free the original pointer if successful
     }
   }

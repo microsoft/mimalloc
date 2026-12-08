@@ -34,6 +34,7 @@ typedef struct mi_os_mem_config_s {
   bool    has_virtual_reserve;    // supports virtual address space reservation? (if true we can reserve virtual address space without using commit or physical memory)
   bool    has_reset;              // can memory be reset? (if false, `_mi_prim_reset` is a no-op, e.g. on WebAssembly)
   bool    has_aligned_alloc;      // can the OS directly allocate at a requested alignment? (e.g. `VirtualAlloc2`, or `mmap` with `MAP_ALIGNED`)
+  bool    has_remap;              // can memory be moved to another address without copying? (see `_mi_prim_remap_move`)
   bool    has_transparent_huge_pages;  // true if transparent huge pages are enabled (on Linux)
   bool    is_elevated;            // running with elevated privileges (e.g. setuid)? (set in `_mi_os_init`)
   bool    has_pac;                // true if generic pointer authentication (`pacga`) is supported (only detected with `MI_PAC=ON`)
@@ -101,6 +102,12 @@ typedef enum mi_protect_e {
 // (and on platforms that have no memory protection, return 0 as well).
 // With `MI_PROTECT_READ_SEALED`, sealing is best effort (and only failing to make the range read-only is an error).
 int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect);
+
+// Move the OS pages of `[src,src+size)` to `dst` without copying (replacing the pages at `dst`). Afterwards `src` is
+// still accessible but has unspecified contents. Returns error code or 0 on success; on error (e.g. `ENOTSUP` if
+// remapping is not supported) nothing was moved (but `dst` may have unspecified contents).
+// pre: `src`, `dst`, and `size` are OS page aligned, and both ranges are committed and do not overlap.
+int _mi_prim_remap_move(void* src, void* dst, size_t size);
 
 // Allocate huge (1GiB) pages possibly associated with a NUMA node.
 // `is_zero` is set to true if the memory was zero initialized (as on most OS's)

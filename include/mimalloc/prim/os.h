@@ -37,6 +37,7 @@ bool          _mi_os_guard(void* addr, size_t size, bool is_committed, mi_guard_
 bool          _mi_os_unguard(void* addr, size_t size, bool is_committed, mi_guard_state_t* gstate);
 bool          _mi_os_purge(mi_subproc_t* subproc, void* p, size_t size);
 bool          _mi_os_purge_ex(mi_subproc_t* subproc, void* p, size_t size, bool allow_reset, size_t stats_size, mi_commit_fun_t* commit_fun, void* commit_fun_arg, bool* is_zero);
+void          _mi_os_move(void* dst, void* src, size_t size);  // remaps if possible (leaving `src` with unspecified contents)
 
 size_t        _mi_os_secure_guard_page_size(void);
 bool          _mi_os_secure_guard_page_set_at(mi_subproc_t* subproc, void* addr, mi_memid_t memid);

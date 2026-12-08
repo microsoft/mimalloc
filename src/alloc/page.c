@@ -13,6 +13,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/util/stats.h"
 #include "mimalloc/arena/arena-page.h"
 #include "mimalloc/alloc/page.h"
+#include "mimalloc/alloc/alloc.h"     // mi_singleton_align_t
 #include "mimalloc/profile/sample-profile.h"
 #include "page-queue.h"
 #include "page.h"
@@ -584,14 +585,14 @@ void _mi_page_abandon(mi_page_t* page, mi_page_queue_t* pq, bool owner_done) {
 
 
 // allocate a fresh page from an arena
-mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment, size_t block_align_offset, size_t reserve) {
+mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t block_size, size_t page_alignment, mi_singleton_align_t singleton_align) {
   mi_assert_internal(pq != NULL);
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
   mi_assert_internal(page_alignment > 0 || block_size > MI_LARGE_MAX_OBJ_SIZE || block_size == pq->block_size);
   mi_page_t* page;
   bool reclaimed;
   do {
-    page = _mi_arenas_page_alloc(theap, block_size, page_alignment, block_align_offset, reserve);
+    page = _mi_arenas_page_alloc(theap, block_size, page_alignment, singleton_align);
     if (page == NULL) {
       // out-of-memory
       return NULL;
@@ -626,7 +627,7 @@ mi_page_t* _mi_page_fresh_alloc(mi_theap_t* theap, mi_page_queue_t* pq, size_t b
 // Get a fresh page to use
 mi_page_t* _mi_page_fresh(mi_theap_t* theap, mi_page_queue_t* pq) {
   mi_assert_internal(mi_theap_contains_queue(theap, pq));
-  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0, 0, 0);
+  mi_page_t* page = _mi_page_fresh_alloc(theap, pq, pq->block_size, 0, mi_singleton_align_none(false, false));
   if (page==NULL) return NULL;
   mi_assert_internal(pq->block_size==mi_page_block_size(page));
   mi_assert_internal(pq==mi_theap_page_queue_of(theap, page));

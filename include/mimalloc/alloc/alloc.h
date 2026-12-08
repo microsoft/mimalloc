@@ -14,8 +14,8 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "page.h"     // mi_page_is_small
 #include "../heap/theap.h"
 
-// Singleton alignment and in-block offset, or a singleton reserve size (all zero for ordinary allocation),
-// with reserve:1, new:1 and zero:1 in the low bits. (Encoded like this to avoid stack frames with msvc x64)
+// Singleton alignment and in-block offset, or a singleton reserve size and optional block start hint (all zero for ordinary
+// allocation), with start:1, reserve:1, new:1 and zero:1 in the low bits. (Encoded like this to avoid stack frames with msvc x64)
 struct mi_singleton_align_s {
   size_t aligned_with_offset;
 };
@@ -119,8 +119,10 @@ static inline bool mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* pa
 // ---------------------------------------------------------------------------
 
 #define MI_SINGLETON_RESERVE  ((size_t)4)
-#if MI_MAX_ALIGN_SIZE < 8
-#error "the singleton offset must leave room for the reserve bit"
+#define MI_SINGLETON_START    ((size_t)8)
+#define MI_SINGLETON_FLAGS    ((size_t)15)
+#if MI_MAX_ALIGN_SIZE < 16
+#error "the singleton offset must leave room for the start and reserve bits"
 #endif
 
 static inline mi_singleton_align_t mi_singleton_align(size_t alignment, size_t offset, bool zero, bool is_new) {
@@ -135,10 +137,12 @@ static inline mi_singleton_align_t mi_singleton_align_none(bool zero, bool is_ne
   return mi_singleton_align(0, 0, zero, is_new);
 }
 
-// A singleton in OS memory that reserves `reserve` bytes (a multiple of the slice size) so it can grow in place.
-static inline mi_singleton_align_t mi_singleton_reserve(size_t reserve, bool zero, bool is_new) {
+// A singleton in OS memory that reserves `reserve` bytes (a multiple of the slice size) so it can grow in place,
+// preferably with its block at `start_hint` bytes from the start of its slices (if below `MI_ARENA_SLICE_SIZE`).
+static inline mi_singleton_align_t mi_singleton_reserve(size_t reserve, size_t start_hint, bool zero, bool is_new) {
   mi_assert_internal(reserve > 0 && reserve % MI_ARENA_SLICE_SIZE == 0);
-  const mi_singleton_align_t align = { reserve | MI_SINGLETON_RESERVE | (is_new ? 2u : 0u) | (zero ? 1u : 0u) };
+  const size_t start = (start_hint < MI_ARENA_SLICE_SIZE && start_hint % MI_MAX_ALIGN_SIZE == 0 ? start_hint | MI_SINGLETON_START : 0);
+  const mi_singleton_align_t align = { reserve | start | MI_SINGLETON_RESERVE | (is_new ? 2u : 0u) | (zero ? 1u : 0u) };
   return align;
 }
 
@@ -155,8 +159,14 @@ static inline bool mi_singleton_is_none(mi_singleton_align_t align) {
   return ((align.aligned_with_offset & ~(size_t)3) == 0);
 }
 
+// The in-block offset of an alignment (only valid with a `mi_singleton_alignment`).
 static inline size_t mi_singleton_align_offset(mi_singleton_align_t align) {
-  return (align.aligned_with_offset & (MI_ARENA_SLICE_SIZE - 1) & ~(size_t)7);
+  return (align.aligned_with_offset & (MI_ARENA_SLICE_SIZE - 1) & ~MI_SINGLETON_FLAGS);
+}
+
+// The preferred block start of a reserve (or `MI_ARENA_SLICE_SIZE` if there is none).
+static inline size_t mi_singleton_start_hint(mi_singleton_align_t align) {
+  return ((align.aligned_with_offset & MI_SINGLETON_START) == 0 ? MI_ARENA_SLICE_SIZE : mi_singleton_align_offset(align));
 }
 
 static inline bool mi_singleton_align_zero(mi_singleton_align_t align) {

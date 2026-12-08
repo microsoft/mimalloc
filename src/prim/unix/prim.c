@@ -87,6 +87,11 @@ terms of the MIT license. A copy of the license can be found in the file
   #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX || MI_MTE  // see issue #879 (on iOS only included for memory tagging)
   #include <mach/vm_statistics.h>    // VM_MAKE_TAG, VM_FLAGS_SUPERPAGE_SIZE_2MB, VM_FLAGS_MTE, etc.
   #endif
+  #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX
+  #include <mach/mach.h>
+  #include <mach/vm_map.h>            // vm_remap
+  #define MI_UNIX_MACH_REMAP  1
+  #endif
   #if !defined(MAC_OS_X_VERSION_10_7)
   #define MAC_OS_X_VERSION_10_7   1070
   #endif
@@ -111,6 +116,10 @@ terms of the MIT license. A copy of the license can be found in the file
 #if (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__)
   #define MI_HAS_SYSCALL_H
   #include <sys/syscall.h>
+#endif
+
+#if defined(__linux__) && defined(MI_HAS_SYSCALL_H) && defined(SYS_mremap)
+  #define MI_UNIX_LINUX_REMAP  1
 #endif
 
 // MSan does not intercept raw syscalls, so memory they write must be marked as initialized
@@ -409,6 +418,9 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   config->has_virtual_reserve = true; // todo: check if this true for NetBSD?  (for anonymous mmap with PROT_NONE)
   #if defined(MAP_ALIGNED) || defined(MAP_ALIGN)
   config->has_aligned_alloc = true;   // see `unix_mmap_prim_aligned`
+  #endif
+  #if MI_UNIX_LINUX_REMAP || MI_UNIX_MACH_REMAP
+  config->has_remap = true;           // see `_mi_prim_remap_move`
   #endif
   config->large_page_size = unix_detect_large_page_size();
   config->has_transparent_huge_pages = (config->large_page_size <= MI_UNIX_MAX_THP_PAGE_SIZE) && unix_detect_thp();
@@ -845,6 +857,54 @@ int _mi_prim_protect(void* addr, size_t size, mi_protect_t protect) {
   if (err == 0 && protect == MI_PROTECT_READ_SEALED) { unix_mseal(addr, size); }
   return err;
 }
+
+#if MI_UNIX_LINUX_REMAP
+#ifndef MREMAP_MAYMOVE
+#define MREMAP_MAYMOVE    1
+#endif
+#ifndef MREMAP_FIXED
+#define MREMAP_FIXED      2
+#endif
+#ifndef MREMAP_DONTUNMAP
+#define MREMAP_DONTUNMAP  4
+#endif
+int _mi_prim_remap_move(void* src, void* dst, size_t size) {
+  // use the syscall as `mremap` is only declared with `_GNU_SOURCE`; `MREMAP_DONTUNMAP` (Linux 5.7+) keeps `src` mapped with fresh pages
+  const long res = syscall(SYS_mremap, src, size, size, MREMAP_MAYMOVE | MREMAP_FIXED | MREMAP_DONTUNMAP, dst);
+  if (res != -1) {
+    mi_assert_internal((void*)res == dst);
+    mi_msan_unpoison(dst, size);
+    return 0;
+  }
+  const int err = errno;
+  // kernels before 6.17 unmap `dst` before failing on a `src` that spans multiple mappings, so map it again if needed
+  if (msync(dst, size, MS_ASYNC) != 0) {
+    void* const p = unix_mmap_prim(dst, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, unix_mmap_fd());
+    if (p != dst) { _mi_fatal_error("unable to restore memory at %p after a failed remap (size: 0x%zx bytes)\n", dst, size); }
+  }
+  return err;
+}
+#elif MI_UNIX_MACH_REMAP
+int _mi_prim_remap_move(void* src, void* dst, size_t size) {
+  vm_address_t target = (vm_address_t)dst;
+  vm_prot_t cur_prot;
+  vm_prot_t max_prot;
+  const kern_return_t kerr = vm_remap(mach_task_self(), &target, size, 0 /* mask */, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
+                                      mach_task_self(), (vm_address_t)src, FALSE /* share instead of copy */,
+                                      &cur_prot, &max_prot, VM_INHERIT_DEFAULT);
+  if (kerr != KERN_SUCCESS) return ENOMEM;
+  mi_assert_internal(target == (vm_address_t)dst);
+  // the pages are now shared, so map fresh pages at `src` to make `dst` their only mapping
+  void* const p = unix_mmap_prim(src, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, unix_mmap_fd());
+  if (p != src) { _mi_fatal_error("unable to unshare memory at %p after a remap (size: 0x%zx bytes)\n", src, size); }
+  return 0;
+}
+#else
+int _mi_prim_remap_move(void* src, void* dst, size_t size) {
+  MI_UNUSED(src); MI_UNUSED(dst); MI_UNUSED(size);
+  return ENOTSUP;
+}
+#endif
 
 int _mi_prim_guard(void* start, size_t size, bool set_guard, bool is_committed) {
   if (set_guard) {
