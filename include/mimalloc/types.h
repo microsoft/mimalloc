@@ -311,9 +311,8 @@ typedef struct mi_tld_s mi_tld_t;   // defined below
 typedef struct mi_page_queue_s {
   mi_page_t* first;
   mi_page_t* last;
-  size_t     count;
-  size_t     block_size;
-  size_t     xcollect_score;          // how often full pages here revived by cross-thread frees
+  uint32_t   count;
+  uint32_t   block_size;
 } mi_page_queue_t;
 
 // Random context
@@ -434,6 +433,7 @@ struct mi_theap_s {
 
   // page queues
   mi_page_queue_t       pages[MI_BIN_COUNT];                 // queue of pages for each size class (or "bin")
+  uint16_t              xcollect_score[MI_BIN_COUNT];        // per queue: how often full pages are revived by cross-thread frees
   mi_memid_t            memid;                               // provenance of the theap struct itself (meta or os)
   mi_free_batch_t       free_batch;
   mi_stats_t            stats;                               // thread-local statistics
