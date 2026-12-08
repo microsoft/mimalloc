@@ -22,6 +22,9 @@ terms of the MIT license. A copy of the license can be found in the file
 // User defined profiler; see `test_profile.c` for an example.
 typedef struct mi_profiler_s mi_profiler_t;
 
+// An (opaque) page of a heap
+typedef struct mi_page_s mi_page_t;
+
 // Profiler data is stored together with each sampled allocation (unless the `on_free` field in the profiler is NULL.)
 typedef struct mi_profiler_sample_data_s {
   size_t user_data_size;        // size of the user_data (should be the `mi_profiler_t.sample_data_size`)
@@ -42,15 +45,19 @@ typedef void   (mi_cdecl mi_profiler_on_free_fun)(mi_profiler_t* profiler, mi_pr
 // Profiling callback invoked on mi_profiler_snapshot()
 typedef void   (mi_cdecl mi_profiler_on_snapshot_fun)(mi_profiler_t* profiler);
 
-// Called when a page of `page_size` bytes is acquired for (`alloc`) or released from a heap the profiler is attached to.
-// It is called even while sampling is stopped, and may be called concurrently from any thread. A profiler with only
-// `on_page` set (and `on_alloc` NULL) never samples. With multiple page profilers, they are called in slot order.
-// Returning `false` for a fresh page vetoes it: the page allocation fails like out-of-memory, and the profilers that
-// accepted the page before are released again. The return value is ignored for releases and for pages that move to
-// another heap (e.g. on `mi_heap_delete`). See `mi_heap_profile` for the lifetime rules.
-// mimalloc does not guard `on_page` against reentrancy: if the callback allocates from or frees to the profiled heap,
-// it can be called again recursively. Either do not use the profiled heap inside the callback, or make it reentrant.
-typedef bool (mi_cdecl mi_profiler_on_page_fun)(mi_profiler_t* profiler, mi_heap_t* heap, bool alloc, size_t page_size, size_t block_size);
+// The `on_page` event
+typedef enum mi_on_page_event_e {
+  MI_ON_PAGE_RESERVE,   // a fresh page will be allocated (`page` is NULL and `page_full_size` is the requested size)
+  MI_ON_PAGE_ACQUIRE,   // a page is acquired for the heap
+  MI_ON_PAGE_RELEASE    // a page is released from the heap
+} mi_on_page_event_t;
+
+// Called on page events of an attached heap (even while sampling is stopped, possibly concurrently).
+// To balance, only count acquisitions and releases. Returning `false` on a reserve or acquire vetoes the page (as out-of-memory).
+// The callback must not allocate from or free to the profiled heap on the calling thread (as it can be called during
+// internal page queue traversals); using other heaps is fine. Note: when profiling `mi_heap_main()` this includes `malloc`/`free`.
+// See `mi_heap_profile` for the lifetime rules.
+typedef bool (mi_cdecl mi_profiler_on_page_fun)(mi_profiler_t* profiler, mi_on_page_event_t event, size_t page_full_size, size_t block_size, const mi_page_t* page, mi_heap_t* heap);
 
 // A profiler
 // All fields are considered immutable such that they can be copied and accessed concurrently. All fields except `version` can be NULL/0.

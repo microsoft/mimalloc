@@ -266,8 +266,8 @@ static void mi_heap_move_page(const mi_heap_move_info_t* info, mi_page_t* page) 
     // a move cannot be vetoed
     if (mi_heap_has_page_profiler(heap_target) || mi_heap_has_page_profiler(heap)) {
       const size_t size = _mi_page_full_size(page);
-      mi_heap_page_notify(heap_target, true, false, size, page->block_size);
-      mi_heap_page_notify(heap, false, false, size, page->block_size);
+      mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, false /* can_veto */, size, page->block_size, page, heap_target);
+      mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, size, page->block_size, page, heap);
     }
 
     // and abandon in the new heap

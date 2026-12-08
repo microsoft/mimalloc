@@ -402,26 +402,32 @@ static void test_profiler_version(void) {
 
 typedef struct page_profiler_s {
   mi_profiler_t profiler;
-  bool   accept;
+  bool   accept;            // accept acquisitions
+  bool   accept_reserve;    // accept reservations
+  size_t reserve_calls;
   size_t acquire_calls;
   size_t release_calls;
   size_t acquired_bytes;
   size_t released_bytes;
-  size_t errors;            // releases beyond the acquired bytes
+  size_t errors;            // releases beyond the acquired bytes, or an unexpected `page` argument
 } page_profiler_t;
 
-static bool mi_cdecl on_page(mi_profiler_t* profiler, mi_heap_t* heap, bool alloc, size_t bytes, size_t block_size) {
+static bool mi_cdecl on_page(mi_profiler_t* profiler, mi_on_page_event_t event, size_t page_full_size, size_t block_size, const mi_page_t* page, mi_heap_t* heap) {
   MI_UNUSED(heap); MI_UNUSED(block_size);
   page_profiler_t* const pp = (page_profiler_t*)profiler;
-  if (bytes == 0) { pp->errors++; }
-  if (alloc) {
+  if (page_full_size == 0 || (page == NULL) != (event == MI_ON_PAGE_RESERVE)) { pp->errors++; }
+  if (event == MI_ON_PAGE_RESERVE) {
+    pp->reserve_calls++;
+    return pp->accept_reserve;
+  }
+  if (event == MI_ON_PAGE_ACQUIRE) {
     pp->acquire_calls++;
     if (!pp->accept) return false;
-    pp->acquired_bytes += bytes;
+    pp->acquired_bytes += page_full_size;
   }
   else {
     pp->release_calls++;
-    pp->released_bytes += bytes;
+    pp->released_bytes += page_full_size;
     if (pp->released_bytes > pp->acquired_bytes) { pp->errors++; }
   }
   return true;
@@ -432,6 +438,7 @@ static void page_profiler_init(page_profiler_t* pp, bool accept) {
   memset(pp, 0, sizeof(*pp));
   pp->profiler = page_only;
   pp->accept = accept;
+  pp->accept_reserve = true;
 }
 
 static bool page_profiler_balanced(const page_profiler_t* pp) {
@@ -453,16 +460,19 @@ static void* page_heap_alloc(mi_heap_t* heap, size_t size, size_t alignment, boo
   return (alignment != 0 ? mi_heap_malloc_aligned(heap, size, alignment) : (zero ? mi_heap_zalloc(heap, size) : mi_heap_malloc(heap, size)));
 }
 
-// A vetoed page fails the allocation like out-of-memory; after accepting, the page is charged and released on destroy.
-static bool test_page_veto(size_t size, size_t alignment, bool zero) {
+// A vetoed reservation or acquisition fails the allocation like out-of-memory; after accepting, the page is
+// acquired and released on destroy.
+static bool test_page_veto_ex(size_t size, size_t alignment, bool zero, bool veto_reserve) {
   page_profiler_t pp;
-  page_profiler_init(&pp, false);
+  page_profiler_init(&pp, veto_reserve);
+  pp.accept_reserve = !veto_reserve;
   mi_heap_t* const heap = page_heap_new(&pp);
   if (heap == NULL) return false;
   errno = 0;
   void* p = page_heap_alloc(heap, size, alignment, zero);
-  bool result = (p == NULL && errno == ENOMEM && pp.acquire_calls >= 1 && pp.acquired_bytes == 0 && pp.release_calls == 0);
-  pp.accept = true;
+  bool result = (p == NULL && errno == ENOMEM && pp.reserve_calls >= 1 && pp.acquired_bytes == 0 && pp.release_calls == 0);
+  result = result && (veto_reserve ? pp.acquire_calls == 0 : pp.acquire_calls >= 1);
+  pp.accept = pp.accept_reserve = true;
   p = page_heap_alloc(heap, size, alignment, zero);
   result = result && p != NULL && pp.acquired_bytes > 0 && pp.release_calls == 0;
   if (p != NULL && alignment != 0) { result = result && ((uintptr_t)p % alignment == 0); }
@@ -472,6 +482,10 @@ static bool test_page_veto(size_t size, size_t alignment, bool zero) {
   mi_free(p);
   mi_heap_destroy(heap);
   return (result && pp.release_calls >= 1 && page_profiler_balanced(&pp));
+}
+
+static bool test_page_veto(size_t size, size_t alignment, bool zero) {
+  return (test_page_veto_ex(size, alignment, zero, true) && test_page_veto_ex(size, alignment, zero, false));
 }
 
 // Pages are also charged when arena allocation is disallowed (and pages come from the OS).
@@ -538,11 +552,11 @@ typedef struct page_move_target_s {
   bool              acquired_before_release;
 } page_move_target_t;
 
-static bool mi_cdecl on_page_move_target(mi_profiler_t* profiler, mi_heap_t* heap, bool alloc, size_t bytes, size_t block_size) {
+static bool mi_cdecl on_page_move_target(mi_profiler_t* profiler, mi_on_page_event_t event, size_t page_full_size, size_t block_size, const mi_page_t* page, mi_heap_t* heap) {
   page_move_target_t* const target = (page_move_target_t*)profiler;
   if (block_size != target->block_size) return true;  // the main heap also has pages that predate this profiler
-  if (alloc) { target->acquired_before_release = (heap == mi_heap_main() && target->source->release_calls == 0); }
-  return on_page(profiler, heap, alloc, bytes, block_size);
+  if (event == MI_ON_PAGE_ACQUIRE) { target->acquired_before_release = (heap == mi_heap_main() && target->source->release_calls == 0); }
+  return on_page(profiler, event, page_full_size, block_size, page, heap);
 }
 
 // A page that moves to a profiled heap is acquired by the destination before it is released by the source.

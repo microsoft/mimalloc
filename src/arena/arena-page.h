@@ -32,18 +32,18 @@ static inline bool mi_heap_has_page_profiler(mi_heap_t* heap) {
   return false;
 }
 
-// Report a page of `size` bytes that is acquired (`alloc`) or released to the page profilers of `heap`, in slot order.
-// If `can_veto` and a profiler rejects the acquisition, the profilers that accepted it are released again and we return `false`.
-// Otherwise the return values of the callbacks are ignored.
-static inline bool mi_heap_page_notify(mi_heap_t* heap, bool alloc, bool can_veto, size_t size, size_t block_size) {
+// Report a page of `size` bytes that is reserved, acquired, or released (`event`) to the page profilers of `heap` in slot order.
+// If `can_veto` and a profiler rejects a reservation or acquisition we return `false`; for an acquisition, the profilers
+// that accepted it are released again (reservations are not cancelled). Otherwise the return values of the callbacks are ignored.
+static inline bool mi_heap_page_notify(mi_on_page_event_t event, bool can_veto, size_t size, size_t block_size, const mi_page_t* page, mi_heap_t* heap) {
   for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
     mi_profiler_t* const profiler = mi_heap_page_profiler_at(heap, i);
     if (profiler == NULL) continue;
-    if (!profiler->on_page(profiler, heap, alloc, size, block_size) && alloc && can_veto) {
-      while (i > 0) {
+    if (!profiler->on_page(profiler, event, size, block_size, page, heap) && event != MI_ON_PAGE_RELEASE && can_veto) {
+      while (event == MI_ON_PAGE_ACQUIRE && i > 0) {
         i--;
         mi_profiler_t* const accepted = mi_heap_page_profiler_at(heap, i);
-        if (accepted != NULL) { accepted->on_page(accepted, heap, false, size, block_size); }
+        if (accepted != NULL) { accepted->on_page(accepted, MI_ON_PAGE_RELEASE, size, block_size, page, heap); }
       }
       return false;
     }

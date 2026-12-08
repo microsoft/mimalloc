@@ -622,28 +622,22 @@ static mi_page_t* mi_arenas_page_alloc_fresh_ex(mi_theap_t* theap, size_t slice_
 
 static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_theapx, bool notify);
 
-// Allocate a fresh page and charge it to the page profilers of the heap. The requested slices are charged
-// before the allocation; if an OS mapping is larger, the extra bytes are charged after the allocation.
-// A rejected charge fails like out-of-memory (and an allocated page is freed again).
+// Allocate a fresh page for the page profilers of the heap: the requested slices are reserved before the
+// allocation, and the page is acquired with its full size after the allocation.
+// A veto fails like out-of-memory (and an allocated page is freed again).
 static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, size_t block_align_offset, bool commit, mi_page_guards_t guards)
 {
   mi_heap_t* const heap = mi_theap_heap(theap);
   if mi_likely(!mi_heap_has_page_profiler(heap)) {
     return mi_arenas_page_alloc_fresh_ex(theap, slice_count, block_size, block_alignment, block_align_offset, commit, guards);
   }
-  const size_t charge = _mi_size_of_slices(slice_count);
-  if (!mi_heap_page_notify(heap, true, true, charge, block_size)) return NULL;
+  // pre-notify the page profilers about the upcoming allocation
+  if (!mi_heap_page_notify(MI_ON_PAGE_RESERVE, true /* can_veto */, _mi_size_of_slices(slice_count), block_size, NULL, heap)) return NULL;
   mi_page_t* const page = mi_arenas_page_alloc_fresh_ex(theap, slice_count, block_size, block_alignment, block_align_offset, commit, guards);
-  if (page == NULL) {
-    mi_heap_page_notify(heap, false, false, charge, block_size);
-    return NULL;
-  }
-  const size_t full_size = _mi_page_full_size(page);
-  mi_assert_internal(full_size >= charge);
-  if (full_size > charge && !mi_heap_page_notify(heap, true, true, full_size - charge, block_size)) {
+  if (page == NULL) return NULL;
+  if (!mi_heap_page_notify(MI_ON_PAGE_ACQUIRE, true /* can_veto */, _mi_page_full_size(page), block_size, page, heap)) {
     mi_page_set_theap(page, NULL);
     mi_arenas_page_free_direct_ex(page, theap, false);
-    mi_heap_page_notify(heap, false, false, charge, block_size);
     return NULL;
   }
   return page;
@@ -888,7 +882,7 @@ static void mi_arenas_page_free_direct_ex(mi_page_t* page, mi_theap_t* current_t
   _mi_page_update_stats(page);        // and update the stats
   // report the release while the page still belongs to the heap: `mi_heap_delete` waits for pages owned by a concurrent free
   if (notify && mi_heap_has_page_profiler(heap)) {
-    mi_heap_page_notify(heap, false, false, _mi_page_full_size(page), page->block_size);
+    mi_heap_page_notify(MI_ON_PAGE_RELEASE, false /* can_veto */, _mi_page_full_size(page), page->block_size, page, heap);
   }
   _mi_arenas_page_free_prim(page);
 }

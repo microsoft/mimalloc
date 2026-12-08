@@ -1621,15 +1621,20 @@ void mi_stats_merge(void);
 /// A profiler with an `on_page` callback is notified whenever a page is acquired for,
 /// or released from, a heap it is attached to, even while sampling is stopped. This can
 /// be used to track or limit the memory of a heap. This has little overhead.
-/// Returning `false` for a fresh page vetoes it, and the allocation fails like
-/// out-of-memory; other page profilers that accepted the page are released again. The
+/// A fresh page is first reserved (`MI_ON_PAGE_RESERVE` with a `NULL` page and the requested size)
+/// before it is allocated, and then acquired (`MI_ON_PAGE_ACQUIRE` with the page and its full size);
+/// a release (`MI_ON_PAGE_RELEASE`) passes the same page and size as its acquisition. To balance,
+/// only count acquisitions and releases and ignore reservations.
+/// Returning `false` for a reservation or acquisition vetoes the page, and the allocation fails like
+/// out-of-memory; other page profilers that acquired the page are released again. The
 /// return value is ignored for releases and for pages that move to another heap
 /// (as on mi_heap_delete()). Attach a page profiler with mi_heap_profile() before the
 /// heap allocates, and keep it attached until the heap is deleted or destroyed;
 /// otherwise acquisitions and releases do not balance. All releases are reported before
-/// mi_heap_delete() or mi_heap_destroy() returns. The `on_page` callback is not guarded
-/// against reentrancy: it must either not allocate from or free to the profiled heap, or
-/// be reentrant.
+/// mi_heap_delete() or mi_heap_destroy() returns. The `on_page` callback must not allocate
+/// from or free to the profiled heap on the calling thread (as it can be called during internal
+/// page queue traversals); using other heaps is fine. Note: when profiling mi_heap_main() this
+/// includes `malloc` and `free`.
 ///
 /// **Environment-based profiling**
 ///
