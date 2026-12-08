@@ -620,6 +620,27 @@ static inline void mi_mutex_done(mi_mutex_t* lock) {
 size_t _mi_thread_id(void) mi_attr_noexcept;
 mi_decl_noreturn mi_decl_cold void _mi_reentry_fatal(const char* msg);
 
+// Hint to the cpu that we are in a spin loop
+#if defined(_WIN32)
+#define mi_cpu_relax()  YieldProcessor()
+#elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#define mi_cpu_relax()  __builtin_ia32_pause()
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define mi_cpu_relax()  __asm__ volatile("isb" ::: "memory")  // `yield` is a nop on most arm64 cores
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__arm__) && (__ARM_ARCH >= 7)
+#define mi_cpu_relax()  __asm__ volatile("yield" ::: "memory")
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__riscv)
+#define mi_cpu_relax()  __asm__ volatile(".4byte 0x0100000f" ::: "memory")  // `pause` (zihintpause); a nop on older cores
+#endif
+
+#ifndef MI_LOCK_SPIN
+#if defined(mi_cpu_relax)
+#define MI_LOCK_SPIN    (256) // spin iterations before blocking (as critical sections are usually very short in our codebase)
+#else
+#define MI_LOCK_SPIN    (0)   // do not spin without a cpu relax hint
+#endif
+#endif
+
 typedef struct mi_lock_s {
   mi_mutex_t       mutex;
   _Atomic(size_t)  owner;   // thread id of the owner (or 0)
@@ -646,6 +667,15 @@ static inline void mi_lock_acquire(mi_lock_t* lock) {
     if mi_unlikely(++lock->count > MI_MAX_REENTRY) { _mi_reentry_fatal("too many re-entrant lock acquisitions (recursion through a user callback?)"); }
     return;
   }
+  #if MI_LOCK_SPIN > 0
+  for (int i = 0; i < MI_LOCK_SPIN; i++) {  // spin briefly before blocking
+    if (mi_atomic_load_relaxed(&lock->owner) == 0 && mi_mutex_try_acquire(&lock->mutex)) {
+      mi_lock_set_owner(lock, tid);
+      return;
+    }
+    mi_cpu_relax();
+  }
+  #endif
   mi_mutex_acquire(&lock->mutex);
   mi_lock_set_owner(lock, tid);
 }
