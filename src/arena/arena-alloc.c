@@ -197,6 +197,18 @@ bool _mi_arena_try_extend(mi_memid_t* memid, size_t extra_slices) {
   return true;
 }
 
+// Free the slices of `memid` beyond the first `slice_count` slices.
+void _mi_arena_shrink(mi_subproc_t* subproc, mi_memid_t* memid, size_t slice_count) {
+  mi_assert_internal(memid != NULL && memid->memkind == MI_MEM_ARENA && slice_count > 0);
+  size_t start, count;
+  mi_arena_t* const arena = mi_arena_from_memid(*memid, &start, &count);
+  if (slice_count >= count) return;
+  mi_memid_t tail = mi_memid_create_arena(arena, start + slice_count, count - slice_count);
+  tail.is_pinned = memid->is_pinned;
+  _mi_arenas_free(subproc, mi_arena_slice_start(arena, start + slice_count), _mi_size_of_slices(count - slice_count), tail);
+  memid->mem.arena.slice_count = (uint32_t)slice_count;
+}
+
 /* -----------------------------------------------------------
   Arena allocation
 ----------------------------------------------------------- */

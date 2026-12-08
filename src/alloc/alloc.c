@@ -420,7 +420,7 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc(mi_heap_t* heap, size_t 
 static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, bool zero) {
   #if !MI_CHERI && !MI_TRACK_ENABLED
   if (reserve > size && size > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
-    return mi_singleton_reserve(mi_align_up(reserve, MI_ARENA_SLICE_SIZE), zero, false);
+    return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), zero, false);  // as a block size
   }
   #else
   MI_UNUSED(size); MI_UNUSED(reserve);
@@ -630,6 +630,14 @@ mi_decl_noinline void _mi_page_realloc_resample(mi_theap_t* theap, mi_page_t* pa
 // Grow huge blocks in place
 // ----------------------------------------------------------
 
+// The reservation for growing a block in `page` (or NULL) to `size`: twice the size past the remap threshold
+// or in an OS singleton (and 0 otherwise). Past the threshold, arena blocks are moved to reserved OS memory.
+static size_t mi_realloc_reserve_size(const mi_page_t* page, size_t size) {
+  if (size > MI_MAX_ALLOC_SIZE/2 || !_mi_os_has_virtual_reserve()) return 0;
+  const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
+  return (threshold > 0 && (size >= threshold || (page != NULL && mi_page_is_os_singleton(page))) ? 2*size : 0);
+}
+
 // Try to grow the block `p` in place to `newsize` (and zero from `oldsize` if `zero`).
 // Not with CHERI (as the bounds of `p` cannot be widened) or tracking (as the tracked size is unknown).
 #if MI_CHERI || MI_TRACK_ENABLED
@@ -651,7 +659,10 @@ static bool mi_realloc_needs_profile_header(mi_theap_t* theap, size_t newsize) {
 // Grow the block of an owned singleton `page` in place to `size` bytes (from the block start).
 static bool mi_page_singleton_try_grow(mi_page_t* page, size_t size) {
   const size_t block_size = _mi_os_good_alloc_size(size + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
-  if (block_size > mi_page_block_size(page) && !_mi_arenas_page_try_extend(page, block_size)) return false;
+  if (block_size > mi_page_block_size(page)) {
+    const size_t reserve_size = _mi_os_good_alloc_size(mi_realloc_reserve_size(page, size) + MI_PADDING_SIZE);
+    if (!_mi_arenas_page_try_extend(page, block_size, reserve_size)) return false;
+  }
   #if MI_PADDING
   mi_page_block_setup_padding(page, (mi_block_t*)mi_page_start(page), size + MI_PADDING_SIZE);
   #endif
@@ -695,13 +706,8 @@ mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const 
 
 // Growing past the remap threshold (or growing an OS singleton) reserves twice the size to grow in place later.
 static mi_singleton_align_t mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize) {
-  if (newsize > size && newsize <= MI_MAX_ALLOC_SIZE/2) {
-    const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
-    if (threshold > 0 && (newsize >= threshold || (page != NULL && mi_page_is_os_singleton(page)))) {
-      return mi_singleton_align_reserve(newsize, 2*newsize, false);
-    }
-  }
-  return mi_singleton_align_none(false, false);
+  const size_t reserve = (newsize > size ? mi_realloc_reserve_size(page, newsize) : 0);
+  return (reserve > 0 ? mi_singleton_align_reserve(newsize, reserve, false) : mi_singleton_align_none(false, false));
 }
 
 static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero, size_t* pusable_size_pre, size_t* pusable_size_post) mi_attr_noexcept {

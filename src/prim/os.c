@@ -501,41 +501,51 @@ static void* mi_os_prim_alloc_at(mi_subproc_t* subproc, void* hint_addr, size_t 
   return p;
 }
 
-// Extend the committed suffix; both ends are byte offsets from the original mapping base.
+// Extend the committed suffix; all ends are byte offsets from the original mapping base.
 // First commit into the existing reservation, and only map adjacent memory beyond it if it can be freed as one.
-bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end) {
+// Beyond the reservation, try to reserve up to `reserve_end` (and otherwise exactly up to `new_end`).
+static bool mi_os_try_reserve_adjacent(mi_subproc_t* subproc, uint8_t* addr, size_t size) {
+  bool large = false, zero = false;
+  void* p = NULL;
+  mi_os_stat_counter_increase(subproc, mmap_calls, 1);
+  if (_mi_prim_alloc(addr, size, 1, false, false, &large, &zero, &p) != 0) return false;
+  if (p != addr) {  // a non-fixed hint cannot replace a live mapping; discard any non-adjacent result
+    if (p!=NULL) { mi_os_prim_free_no_stat(p, size); }
+    return false;
+  }
+  mi_os_stat_increase(subproc, reserved, size);
+  return true;
+}
+
+bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end, size_t reserve_end) {
   const size_t reserved = mi_memid_os_size(*memid);
   mi_assert_internal(mi_memid_is_os(*memid) && committed_end <= reserved);
-  mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0);
+  mi_assert_internal(committed_end % _mi_os_page_size() == 0 && new_end % _mi_os_page_size() == 0 && reserve_end % _mi_os_page_size() == 0);
   if (memid->is_pinned || memid->is_memtag ||
       !mi_memid_os_size_fits(new_end) || new_end > UINTPTR_MAX - mi_addr(memid->mem.os.base)) return false;
   if (new_end <= committed_end) return true;
 
   uint8_t* const base = (uint8_t*)memid->mem.os.base;
-  const size_t extra = (new_end > reserved ? new_end - reserved : 0);
-  if (extra > 0) {
+  size_t end = reserved;
+  if (new_end > reserved) {
     if (!mi_os_mem_config()->has_partial_free) return false;  // the adjacent mapping must be freed with the base
-    // A non-fixed hint cannot replace a live mapping. Discard any non-adjacent result.
-    bool large = false, zero = false;
-    void* p = NULL;
-    mi_os_stat_counter_increase(subproc, mmap_calls, 1);
-    if (_mi_prim_alloc(base + reserved, extra, 1, true, false, &large, &zero, &p) != 0) return false;
-    if (p != base + reserved) {
-      if (p!=NULL) { mi_os_prim_free_no_stat(p, extra); }
+    if (reserve_end > new_end && mi_memid_os_size_fits(reserve_end) && reserve_end <= UINTPTR_MAX - mi_addr(base) &&
+        mi_os_try_reserve_adjacent(subproc, base + reserved, reserve_end - reserved)) {
+      end = reserve_end;
+    }
+    else if (mi_os_try_reserve_adjacent(subproc, base + reserved, new_end - reserved)) {
+      end = new_end;
+    }
+    else {
       return false;
     }
   }
-  const size_t slack = mi_min(reserved, new_end) - committed_end;
-  if (slack > 0 && !_mi_os_commit(subproc, base + committed_end, slack, NULL)) {
-    if (extra > 0) { mi_os_prim_free_no_stat(base + reserved, extra); }
+  if (!_mi_os_commit(subproc, base + committed_end, new_end - committed_end, NULL)) {
+    if (end > reserved) { mi_os_prim_free(subproc, base + reserved, end - reserved, 0, false); }
     return false;
   }
-  if (extra > 0) {
-    mi_os_stat_increase(subproc, reserved, extra);
-    mi_os_stat_increase(subproc, committed, extra);
-    memid->mem.os.psize = mi_memid_os_pages(new_end);
-  }
-  mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) + slack + extra);
+  if (end > reserved) { memid->mem.os.psize = mi_memid_os_pages(end); }
+  mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) + (new_end - committed_end));
   return true;
 }
 

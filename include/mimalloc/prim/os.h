@@ -16,7 +16,7 @@ void*         _mi_os_zalloc(mi_subproc_t* subproc, size_t size, mi_memid_t* memi
 void          _mi_os_free(mi_subproc_t* subproc, void* p, size_t size, mi_memid_t memid);
 void          _mi_os_free_ex(mi_subproc_t* subproc, void* p, size_t size, bool still_committed, mi_memid_t memid );
 
-bool          _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end);
+bool          _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committed_end, size_t new_end, size_t reserve_end);
 size_t        _mi_os_page_size(void);
 size_t        _mi_os_alloc_granularity(void);
 size_t        _mi_os_guard_page_size(void);

@@ -337,8 +337,13 @@ static uint8_t* mi_arenas_page_alloc_from_os(mi_heap_t* heap, size_t slice_count
 }
 #endif
 
+static bool mi_heap_os_alloc_allowed(const mi_heap_t* heap) {
+  return (heap->exclusive_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
+}
+
 // Allocate the slices for a fresh page and return its separate page meta data (if available) in `*ppage_meta`.
-// If `reserve_size` is larger than the page area, first try to reserve that much OS memory so the page can grow in place.
+// If `reserve_size` is larger than the page area, first try to reserve that much OS memory (or committed arena
+// slices if that fails) so the page can grow in place.
 static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_count, size_t max_page_meta_count, size_t alignment, size_t slice_align_offset, size_t reserve_size, bool commit, bool allow_large,
                                                 mi_memid_t* memid, mi_arena_pages_t** parena_pages, mi_page_t** ppage_meta ) {
   mi_assert_internal(parena_pages!=NULL && ppage_meta!=NULL);
@@ -348,27 +353,32 @@ static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_
   mi_heap_t* const heap = mi_theap_heap(theap);
 
   uint8_t* slice_start = NULL;
-  const bool os_allowed = (heap->exclusive_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
+  const bool os_allowed = mi_heap_os_alloc_allowed(heap);
   const bool os_align = (alignment > MI_ARENA_SLICE_ALIGN);
-  const size_t extra_slices = alignment/MI_ARENA_SLICE_SIZE - 1;  // see `mi_arena_try_claim`
   const size_t os_align_offset = (os_align && !MI_PAGE_META_OS_IS_SEPARATED ? MI_PAGE_ALIGN : slice_align_offset);
+  const size_t arena_align_offset = (os_align && !MI_PAGE_META_IS_SEPARATED ? MI_PAGE_ALIGN : slice_align_offset);
+  // use arena's if allowed and not too large (and for a large alignment only if we cannot use the OS, as the OS does not commit the unaligned part)
+  const size_t extra_slices = alignment/MI_ARENA_SLICE_SIZE - 1;  // see `mi_arena_try_claim`
+  const size_t arena_max_slices = mi_arena_max_object_size()/MI_ARENA_SLICE_SIZE;
+  const size_t arena_slices = (mi_option_is_enabled(mi_option_disallow_arena_alloc) || (os_align && os_allowed) || extra_slices >= arena_max_slices
+                                ? 0 : arena_max_slices - extra_slices);
+  const size_t reserve_count = (reserve_size > _mi_size_of_slices(slice_count) ? _mi_slice_count_of_size(reserve_size) : 0);
   bool from_os = false;
 
-  // try to reserve OS memory to grow in place
-  if (os_allowed && reserve_size > _mi_size_of_slices(slice_count)) {
-    slice_start = mi_arenas_page_alloc_from_os(heap, slice_count, max_page_meta_count, alignment, os_align_offset, reserve_size, commit, allow_large, memid, ppage_meta);
-    from_os = (slice_start != NULL);
+  // try to reserve OS memory or arena slices to grow in place
+  if (reserve_count > 0) {
+    if (os_allowed) {
+      slice_start = mi_arenas_page_alloc_from_os(heap, slice_count, max_page_meta_count, alignment, os_align_offset, reserve_size, commit, allow_large, memid, ppage_meta);
+      from_os = (slice_start != NULL);
+    }
+    if (slice_start == NULL && reserve_count <= arena_slices) {
+      slice_start = mi_arenas_page_alloc_from_slices(theap, reserve_count, alignment, arena_align_offset, true /* commit all */, allow_large, memid, parena_pages, ppage_meta);
+    }
   }
 
   // otherwise try to allocate from free space in arena's
-  // (for a large alignment only if we cannot use the OS, as the OS does not commit the unaligned part)
-  if (slice_start == NULL &&
-      !mi_option_is_enabled(mi_option_disallow_arena_alloc) &&       // allowed to allocate from arena's?
-      (!os_align || !os_allowed) &&                                  // not a large alignment that we can allocate from the OS
-      slice_count + extra_slices <= mi_arena_max_object_size()/MI_ARENA_SLICE_SIZE) // and not too large
-  {
-    const size_t align_offset = (os_align && !MI_PAGE_META_IS_SEPARATED ? MI_PAGE_ALIGN : slice_align_offset);
-    slice_start = mi_arenas_page_alloc_from_slices(theap, slice_count, alignment, align_offset, commit, allow_large, memid, parena_pages, ppage_meta);
+  if (slice_start == NULL && slice_count <= arena_slices) {
+    slice_start = mi_arenas_page_alloc_from_slices(theap, slice_count, alignment, arena_align_offset, commit, allow_large, memid, parena_pages, ppage_meta);
   }
 
   // otherwise fall back to the OS
@@ -787,33 +797,37 @@ static size_t mi_page_full_size(mi_page_t* page) {
   }
 }
 
-static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size) {
+// Extend the singleton memory to hold `block_size` bytes, trying to reserve up to `reserve_size` bytes first.
+// Arena memory is not extended past its slices to reserve (as the block is better moved to reserved OS memory).
+static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size) {
   const size_t size = mi_page_slice_offset_of(page, block_size);
+  const size_t reserve = (reserve_size > block_size ? mi_page_slice_offset_of(page, reserve_size) : size);
   mi_memid_t* const memid = &page->memid;
   if (memid->memkind == MI_MEM_ARENA) {
     const size_t slices = _mi_slice_count_of_size(size);
-    if (slices <= memid->mem.arena.slice_count) {
-      return true;
-    }
-    else {
-      return _mi_arena_try_extend(memid, slices - memid->mem.arena.slice_count);
-    }
+    const size_t count  = memid->mem.arena.slice_count;
+    if (slices <= count) return true;
+    if (reserve > size && mi_heap_os_alloc_allowed(mi_page_heap(page))) return false;
+    const size_t reserve_slices = _mi_slice_count_of_size(reserve);
+    return ((reserve_slices > slices && _mi_arena_try_extend(memid, reserve_slices - count)) ||
+            _mi_arena_try_extend(memid, slices - count));
   }
   else if (memid->memkind == MI_MEM_OS) {
     const size_t prefix = mi_addr(mi_page_slice_start(page)) - mi_addr(memid->mem.os.base);
     if (size > MI_MAX_ALLOC_SIZE - prefix) return false;
     const size_t end = mi_align_up(prefix + size, _mi_os_page_size());
+    const size_t reserve_end = (reserve > MI_MAX_ALLOC_SIZE - prefix ? end : mi_align_up(prefix + reserve, _mi_os_page_size()));
     // the committed range ends at `prefix + committed` (as the separated page meta is not charged and a decommitted alignment
     // prefix is subtracted); clamped as a prefix that stays accessible after decommit is still counted.
     const size_t committed_end = mi_min(prefix + mi_memid_os_committed(*memid), mi_memid_os_size(*memid));
-    return _mi_os_try_extend(mi_page_subproc(page), memid, committed_end, end);
+    return _mi_os_try_extend(mi_page_subproc(page), memid, committed_end, end, reserve_end);
   }
   else {
     return false;
   }
 }
 
-bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size)
+bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size)
 {
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_is_abandoned(page) || mi_page_thread_id(page) == _mi_thread_id());
@@ -824,7 +838,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size)
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
 
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
-  if (!mi_singleton_try_extend(page, block_size) || !_mi_page_map_resize(page, block_size)) return false;
+  if (!mi_singleton_try_extend(page, block_size, reserve_size) || !_mi_page_map_resize(page, block_size)) return false;
   const size_t extra = block_size - page->block_size;
   page->block_size = block_size;
   #if MI_FREE_IS_CHECKED
@@ -851,6 +865,11 @@ void _mi_arenas_page_free_prim(mi_page_t* page) {
   mi_assert_internal(page->next==NULL && page->prev==NULL);
 
   mi_subproc_t* const subproc = mi_page_subproc(page);  // read before the page leaves its heap (as the heap may be deleted concurrently)
+  // free a reserved tail of a singleton first so the purge policy applies to the used part only
+  if (page->memid.memkind == MI_MEM_ARENA && mi_page_is_singleton(page) && !page->memid.guard_end) {
+    _mi_arena_shrink(subproc, &page->memid, _mi_slice_count_of_size(mi_page_slice_offset_of(page, mi_page_size(page))));
+  }
+
   mi_arena_t* arena = NULL;
   mi_arena_pages_t* arena_pages = NULL;
   size_t slice_index = 0;

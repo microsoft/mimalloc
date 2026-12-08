@@ -1157,19 +1157,37 @@ static bool test_os_extend(void) {
   mi_memid_t memid;
   uint8_t* const p = (uint8_t*)_mi_os_alloc_aligned(subproc, 3*unit, unit, false, false, &memid);
   if (p==NULL) return false;
-  bool ok = _mi_os_try_extend(subproc, &memid, 0, 3*unit);
+  bool ok = _mi_os_try_extend(subproc, &memid, 0, 3*unit, 3*unit);
   if (ok) {
     p[unit] = 42;
     mi_memid_t first = _mi_memid_create_os(p, unit, unit, false, false);
-    ok = (!_mi_os_try_extend(subproc, &first, unit, 2*unit) &&
+    ok = (!_mi_os_try_extend(subproc, &first, unit, 2*unit, 2*unit) &&
           mi_memid_os_size(first) == unit && p[unit] == 42);
   }
   _mi_os_free(subproc, p, 3*unit, memid);
   return ok;
 }
 
+// Extending beyond the reservation reserves up to `reserve_end` but commits only up to `new_end`.
+static bool test_os_extend_reserve(void) {
+  if (!mi_process_get_sealed_once()->os_mem_config.has_partial_free || _mi_os_has_memtag()) return true;
+  mi_subproc_t* const subproc = _mi_subproc_main();
+  const size_t unit = _mi_os_page_size();
+  mi_memid_t memid;
+  uint8_t* const p = (uint8_t*)_mi_os_alloc_aligned(subproc, 4*unit, unit, true, false, &memid);
+  if (p==NULL) return false;
+  _mi_os_free(subproc, p + unit, 3*unit, _mi_memid_create_os(p + unit, 3*unit, 3*unit, false, false));
+  mi_memid_t first = _mi_memid_create_os(p, unit, unit, false, false);
+  const bool ok = (_mi_os_try_extend(subproc, &first, unit, 2*unit, 4*unit) &&
+                   mi_memid_os_size(first) == 4*unit && mi_memid_os_committed(first) == 2*unit);
+  if (ok) { p[2*unit - 1] = 42; }
+  _mi_os_free(subproc, p, mi_memid_os_size(first), first);
+  return ok;
+}
+
 int main(void) {
   CHECK("os-extend-preserves-neighbor", test_os_extend());
+  CHECK("os-extend-reserve", test_os_extend_reserve());
   CHECK("os-canuse-thp", test_os_canuse_thp());
   CHECK("os-allow-large", test_os_allow_large());
   #if MI_SECURE > 0 && MI_OS_HAS_GUARD_PAGES

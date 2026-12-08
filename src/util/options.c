@@ -195,7 +195,7 @@ static const mi_option_desc_t mi_option_descs[_mi_option_last] =
   { MI_DEFAULT_STATS_MERGE_THRESHOLD, MI_OPTION(stats_merge_threshold) },    // on a page stats update, merge theap stats into the heap if N bytes were freed/allocated; 0 disables (=4 MiB)
   { MI_DEFAULT_ARENA_PURGE_IMMEDIATE_SIZE, MI_OPTION(arena_purge_immediate_size) }, // ranges above this size are purged immediately
   { 1, MI_OPTION(mte) },                      // use memory tagging (MTE) if available (and built with `MI_MTE=PREFER` or `ON`); on Linux the tag check mode can be set as well (sync, async, preferred)
-  { MI_DEFAULT_REMAP_THRESHOLD, MI_OPTION(remap_threshold) }, // reallocating a block at or above this size reserves twice the size in OS memory to grow in place (in KiB); 0 disables
+  { MI_DEFAULT_REMAP_THRESHOLD, MI_OPTION(remap_threshold) }, // reallocating a block at or above this size moves it to OS memory reserving twice the size to grow in place (in KiB); 0 disables
 };
 
 static void mi_option_init(mi_option_t option, mi_option_state_t* state);
