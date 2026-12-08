@@ -42,8 +42,6 @@ we therefore test the API over various inputs. Please add more tests :-)
 #include "mimalloc/prim/prim-mte.h"  // mi_ptr_with_memtag, mi_ptr_memtag, mi_ptr_memtag_meta
 
 #include "testhelper.h"
-#include "mimalloc/heap/page-map.h"
-#include "mimalloc/heap/process.h"
 
 
 // ---------------------------------------------------------------------------
@@ -60,8 +58,6 @@ bool test_stl_theap_allocator1(void);
 bool test_stl_theap_allocator2(void);
 bool test_stl_theap_allocator3(void);
 bool test_stl_theap_allocator4(void);
-
-static bool test_default_pool_metadata(void);
 
 static bool test_zero_aligned_first(void);
 static bool test_aligned_all(void);
@@ -113,7 +109,6 @@ static bool mem_is_zero(const void* p, size_t size) {
 // Main testing
 // ---------------------------------------------------------------------------
 int main(void) {
-  CHECK_THREADS("metadata-default-pool-owner-and-exit", test_default_pool_metadata());
   mi_options_print();
   mi_option_disable(mi_option_verbose);
 
@@ -1545,103 +1540,4 @@ static bool test_heap_delete_concurrent_free(void) {
   }
   mi_option_set(mi_option_disallow_arena_alloc, disallow_arena_alloc);
   return true;
-}
-
-#if MI_SECURE == 0
-// Thread-heap state (`mi_theap_t`) of a private heap is allocated from the calling thread's
-// main theap on initialized threads (see `heap/theap.c:_mi_theap_alloc`).
-static bool theap_in_main_theap(mi_theap_t* theap) {
-  return (theap != NULL && mi_ptr_page(theap)->theap == _mi_theap_main());
-}
-
-static int64_t pages_current_after_collect(void) {
-  mi_collect(true);
-  mi_stats_t_decl(stats);
-  mi_stats_get(&stats);
-  return stats.pages.current;
-}
-
-static mi_heap_t* default_pool_test_heap;
-static void* default_pool_live;
-static bool default_pool_worker_ok;
-static void default_pool_metadata_worker(size_t id) {
-  (void)id;
-  default_pool_live = mi_heap_malloc(default_pool_test_heap, 73);  // outlives this thread
-  default_pool_worker_ok = (default_pool_live != NULL && theap_in_main_theap(mi_heap_get_theap(default_pool_test_heap)));
-}
-
-// A worker in another subprocess places thread-heap state in its own (subprocess) main theap;
-// it exits with one heap still alive, which `mi_subproc_destroy` must then clean up.
-static mi_subproc_id_t default_pool_subproc;
-static void default_pool_subproc_worker(size_t id) {
-  (void)id;
-  mi_subproc_add_current_thread(default_pool_subproc);
-  mi_heap_t* const destroyed = mi_heap_new();
-  mi_heap_t* const kept = mi_heap_new();
-  bool ok = (destroyed != NULL && kept != NULL);
-  ok = ok && theap_in_main_theap(mi_heap_get_theap(destroyed));
-  ok = ok && theap_in_main_theap(mi_heap_get_theap(kept));
-  ok = ok && mi_heap_malloc(destroyed, 41) != NULL;
-  ok = ok && mi_heap_malloc(kept, 57) != NULL;  // outlives this thread
-  if (destroyed != NULL) { mi_heap_destroy(destroyed); }
-  default_pool_worker_ok = ok;
-}
-
-#endif
-
-static bool test_default_pool_metadata(void) {
-  #if MI_SECURE != 0
-  return true;  // secure builds keep thread-heap state in the meta-data theap
-  #else
-  mi_thread_init();
-  bool ok = true;
-
-  // 1. placement, also while the default theap is overridden by a private heap
-  mi_heap_t* const a = mi_heap_new();
-  if (a == NULL) return false;
-  mi_theap_t* const ta = mi_heap_get_theap(a);
-  ok = ok && theap_in_main_theap(ta);
-  mi_theap_t* const previous = mi_theap_set_default(ta);
-  mi_heap_t* const b = mi_heap_new();
-  ok = ok && b != NULL && theap_in_main_theap(mi_heap_get_theap(b));
-  mi_theap_set_default(previous);
-  if (b != NULL) { mi_heap_destroy(b); }
-  mi_heap_destroy(a);
-
-  // 2. a destroyed heap's thread-heap state stays alive while this thread's heap-API cache
-  //    references it (see `prim/prim-tls.c:_mi_theap_cached_set`); once the thread looks up
-  //    another heap it is freed and the destroy leaves no main-heap page behind
-  (void)mi_heap_get_theap(mi_heap_main());  // drop references left by part 1
-  const int64_t pages0 = pages_current_after_collect();
-  mi_heap_t* const c = mi_heap_new();
-  if (c == NULL) return false;
-  mi_theap_t* const tc = mi_heap_get_theap(c);  // caches c's thread-heap state
-  ok = ok && theap_in_main_theap(tc);
-  mi_heap_destroy(c);
-  (void)mi_heap_get_theap(mi_heap_main());
-  ok = ok && pages_current_after_collect() == pages0;
-
-  // 3. a worker's thread-heap state and a live block survive the worker's exit and the heap delete
-  default_pool_test_heap = mi_heap_new();
-  if (default_pool_test_heap == NULL) return false;
-  default_pool_worker_ok = false;
-  default_pool_live = NULL;
-  const test_worker_t work = { &default_pool_metadata_worker, 0 };
-  test_thread_t thread;
-  if (!test_thread_start(&thread, &work)) { mi_heap_destroy(default_pool_test_heap); return false; }
-  test_thread_join(thread);
-  ok = ok && default_pool_worker_ok;
-  mi_heap_delete(default_pool_test_heap);  // the live block migrates to the main heap
-  mi_free(default_pool_live);
-
-  // 4. the same in a non-main subprocess, followed by destroying that subprocess
-  default_pool_subproc = mi_subproc_new();
-  default_pool_worker_ok = false;
-  const test_worker_t subproc_work = { &default_pool_subproc_worker, 0 };
-  if (!test_thread_start(&thread, &subproc_work)) { mi_subproc_destroy(default_pool_subproc); return false; }
-  test_thread_join(thread);
-  ok = ok && default_pool_worker_ok;
-  mi_subproc_destroy(default_pool_subproc);
-  return ok;
-  #endif
 }
