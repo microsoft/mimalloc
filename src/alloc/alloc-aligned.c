@@ -377,8 +377,9 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
     mi_page_try_reset_tail(page, p, newsize, size);
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
   }
-  else if (is_aligned && mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero)) {
-    return p;
+  void* const grown = (is_aligned ? mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero) : NULL);
+  if (grown != NULL) {
+    return grown;
   }
   else {
     // note: we don't zero allocate upfront so we only zero initialize the expanded part (at the cost of calling mi_usable_size)

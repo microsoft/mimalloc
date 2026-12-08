@@ -651,7 +651,7 @@ int main(void) {
         uint8_t* q = (uint8_t*)mi_realloc(p, newsize);
         result = (q != NULL && mi_usable_size(q) >= newsize && mem_has_vals(q, (size < newsize ? size : newsize), 1));
         #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
-        result = result && (q == p);
+        result = result && (mi_addr(q) == mi_addr(p));  // (a tagged block is untagged once it grows huge)
         #endif
         if (q != NULL) { memset(q, 1, newsize); p = q; size = newsize; }
       }
@@ -670,6 +670,28 @@ int main(void) {
       result = result && (q == p);
       #endif
       mi_free_small(q);
+    }
+  };
+
+  CHECK_BODY("realloc-reserve-memtag") {  // a reserved block in OS memory or arena slices grows in place, keeping its memory tag until it is huge
+    mi_arena_id_t arena_id = NULL;
+    result = (0 == mi_reserve_os_memory_ex(64*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    for (int i = 0; i < 2 && result; i++) {
+      mi_heap_t* const heap = (i == 0 ? mi_heap_new() : mi_heap_new_in_arena(arena_id));  // the OS is not allowed in an exclusive arena
+      uint8_t* const p = (heap != NULL ? (uint8_t*)mi_heap_malloc_reserve(heap, 1000, 16*MI_MiB) : NULL);
+      result = (p != NULL);
+      if (result) { memset(p, 1, 1000); }
+      uint8_t* const q = (result ? (uint8_t*)mi_heap_realloc(heap, p, 32*MI_KiB) : NULL);   // stays tagged
+      result = result && (q != NULL && mem_has_vals(q, 1000, 1));
+      if (result) { memset(q, 2, 32*MI_KiB); }
+      uint8_t* const r = (result ? (uint8_t*)mi_heap_realloc(heap, q, 8*MI_MiB) : NULL);   // huge and untagged
+      result = result && (r != NULL && mem_has_vals(r, 32*MI_KiB, 2) && mi_ptr_memtag(r) == 0);
+      if (result) { memset(r, 3, 8*MI_MiB); }
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p && mi_addr(r) == mi_addr(p));
+      #endif
+      mi_free(r != NULL ? r : (q != NULL ? q : p));
+      if (heap != NULL) { mi_heap_delete(heap); }
     }
   };
 

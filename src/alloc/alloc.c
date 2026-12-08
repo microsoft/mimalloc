@@ -602,9 +602,9 @@ static bool mi_page_can_reset_tail(const mi_page_t* page) {
 }
 
 // A singleton can shrink in place (resetting the unused tail) if the new size is huge and at least half (see issue #1488),
-// or if it reserves OS memory to grow in place (so the reservation is kept for a later grow).
+// or if it reserves OS memory to grow in place (so the reservation is kept for a later grow, even if the tail cannot be reset).
 mi_decl_noinline bool _mi_page_singleton_can_shrink(const mi_page_t* page, size_t size, size_t newsize) {
-  return (((newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2) || _mi_arenas_page_has_reserve(page)) && mi_page_can_reset_tail(page));
+  return ((newsize > MI_LARGE_MAX_OBJ_SIZE && newsize >= size/2 && mi_page_can_reset_tail(page)) || _mi_arenas_page_has_reserve(page));
 }
 
 // Reset the OS pages of the unused tail of a block that is shrunk in place to release the memory.
@@ -651,9 +651,9 @@ static size_t mi_realloc_reserve_size(const mi_page_t* page, size_t size) {
 // Try to grow the block `p` of `size` usable bytes in place to `newsize` (and zero from `oldsize` if `zero`).
 // Not with CHERI (as the bounds of `p` cannot be widened) or tracking (as the tracked size is unknown).
 #if MI_CHERI || MI_TRACK_ENABLED
-bool _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
+void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
   MI_UNUSED(theap); MI_UNUSED(page); MI_UNUSED(p); MI_UNUSED(size); MI_UNUSED(oldsize); MI_UNUSED(newsize); MI_UNUSED(zero);
-  return false;
+  return NULL;
 }
 #else
 // Does growing to `newsize` need a profile header for a due sample? (if so, an unprofiled block is reallocated afresh)
@@ -666,6 +666,11 @@ static bool mi_realloc_needs_profile_header(mi_theap_t* theap, size_t newsize) {
   #endif
 }
 
+// `p` into the block of `page` with the current tag of the block (as a tagged singleton is untagged once it grows huge)
+static inline void* mi_page_ptr_retag(const mi_page_t* page, void* p) {
+  return (mi_page_is_memtag(page) ? p : mi_ptr_memtag_meta(p));
+}
+
 // Grow the `block` of an owned singleton `page` in place to `size` bytes.
 static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size) {
   const size_t block_size = _mi_os_good_alloc_size(size + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
@@ -674,7 +679,7 @@ static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_
     if (!_mi_arenas_page_try_extend(page, block_size, reserve_size)) return false;
   }
   #if MI_PADDING
-  mi_page_block_setup_padding(page, block, size + MI_PADDING_SIZE);
+  mi_page_block_setup_padding(page, (mi_block_t*)mi_page_ptr_retag(page, block), size + MI_PADDING_SIZE);
   #else
   MI_UNUSED(block);
   #endif
@@ -683,29 +688,31 @@ static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_
 
 // Only in a singleton page that is abandoned (and can be claimed) or owned by this thread. `p` can point into the
 // block (if aligned or profiled) but guarded blocks cannot grow (as the guard page would need to move).
-bool _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
+// Returns `p` with the tag of the grown block (see `mi_singleton_memtag_grow`), or NULL if it cannot grow in place.
+void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
   mi_assert_internal(mi_page_is_singleton(page));
   mi_assert_internal(size < newsize);
   mi_assert_internal(page->slice_pcommitted == 0);  // singletons are always fully committed
   mi_block_t* const block = (mi_block_t*)mi_ptr_with_addr(p, mi_addr(mi_page_start(page)));  // with the memory tag of `p`
   const size_t adjust = mi_addr(p) - mi_addr(block);
-  if (newsize > MI_MAX_ALLOC_SIZE - adjust || mi_block_ptr_is_guarded(block, p)) return false;
+  if (newsize > MI_MAX_ALLOC_SIZE - adjust || mi_block_ptr_is_guarded(block, p)) return NULL;
   mi_block_t* const pblock = mi_page_profiled_block(page, p);
-  if (pblock==NULL && mi_realloc_needs_profile_header(theap, newsize)) return false; // cannot grow in place without a profile header if one is due
+  if (pblock==NULL && mi_realloc_needs_profile_header(theap, newsize)) return NULL; // cannot grow in place without a profile header if one is due
   // claiming an abandoned page fails if it is concurrently visited; a page owned by another thread cannot grow
   const bool claimed = (mi_page_is_abandoned(page) && mi_page_claim_ownership(page));
-  if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return false;
+  if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return NULL;
   const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize);
   if (claimed) { _mi_abandoned_page_unown(page, NULL); }  // never frees the page as `p` is live
-  if (!grown) return false;
+  if (!grown) return NULL;
+  p = mi_page_ptr_retag(page, p);
   if (zero) { mi_memzero((uint8_t*)p + oldsize, _mi_page_usable_size(page,p) - oldsize); }
   #if MI_STATS>=2
   mi_heap_stat_counter_increase(mi_page_heap(page), malloc_requested, newsize - size);
   #else
   MI_UNUSED(size);
   #endif
-  _mi_page_realloc_resample(theap, page, pblock, p, newsize);
-  return true;
+  _mi_page_realloc_resample(theap, page, (mi_block_t*)mi_page_ptr_retag(page, pblock), p, newsize);
+  return p;
 }
 #endif
 
@@ -723,9 +730,9 @@ mi_decl_noinline bool _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const 
 }
 
 #if !MI_CHERI && !MI_TRACK_ENABLED
-// Can the OS pages of the block in `page` be remapped? Only in OS singletons (which are never memory tagged), and not if readers may still access a freed block.
+// Can the OS pages of the block in `page` be remapped? Only in untagged OS singletons, and not if readers may still access a freed block.
 static bool mi_page_can_remap(const mi_page_t* page) {
-  return (mi_page_is_os_singleton(page) && !page->memid.is_pinned && !mi_heap_qsbr_is_enabled(mi_page_heap(page)));
+  return (mi_page_is_os_singleton(page) && !page->memid.is_pinned && !mi_page_is_memtag(page) && !mi_heap_qsbr_is_enabled(mi_page_heap(page)));
 }
 #endif
 
@@ -792,9 +799,10 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
     return q;
   }
-  if mi_unlikely(mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero)) {
-    if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,p); }
-    return p;
+  void* const grown = mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero);
+  if mi_unlikely(grown != NULL) {
+    if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,grown); }
+    return grown;
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763

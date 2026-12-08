@@ -530,9 +530,7 @@ static void mi_arenas_page_init_meta(mi_theap_t* theap, mi_page_t* page, uint8_t
   #if MI_DEBUG>0
   mi_atomic_store_relaxed(&page->debug_fill_preserve, mi_atomic_load_relaxed(&page->heap->debug_fill_preserve));
   #endif
-  // huge blocks and OS singletons are not tagged so they can grow and shrink in place (but have an end guard page in secure mode)
-  const bool is_os_singleton = (reserved == 1 && mi_memid_is_os(memid));
-  if (block_size <= MI_LARGE_MAX_OBJ_SIZE && !is_os_singleton && mi_memtag_use_for(memid.is_memtag, block_size)) {
+  if (block_size <= MI_LARGE_MAX_OBJ_SIZE && mi_memtag_use_for(memid.is_memtag, block_size)) {  // huge blocks are not tagged (but have an end guard page in secure mode); singletons up to this size are tagged
     mi_page_flags_set(page, true, MI_PAGE_IS_MEMTAGGED);
   }
   mi_page_set_theap(page,theap);
@@ -841,10 +839,12 @@ size_t _mi_page_full_size(mi_page_t* page) {
   }
 }
 
-// The extent from the slice start of a singleton `page` with a block of `block_size` bytes (including an end guard page).
+// The extent from the slice start of a singleton `page` with a block of `block_size` bytes (including an end guard page,
+// or the tag 0 unit after a memory tagged block, see `mi_arenas_page_singleton_alloc`).
 static size_t mi_singleton_extent(const mi_page_t* page, size_t block_size) {
   const size_t end = mi_page_slice_offset_of(page, block_size);
-  return (page->memid.guard_end ? mi_align_up(end, _mi_os_page_size()) + _mi_os_secure_guard_page_size() : end);
+  if (page->memid.guard_end) return (mi_align_up(end, _mi_os_page_size()) + _mi_os_secure_guard_page_size());
+  return (mi_page_is_memtag(page) ? end + MI_MEMTAG_UNIT_SIZE : end);
 }
 
 // The end of the committed range of an OS singleton relative to its OS base (with the slices at `prefix` from the base).
@@ -924,6 +924,20 @@ static void mi_singleton_set_block_size(mi_page_t* page, size_t block_size) {
   #endif
 }
 
+// Extend the memory tag of the block in a tagged singleton `page` over its grown part, or untag the block once it is
+// huge (as huge blocks are not tagged); the grown part is still untagged (as free arena memory and fresh OS memory).
+static void mi_singleton_memtag_grow(mi_page_t* page, size_t old_block_size) {
+  if (!mi_page_is_memtag(page)) return;
+  uint8_t* const start = mi_page_start(page);
+  if (page->block_size <= MI_LARGE_MAX_OBJ_SIZE) {
+    mi_memtag_store((uint8_t*)mi_memtag_load(start) + old_block_size, page->block_size - old_block_size);
+  }
+  else {
+    mi_memtag_clear(start, old_block_size);
+    mi_page_flags_set(page, false, MI_PAGE_IS_MEMTAGGED);
+  }
+}
+
 bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reserve_size)
 {
   mi_assert_internal(mi_page_is_owned(page));
@@ -931,7 +945,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   mi_assert_internal(mi_page_is_singleton(page) && page->capacity == 1 && page->slice_pcommitted == 0);
   mi_assert_internal(mi_page_block_size(page) < block_size);
 
-  if (page->memid.guard_front || page->memid.is_pinned || mi_page_is_memtag(page) ||
+  if (page->memid.guard_front || page->memid.is_pinned ||
       !mi_is_aligned(mi_page_start(page), mi_natural_alignment_of_size(block_size))) return false;
 
   const size_t size = _mi_page_notify_size(page);
@@ -939,7 +953,10 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
   if (!mi_singleton_try_extend(page, block_size, reserve_size)) return false;
   // If extending the map fails, the memid still owns the extra backing, but the live block is unchanged.
   const bool resized = _mi_page_map_resize(page, block_size);
-  if (resized) { mi_singleton_set_block_size(page, block_size); }
+  if (resized) {
+    mi_singleton_set_block_size(page, block_size);
+    mi_singleton_memtag_grow(page, old_block_size);
+  }
   // report the extension to the page profilers as a release followed by an acquire with the new size
   mi_heap_t* const heap = mi_page_heap(page);
   if (mi_heap_has_page_profiler(heap)) {
