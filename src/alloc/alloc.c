@@ -725,13 +725,13 @@ static size_t mi_realloc_start_hint(const mi_page_t* page) {
 }
 
 // Growing past the remap threshold (or growing an OS singleton) reserves twice the size to grow in place later.
-static mi_singleton_align_t mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize) {
+mi_singleton_align_t _mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize) {
   const size_t reserve = (newsize > size ? mi_realloc_reserve_size(page, newsize) : 0);
   return (reserve > 0 ? mi_singleton_align_reserve(newsize, reserve, mi_realloc_start_hint(page), false) : mi_singleton_align_none(false, false));
 }
 
 // Copy `size` bytes from `p` to `newp`, moving the OS pages between OS singletons past the remap threshold (leaving `p` with unspecified contents).
-static void mi_realloc_copy(mi_page_t* newpage, void* newp, const mi_page_t* page, void* p, size_t size) {
+void _mi_realloc_copy(mi_page_t* newpage, void* newp, const mi_page_t* page, void* p, size_t size) {
   #if !MI_CHERI && !MI_TRACK_ENABLED
   const size_t threshold = mi_option_get_size(mi_option_remap_threshold);
   if (threshold > 0 && size >= threshold && mi_page_can_remap(page) && mi_page_can_remap(newpage)) {
@@ -783,7 +783,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
   }
   // note: we don't zero allocate upfront so we only zero initialize the expanded part
   mi_page_t* newpage; // use block_size for zero-ing, issue #763
-  void* const newp = _mi_theap_malloc_zero(theap,newsize,mi_realloc_copy_align(page,size,newsize),&newpage);
+  void* const newp = _mi_theap_malloc_zero(theap,newsize,_mi_realloc_copy_align(page,size,newsize),&newpage);
   if mi_likely(newp != NULL) {
     const size_t copy_size = (newsize > oldsize ? oldsize : newsize);
     const size_t usable = _mi_page_usable_size(newpage,newp);
@@ -797,7 +797,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
     }
     if mi_likely(p != NULL) {
       mi_track_mem_defined(p,copy_size);  // _mi_useable_size may be too large for byte precise memory tracking..
-      mi_realloc_copy(newpage, newp, page, p, copy_size);  // `p` may be unaligned if allocated with an offset (`mi_malloc_aligned_at`)
+      _mi_realloc_copy(newpage, newp, page, p, copy_size);  // `p` may be unaligned if allocated with an offset (`mi_malloc_aligned_at`)
       mi_free(p); // only free the original pointer if successful
     }
   }

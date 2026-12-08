@@ -529,7 +529,7 @@ bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committe
   uint8_t* const base = (uint8_t*)memid->mem.os.base;
   size_t end = reserved;
   if (new_end > reserved) {
-    if (!mi_os_mem_config()->has_partial_free) return false;  // the adjacent mapping must be freed with the base
+    if (!mi_os_mem_config()->has_partial_free || !mi_option_is_enabled(mi_option_os_extend)) return false;  // the adjacent mapping must be freed with the base
     if (reserve_end > new_end && mi_memid_os_size_fits(reserve_end) && reserve_end <= UINTPTR_MAX - mi_addr(base) &&
         mi_os_try_reserve_adjacent(subproc, base + reserved, reserve_end - reserved)) {
       end = reserve_end;

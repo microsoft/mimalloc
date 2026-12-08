@@ -584,6 +584,7 @@ typedef enum mi_option_e {
   mi_option_arena_purge_immediate_size, // ranges above this size are purged immediately
   mi_option_mte,                        // use memory tagging (MTE) if available (and mimalloc is built with `MI_MTE=PREFER` or `ON`) (=1); on Linux, 2=sync, 3=async, 4=preferred tag check mode
   mi_option_remap_threshold,            // reallocating a block at or above this size moves it to OS memory reserving twice the size to grow in place (in KiB) (=32 MiB on 64-bit); 0 disables
+  mi_option_os_extend,                  // grow OS memory in place by reserving the adjacent virtual range if available (=1)
   _mi_option_last,
   // legacy option names
   mi_option_large_os_pages = mi_option_allow_large_os_pages,

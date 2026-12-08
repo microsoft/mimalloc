@@ -30,6 +30,8 @@ void                   _mi_page_realloc_resample(mi_theap_t* theap, mi_page_t* p
 mi_decl_restrict void* _mi_theap_malloc_zero(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept;     // called from `_mi_theap_malloc_aligned`
 void*                  _mi_theap_realloc_zero(mi_theap_t* theap, void* p, size_t oldsize, size_t newsize, bool zero) mi_attr_noexcept;
 bool                   _mi_realloc_check_same_heap_slow(mi_theap_t* theap, const mi_heap_t* heap, const void* p);
+mi_singleton_align_t   _mi_realloc_copy_align(const mi_page_t* page, size_t size, size_t newsize);
+void                   _mi_realloc_copy(mi_page_t* newpage, void* newp, const mi_page_t* page, void* p, size_t size);
 void                   _mi_error_count_size_overflow(size_t count, size_t size);   // sets `errno` to `ENOMEM`
 
 // Safe multiply `count*size` into `total`; return `true` on overflow (and set `errno` to `ENOMEM` as required by POSIX).

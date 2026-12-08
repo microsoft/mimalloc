@@ -640,42 +640,47 @@ int main(void) {
 
   CHECK_BODY("realloc-grow-shrink") {  // interleaved blocks grow and shrink between small, arena, OS reserved, extended, and remapped memory
     const long threshold = mi_option_get(mi_option_remap_threshold);
+    const long os_extend = mi_option_get(mi_option_os_extend);
     mi_option_set(mi_option_remap_threshold, 1024);  // 1 MiB (in KiB) to move to OS memory early
     static const struct { size_t size; size_t align; bool zero; } steps[] = {
       { 8, 0, false }, { 1000, 0, true }, { 100*1024, 4096, false },                     // small, medium (aligned)
       { 600*1024, 0, false }, { 900*1024, 0, true },                                     // arena singleton grows in place
       { 3*MI_MiB/2, 0, false }, { 5*MI_MiB/2, 0, true }, { 5*MI_MiB, 0, false },          // to OS memory reserving twice the size, grow within it, and past it (extend or remap)
       { 8*MI_MiB, 0, false }, { 6*MI_MiB, 0, false }, { 19*MI_MiB/2, 0, true },          // shrink in place (resetting the tail) and grow back
-      { 20*MI_MiB, 0, false },                                                           // extend or remap
+      { 20*MI_MiB, 4096, false },                                                        // extend or remap (aligned)
       { 8*MI_MiB, 4096, false }, { 12*MI_MiB, 0, true },                                 // shrink to the arena (aligned), and move to OS memory again
       { 64, 0, false }, { 3*MI_MiB/2, 0, true }, { 100*1024, 0, false }, { 100, 4096, true }, { 48, 0, false }  // from huge to small and back
     };
     const size_t count = sizeof(steps)/sizeof(steps[0]);
-    struct { uint8_t* p; size_t size; size_t align; } blocks[3] = { { NULL, 0, 0 } };
-    const size_t n = sizeof(blocks)/sizeof(blocks[0]);
-    for (size_t step = 0; step < count + n - 1 && result; step++) {
-      for (size_t i = 0; i < n && result; i++) {
-        if (step < i || step - i >= count) continue;  // staggered so neighbouring blocks have different sizes
-        uint8_t* const p = blocks[i].p;
-        const size_t size = blocks[i].size;
-        const size_t newsize = steps[step - i].size;
-        const size_t align = steps[step - i].align;
-        const bool zero = steps[step - i].zero;
-        uint8_t* const q = (uint8_t*)(align == 0 ? (zero ? mi_rezalloc_sized(p, size, newsize) : mi_realloc(p, newsize))
-                                                 : (zero ? mi_rezalloc_aligned_sized(p, size, newsize, align) : mi_realloc_aligned(p, newsize, align)));
-        const size_t keep = (size < newsize ? size : newsize);
-        result = (q != NULL && mi_usable_size(q) >= newsize && (align == 0 || (uintptr_t)q % align == 0) &&
-                  mem_chunks(q, 0, keep, (uint8_t)i, false) && (!zero || mem_is_zero(q + keep, newsize - keep)));
-        if (q != NULL) {
-          mem_chunks(q, keep, newsize, (uint8_t)i, true);
-          blocks[i].p = q; blocks[i].size = newsize; blocks[i].align = align;
+    for (long extend = 1; extend >= 0 && result; extend--) {  // without extending OS memory, growing past a reservation moves (and remaps)
+      mi_option_set(mi_option_os_extend, extend);
+      struct { uint8_t* p; size_t size; size_t align; } blocks[3] = { { NULL, 0, 0 } };
+      const size_t n = sizeof(blocks)/sizeof(blocks[0]);
+      for (size_t step = 0; step < count + n - 1 && result; step++) {
+        for (size_t i = 0; i < n && result; i++) {
+          if (step < i || step - i >= count) continue;  // staggered so neighbouring blocks have different sizes
+          uint8_t* const p = blocks[i].p;
+          const size_t size = blocks[i].size;
+          const size_t newsize = steps[step - i].size;
+          const size_t align = steps[step - i].align;
+          const bool zero = steps[step - i].zero;
+          uint8_t* const q = (uint8_t*)(align == 0 ? (zero ? mi_rezalloc_sized(p, size, newsize) : mi_realloc(p, newsize))
+                                                   : (zero ? mi_rezalloc_aligned_sized(p, size, newsize, align) : mi_realloc_aligned(p, newsize, align)));
+          const size_t keep = (size < newsize ? size : newsize);
+          result = (q != NULL && mi_usable_size(q) >= newsize && (align == 0 || (uintptr_t)q % align == 0) &&
+                    mem_chunks(q, 0, keep, (uint8_t)i, false) && (!zero || mem_is_zero(q + keep, newsize - keep)));
+          if (q != NULL) {
+            mem_chunks(q, keep, newsize, (uint8_t)i, true);
+            blocks[i].p = q; blocks[i].size = newsize; blocks[i].align = align;
+          }
         }
       }
+      for (size_t i = 0; i < n; i++) {  // a block shrunk to a small size must have moved to a small page
+        if (blocks[i].align == 0) { mi_free_sized(blocks[i].p, blocks[i].size); }
+                             else { mi_free_sized_aligned(blocks[i].p, blocks[i].size, blocks[i].align); }
+      }
     }
-    for (size_t i = 0; i < n; i++) {  // a block shrunk to a small size must have moved to a small page
-      if (blocks[i].align == 0) { mi_free_sized(blocks[i].p, blocks[i].size); }
-                           else { mi_free_sized_aligned(blocks[i].p, blocks[i].size, blocks[i].align); }
-    }
+    mi_option_set(mi_option_os_extend, os_extend);
     mi_option_set(mi_option_remap_threshold, threshold);
   };
 
