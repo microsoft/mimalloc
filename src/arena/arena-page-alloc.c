@@ -627,7 +627,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh(mi_theap_t* theap, size_t slice_cou
   Allocate page (`_mi_arenas_page_alloc`)
 ----------------------------------------------------------- */
 
-static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards);
+static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, size_t block_align_offset, bool commit, mi_page_guards_t guards);
 
 // Allocate a regular small/medium/large page.
 static mi_page_t* mi_arenas_page_regular_alloc(mi_theap_t* theap, size_t slice_count, size_t block_size)
@@ -872,15 +872,15 @@ void _mi_arenas_page_free_direct(mi_page_t* page, mi_theap_t* current_theapx) {
 // Allocate a fresh page and charge it to the page profilers of the heap. The requested slices are charged
 // before the allocation; if an OS mapping is larger, the extra bytes are charged after the allocation.
 // A rejected charge fails like out-of-memory (and an allocated page is freed again).
-static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, bool commit, mi_page_guards_t guards)
+static mi_page_t* mi_arenas_page_alloc_fresh_charged(mi_theap_t* theap, size_t slice_count, size_t block_size, size_t block_alignment, size_t block_align_offset, bool commit, mi_page_guards_t guards)
 {
   mi_heap_t* const heap = mi_theap_heap(theap);
   if mi_likely(!mi_heap_has_page_profiler(heap)) {
-    return mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, commit, guards);
+    return mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, block_align_offset, commit, guards);
   }
   const size_t charge = _mi_size_of_slices(slice_count);
   if (!mi_heap_page_notify(heap, true, true, charge, block_size)) return NULL;
-  mi_page_t* const page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, commit, guards);
+  mi_page_t* const page = mi_arenas_page_alloc_fresh(theap, slice_count, block_size, block_alignment, block_align_offset, commit, guards);
   if (page == NULL) {
     mi_heap_page_notify(heap, false, false, charge, block_size);
     return NULL;
