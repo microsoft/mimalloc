@@ -187,6 +187,16 @@ jobs:
       - name: Debug, Secure, PAC weak
         run: MI_TEST_LIGHT=1 sh .github/ci/cmake-test.sh debug-secure-pac-weak Debug -DMI_DEBUG=FULL -DMI_SECURE=ON -DMI_PAC=WEAK
 
+      # Build the Visual Studio solution in `ide/vs2022` directly with msbuild (with the default v143 and the newer v145 toolset)
+      - name: Release x64 and Debug x86, VS solution, v145
+        if: runner.arch == 'X64'
+        run: |
+          msbuild="$(cygpath -u "$('/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe' -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | head -n1 | tr -d '\r')")"
+          "$msbuild" ide/vs2022/mimalloc.sln -m -nologo -v:minimal -p:Configuration=Release -p:Platform=x64
+          out/msvc-x64/Release/mimalloc-test-api.exe
+          "$msbuild" ide/vs2022/mimalloc.sln -m -nologo -v:minimal -p:Configuration=Debug -p:Platform=x86 -p:PlatformToolset=v145
+          out/msvc-Win32/Debug/mimalloc-test-api.exe
+
   extra-macos:
     name: extra, ${{ matrix.os }}, c
     runs-on: ${{ matrix.os }}
