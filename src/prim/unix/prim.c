@@ -209,7 +209,7 @@ static bool unix_detect_overcommit(void) {
     int val = 0;
     size_t olen = sizeof(val);
     if (sysctlbyname("vm.overcommit", &val, &olen, NULL, 0) == 0) {
-      os_overcommit = (val != 0);
+      os_overcommit = ((val & 1) == 0);  // bit 0 enables strict swap accounting (see `man 7 tuning`)
     }
   #else
     // default: overcommit is true
