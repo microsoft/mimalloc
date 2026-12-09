@@ -424,7 +424,7 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_zalloc(mi_heap_t* heap, size_t 
 static mi_singleton_align_t mi_singleton_align_reserve(size_t size, size_t reserve, size_t start_hint, bool zero) {
   #if !MI_CHERI && !MI_TRACK_ENABLED
   if (reserve > size && reserve > MI_LARGE_MAX_OBJ_SIZE && reserve <= MI_MAX_ALLOC_SIZE && _mi_os_has_virtual_reserve()) {
-    return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), start_hint, zero, false);  // as a block size
+    return mi_singleton_reserve(mi_align_up(_mi_os_good_alloc_size(reserve + MI_PADDING_SIZE), MI_ARENA_SLICE_SIZE), start_hint, zero);  // as a block size
   }
   #else
   MI_UNUSED(size); MI_UNUSED(reserve); MI_UNUSED(start_hint);

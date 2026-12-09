@@ -15,7 +15,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../heap/theap.h"
 
 // Singleton alignment and in-block offset, or a singleton reserve size and optional block start hint (all zero for ordinary
-// allocation), with start:1, reserve:1, new:1 and zero:1 in the low bits. (Encoded like this to avoid stack frames with msvc x64)
+// allocation), with reserve:1, new:1 (or start:1 with a reserve) and zero:1 in the low bits. (Encoded like this to avoid stack frames with msvc x64)
 struct mi_singleton_align_s {
   size_t aligned_with_offset;
 };
@@ -120,18 +120,20 @@ static inline void* mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* p
 // Singleton alignment
 // ---------------------------------------------------------------------------
 
+#define MI_SINGLETON_ZERO     ((size_t)1)
+#define MI_SINGLETON_NEW      ((size_t)2)
+#define MI_SINGLETON_START    ((size_t)2)   // shares the new bit as a reserve is never for `new`
 #define MI_SINGLETON_RESERVE  ((size_t)4)
-#define MI_SINGLETON_START    ((size_t)8)
-#define MI_SINGLETON_FLAGS    ((size_t)15)
-#if MI_MAX_ALIGN_SIZE < 16
-#error "the singleton offset must leave room for the start and reserve bits"
+#define MI_SINGLETON_FLAGS    ((size_t)7)
+#if MI_MAX_ALIGN_SIZE < 8
+#error "the singleton offset must leave room for the flag bits"
 #endif
 
 static inline mi_singleton_align_t mi_singleton_align(size_t alignment, size_t offset, bool zero, bool is_new) {
   mi_assert_internal(alignment == 0 ? offset == 0 : (mi_is_power_of_two(alignment) && alignment > MI_PAGE_MAX_OVERALLOC_ALIGN));
   mi_assert_internal(offset <= MI_PAGE_ALIGN - mi_page_info_size());
   mi_assert_internal(offset % MI_MAX_ALIGN_SIZE == 0);
-  const mi_singleton_align_t align = { alignment | offset | (is_new ? 2u : 0u) | (zero ? 1u : 0u) };
+  const mi_singleton_align_t align = { alignment | offset | (is_new ? MI_SINGLETON_NEW : 0) | (zero ? MI_SINGLETON_ZERO : 0) };
   return align;
 }
 
@@ -141,10 +143,10 @@ static inline mi_singleton_align_t mi_singleton_align_none(bool zero, bool is_ne
 
 // A singleton in OS memory that reserves `reserve` bytes (a multiple of the slice size) so it can grow in place,
 // preferably with its block at `start_hint` bytes from the start of its slices (if below `MI_ARENA_SLICE_SIZE`).
-static inline mi_singleton_align_t mi_singleton_reserve(size_t reserve, size_t start_hint, bool zero, bool is_new) {
+static inline mi_singleton_align_t mi_singleton_reserve(size_t reserve, size_t start_hint, bool zero) {
   mi_assert_internal(reserve > 0 && reserve % MI_ARENA_SLICE_SIZE == 0);
   const size_t start = (start_hint < MI_ARENA_SLICE_SIZE && start_hint % MI_MAX_ALIGN_SIZE == 0 ? start_hint | MI_SINGLETON_START : 0);
-  const mi_singleton_align_t align = { reserve | start | MI_SINGLETON_RESERVE | (is_new ? 2u : 0u) | (zero ? 1u : 0u) };
+  const mi_singleton_align_t align = { reserve | start | MI_SINGLETON_RESERVE | (zero ? MI_SINGLETON_ZERO : 0) };
   return align;
 }
 
@@ -158,7 +160,7 @@ static inline size_t mi_singleton_reserve_size(mi_singleton_align_t align) {
 
 // No alignment, offset, or reserve?
 static inline bool mi_singleton_is_none(mi_singleton_align_t align) {
-  return ((align.aligned_with_offset & ~(size_t)3) == 0);
+  return ((align.aligned_with_offset & ~(MI_SINGLETON_NEW | MI_SINGLETON_ZERO)) == 0);
 }
 
 // The in-block offset of an alignment (only valid with a `mi_singleton_alignment`).
@@ -168,15 +170,16 @@ static inline size_t mi_singleton_align_offset(mi_singleton_align_t align) {
 
 // The preferred block start of a reserve (or `MI_ARENA_SLICE_SIZE` if there is none).
 static inline size_t mi_singleton_start_hint(mi_singleton_align_t align) {
-  return ((align.aligned_with_offset & MI_SINGLETON_START) == 0 ? MI_ARENA_SLICE_SIZE : mi_singleton_align_offset(align));
+  const size_t start = MI_SINGLETON_RESERVE | MI_SINGLETON_START;
+  return ((align.aligned_with_offset & start) != start ? MI_ARENA_SLICE_SIZE : mi_singleton_align_offset(align));
 }
 
 static inline bool mi_singleton_align_zero(mi_singleton_align_t align) {
-  return ((align.aligned_with_offset & 1) != 0);
+  return ((align.aligned_with_offset & MI_SINGLETON_ZERO) != 0);
 }
 
 static inline bool mi_singleton_align_is_new(mi_singleton_align_t align) {
-  return ((align.aligned_with_offset & 2) != 0);
+  return ((align.aligned_with_offset & (MI_SINGLETON_RESERVE | MI_SINGLETON_NEW)) == MI_SINGLETON_NEW);
 }
 
 #endif

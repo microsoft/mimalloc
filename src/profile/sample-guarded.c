@@ -93,7 +93,7 @@ static void* mi_block_ptr_set_guarded(mi_block_t* block, size_t obj_size, size_t
 
   // align pointer just in front of the guard page
   size_t offset = block_size - os_page_size - obj_size;
-  mi_assert_internal(offset > sizeof(mi_block_t));
+  mi_assert_internal(offset >= sizeof(mi_block_t));
   if (offset > MI_PAGE_MAX_OVERALLOC_ALIGN) {
     // give up to place it right in front of the guard page if the offset is too large for unalignment
     offset = MI_PAGE_MAX_OVERALLOC_ALIGN;
