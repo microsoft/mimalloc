@@ -46,6 +46,7 @@ terms of the MIT license. A copy of the license can be found in the file
   #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX   // see issue #879, used to be (!TARGET_IOS_IPHONE && !TARGET_IOS_SIMULATOR)
   #include <mach/vm_statistics.h>    // VM_MAKE_TAG, VM_FLAGS_SUPERPAGE_SIZE_2MB, etc.
   #endif
+  #include <mach/mach.h>             // task_info
   #if !defined(MAC_OS_X_VERSION_10_7)
   #define MAC_OS_X_VERSION_10_7   1070
   #endif
@@ -155,6 +156,16 @@ void _mi_prim_mem_init( mi_os_mem_config_t* config )
   config->has_overcommit = unix_detect_overcommit();
   config->has_partial_free = true;    // mmap can free in parts
   config->has_virtual_reserve = true; // todo: check if this true for NetBSD?  (for anonymous mmap with PROT_NONE)
+
+  #if defined(__APPLE__) && defined(TASK_VM_INFO_REV2_COUNT) && (MI_INTPTR_SIZE >= 8)
+  // the address space can be much smaller than 47 bits (e.g. on iOS without extended virtual addressing)
+  task_vm_info_data_t info;
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS &&
+      count >= TASK_VM_INFO_REV2_COUNT && info.max_address > 0) {
+    config->virtual_address_bits = MI_SIZE_BITS - mi_clz((size_t)(info.max_address - 1));
+  }
+  #endif
 
   // disable transparent huge pages for this process?
   #if (defined(__linux__) || defined(__ANDROID__)) && defined(PR_GET_THP_DISABLE)
@@ -673,10 +684,6 @@ mi_msecs_t _mi_prim_clock_now(void) {
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/resource.h>
-
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#endif
 
 #if defined(__HAIKU__)
 #include <kernel/OS.h>

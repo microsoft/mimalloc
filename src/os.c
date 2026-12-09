@@ -89,6 +89,14 @@ bool _mi_os_commit(void* addr, size_t size, bool* is_zero);
 // On systems with enough virtual address bits, we can do efficient aligned allocation by using
 // the 2TiB to 30TiB area to allocate those. If we have at least 46 bits of virtual address
 // space (64TiB) we use this technique. (but see issue #939)
+static bool mi_os_has_aligned_hint(void) {
+  #if (MI_INTPTR_SIZE >= 8) && !defined(MI_NO_ALIGNED_HINT)
+  return (mi_os_mem_config.virtual_address_bits >= 46);  // >= 64TiB virtual address space
+  #else
+  return false;
+  #endif
+}
+
 #if (MI_INTPTR_SIZE >= 8) && !defined(MI_NO_ALIGNED_HINT)
 static mi_decl_cache_align _Atomic(uintptr_t)aligned_base;
 
@@ -106,7 +114,7 @@ static mi_decl_cache_align _Atomic(uintptr_t)aligned_base;
 void* _mi_os_get_aligned_hint(size_t try_alignment, size_t size)
 {
   if (try_alignment <= 1 || try_alignment > MI_SEGMENT_SIZE) return NULL;
-  if (mi_os_mem_config.virtual_address_bits < 46) return NULL;  // < 64TiB virtual address space
+  if (!mi_os_has_aligned_hint()) return NULL;
   size = _mi_align_up(size, MI_SEGMENT_SIZE);
   #if (MI_SECURE>0)
   if (size > 1*MI_GiB) return NULL;  // guarantee the chance of fixed valid address is at most 1/(MI_HINT_AREA / 1<<30) = 1/4096.
@@ -267,7 +275,9 @@ static void* mi_os_prim_alloc_aligned(size_t size, size_t alignment, bool commit
   else {
     // if not aligned, free it, overallocate, and unmap around it
     #if !MI_TRACK_ASAN
-    _mi_warning_message("unable to allocate aligned OS memory directly, fall back to over-allocation (size: 0x%zx bytes, address: %p, alignment: 0x%zx, commit: %d)\n", size, p, alignment, commit);
+    if (mi_os_has_aligned_hint()) {  // only warn if we expected the hint to give an aligned address
+      _mi_warning_message("unable to allocate aligned OS memory directly, fall back to over-allocation (size: 0x%zx bytes, address: %p, alignment: 0x%zx, commit: %d)\n", size, p, alignment, commit);
+    }
     #endif
     if (p != NULL) { mi_os_prim_free(p, size, (commit ? size : 0)); }
     if (size >= (SIZE_MAX - alignment)) return NULL; // overflow
