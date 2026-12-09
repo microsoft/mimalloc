@@ -967,11 +967,11 @@ int  mi_version(void);
 /// resource usage by calling this every once in a while.
 void mi_collect(bool force);
 
-/// __v3__: Communicate that a thread is in a threadpool. 
+/// __v2, v3__: Communicate that a thread is in a threadpool.
 /// This is done automatically for threads in the Windows threadpool,
-/// but if using a custom threadpool it is good to call this on worker threads.
+/// but if using a custom threadpool (or Apple GCD) it is good to call this on worker threads.
 /// Internally, mimalloc uses different locality heuristics for worker threads
-/// to try to reduce non-local accesss.
+/// to try to reduce non-local accesss and to retain less memory when a worker thread is idle.
 void mi_thread_set_in_threadpool(void);
 
 /// Is the C runtime \a malloc API redirected?

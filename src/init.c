@@ -137,7 +137,7 @@ static mi_decl_cache_align mi_subproc_t mi_subproc_default;
 
 mi_decl_cache_align static const mi_tld_t tld_empty = {
   0,
-  false,
+  false, false,
   NULL, NULL,
   { MI_SEGMENT_SPAN_QUEUES_EMPTY, 0, 0, 0, 0, 0, &mi_subproc_default, tld_empty_stats }, // segments
   { sizeof(mi_stats_t), MI_STAT_VERSION, MI_STATS_NULL }       // stats
@@ -155,7 +155,7 @@ mi_decl_thread mi_heap_t* _mi_heap_default = (mi_heap_t*)&_mi_heap_empty;
 extern mi_decl_hidden mi_heap_t _mi_heap_main;
 
 static mi_decl_cache_align mi_tld_t tld_main = {
-  0, false,
+  0, false, false,
   &_mi_heap_main, & _mi_heap_main,
   { MI_SEGMENT_SPAN_QUEUES_EMPTY, 0, 0, 0, 0, 0, &mi_subproc_default, &tld_main.stats }, // segments
   { sizeof(mi_stats_t), MI_STAT_VERSION, MI_STATS_NULL }       // stats
@@ -411,6 +411,7 @@ void _mi_tld_init(mi_tld_t* tld, mi_heap_t* bheap) {
   tld->heaps = NULL;
   tld->segments.subproc = &mi_subproc_default;
   tld->segments.stats = &tld->stats;
+  tld->is_in_threadpool = _mi_prim_thread_is_in_threadpool();
 }
 
 // Free the thread local default heap (called from `mi_thread_done`)
@@ -563,7 +564,8 @@ void _mi_heap_set_default_direct(mi_heap_t* heap)  {
 }
 
 void mi_thread_set_in_threadpool(void) mi_attr_noexcept {
-  // nothing
+  mi_heap_t* heap = mi_heap_get_default();  // initializes the thread if needed
+  if (mi_heap_is_initialized(heap)) { heap->tld->is_in_threadpool = true; }
 }
 
 // --------------------------------------------------------

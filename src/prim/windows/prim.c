@@ -1137,6 +1137,20 @@ static void NTAPI mi_win_main(PVOID module, DWORD reason, LPVOID reserved) {
 #error "define windows process and thread auto initialization"
 #endif
 
+bool _mi_prim_thread_is_in_threadpool(void) {
+  #if defined(_M_X64) || defined(_M_IX86) || defined(_M_ARM64) || defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
+  // the TEB `ThreadPoolData` field exists since Windows Vista (6.0)
+  // see: <https://www.geoffchappell.com/studies/windows/km/ntoskrnl/inc/api/pebteb/teb/index.htm>
+  struct _TEB* const teb = NtCurrentTeb();
+  const ULONG os_major_version = *(const ULONG*)((const uint8_t*)teb->ProcessEnvironmentBlock + (MI_SIZE_BITS == 32 ? 0xA4 : 0x118));
+  if (os_major_version >= 6) {
+    const void* const pool_data = *(void* const*)((const uint8_t*)teb + (MI_SIZE_BITS == 32 ? 0x0F90 : 0x1778));
+    return (pool_data != NULL);
+  }
+  #endif
+  return false;
+}
+
 // ----------------------------------------------------
 // Communicate with the redirection module on Windows
 // ----------------------------------------------------
