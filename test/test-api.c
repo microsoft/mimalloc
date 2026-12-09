@@ -660,8 +660,11 @@ int main(void) {
     mi_process_info(NULL, NULL, NULL, &rss_before, NULL, NULL, NULL, NULL);
     uint8_t* q = (uint8_t*)mi_rezalloc(p, MI_MiB, size);
     mi_process_info(NULL, NULL, NULL, &rss_after, NULL, NULL, NULL, NULL);
-    result = result && (q != NULL && mi_addr(q) == mi_addr(p) && rss_after < rss_before + size/2 &&
+    result = result && (q != NULL && mi_addr(q) == mi_addr(p) &&
                         mem_has_vals(q, MI_MiB, 1) && q[MI_MiB] == 0 && q[size/2] == 0 && q[size-1] == 0);
+    #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)  // (elsewhere the rss is the committed size)
+    result = result && (rss_after < rss_before + size/2);
+    #endif
     mi_free(q);
   };
   #endif
