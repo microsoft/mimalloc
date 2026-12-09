@@ -29,6 +29,13 @@ terms of the MIT license. A copy of the license can be found in the file
 #endif
 #endif
 
+// Backtrace support where `backtrace` is always in libc (issue #1542)
+#if !defined(MI_HAS_EXECINFOH) && !defined(MI_HAS_UNWINDH) && !defined(_WIN32)
+#if (defined(__GLIBC__) && !defined(__UCLIBC__)) || defined(__APPLE__) || (defined(__ANDROID__) && __ANDROID_API__ >= 33)
+#define MI_HAS_EXECINFOH  1
+#endif
+#endif
+
 // C++ versus C
 #if defined(__cplusplus)
 #define mi_decl_externc         extern "C"
