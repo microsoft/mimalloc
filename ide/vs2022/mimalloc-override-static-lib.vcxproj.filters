@@ -76,9 +76,6 @@
     <ClCompile Include="..\..\src\util\stats.c">
       <Filter>Sources</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\src\arena-abandon.c">
-      <Filter>Sources</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\src\heap\theap.c">
       <Filter>Sources</Filter>
     </ClCompile>
@@ -107,6 +104,9 @@
       <Filter>Sources</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\profile\sample-profile.c">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\profile\usdt.c">
       <Filter>Sources</Filter>
     </ClCompile>
   </ItemGroup>

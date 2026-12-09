@@ -518,6 +518,7 @@
     <ClCompile Include="..\..\src\profile\pprof-write.c" />
     <ClCompile Include="..\..\src\profile\sample-guarded.c" />
     <ClCompile Include="..\..\src\profile\sample-profile.c" />
+    <ClCompile Include="..\..\src\profile\usdt.c" />
     <ClCompile Include="..\..\src\heap\subproc.c" />
     <ClCompile Include="..\..\src\heap\theap.c" />
     <ClCompile Include="..\..\src\heap\process.c" />

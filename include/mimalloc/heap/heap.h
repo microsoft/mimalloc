@@ -35,7 +35,7 @@ static inline mi_addr_t mi_handle_cookie(const void* p, size_t tag) {
   // already keyed (by `pacga` or the process key); passing the process key as the salt would cancel it in weak mode
   return mi_keyed_mac(mi_addr(p), mi_salt_of(tag));
   #else
-  return mi_mul_xor64(mi_addr(p), mi_process_get_sealed_once()->process_key ^ mi_salt_of(tag));
+  return (mi_addr_t)mi_mul_xor64(mi_addr(p), mi_process_get_sealed_once()->process_key ^ mi_salt_of(tag));
   #endif
 }
 
