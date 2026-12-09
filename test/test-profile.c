@@ -427,10 +427,12 @@ static mi_heap_t* reentry_heap_new(void) {
 
 static bool reentry_worker(void) {
   // take the generic path until this thread picks up the started profiler (and then samples every allocation)
-  for (size_t i = 0; i < 10000 && reentry_samples == 0; i++) {
+  // (the main thread may already have sampled, e.g. the thread-local storage that `pthread_create` allocates)
+  const size_t initial_samples = reentry_samples;
+  for (size_t i = 0; i < 10000 && reentry_samples == initial_samples; i++) {
     mi_free(mi_malloc(1024 * 1024));
   }
-  if (reentry_samples == 0) return false;
+  if (reentry_samples == initial_samples) return false;
   // the snapshot allocates the arena pages for the fresh heap but is itself not sampled
   reentry_heap = reentry_heap_new();
   if (reentry_heap == NULL) return false;
