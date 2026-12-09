@@ -308,7 +308,6 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
 
   // push on the thread local theaps list
   mi_theap_t* head = NULL;
-  mi_random_ctx_t head_random;
   mi_lock(&theap->tld->theaps_lock) {
     head = theap->tld->theaps;
     theap->tprev = NULL;
@@ -316,7 +315,9 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
     theap->tld->theaps = theap;
     if (head!=NULL) {
       head->tprev = theap;
-      head_random = head->random;
+      // split in place so `head->random` is initialized only once per thread
+      // (but not for detached theaps as their head may be in use by another thread; these initialize lazily)
+      if (!theap->is_detached) { _mi_random_split(&head->random, &theap->random); }
     }
   }
 
@@ -334,9 +335,6 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
     //   _mi_random_init(&theap->random);
     // }
 
-  }
-  else {
-    _mi_random_split(&head_random, &theap->random); // &theap->random is used as nonce so it is ok if threads capture the same head->random
   }
   // theap->cookie = _mi_theap_random_next(theap) | 1;
   _mi_theap_guarded_init(theap); // needs theap->random
@@ -379,7 +377,7 @@ mi_theap_t* _mi_theap_alloc(mi_heap_t* heap, mi_tld_t* tld) {
   mi_theap_t* theap;
 
   if (heap->exclusive_arena == NULL) {
-    theap = (mi_theap_t*)_mi_meta_zalloc(heap->subproc, sizeof(mi_theap_t), &memid);
+    theap = (mi_theap_t*)_mi_meta_malloc(heap->subproc, sizeof(mi_theap_t), &memid);  // no need to zero as `_mi_theap_init` initializes all fields
   }
   else {
     // theaps associated with a specific arena are allocated in that arena

@@ -648,6 +648,8 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict unsigned char* mi_mbsdup(const
 // The `mi_new` wrappers implement C++ semantics on out-of-memory
 // instead of directly returning `NULL`. (and call `std::get_new_handler`
 // and potentially raise a `std::bad_alloc` exception).
+// With MSVC, callers that catch `std::bad_alloc` need `/EHs` (not `/EHsc`)
+// as `/EHsc` assumes `extern "C"` functions never throw.
 // --------------------------------------------------------
 
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_new(size_t size)                   mi_attr_malloc mi_attr_alloc_size(1);

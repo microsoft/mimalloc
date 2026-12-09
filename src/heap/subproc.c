@@ -35,33 +35,33 @@ terms of the MIT license. A copy of the license can be found in the file
   detached `theap_meta`.
 ----------------------------------------------------------- */
 
-void* _mi_meta_zalloc( mi_subproc_t* subproc, size_t size, mi_memid_t* memid ) {
+// Only allocate under the meta lock; zeroing is done outside it to reduce contention.
+static void* mi_meta_alloc_ex( mi_subproc_t* subproc, size_t size, size_t alignment, bool zero, mi_memid_t* memid ) {
   mi_assert_internal(subproc->theap_meta != NULL);
   void* p = NULL;
   mi_lock(&subproc->theap_meta_lock) {
-    p = mi_theap_zalloc(subproc->theap_meta, size);
-    if (memid != NULL) { *memid = (p==NULL ? _mi_memid_none() : _mi_memid_create_malloc(p,size,true) ); }
+    p = (alignment==0 ? mi_theap_malloc(subproc->theap_meta, size) : mi_theap_malloc_aligned(subproc->theap_meta, size, alignment));
   }
+  if (p!=NULL && zero) { mi_memzero(p, size); } // zero outside the lock
+  if (memid != NULL) { *memid = (p==NULL ? _mi_memid_none() : _mi_memid_create_malloc(p,size,zero) ); }
   return p;
+}
+
+void* _mi_meta_malloc( mi_subproc_t* subproc, size_t size, mi_memid_t* memid ) {
+  return mi_meta_alloc_ex(subproc, size, 0, false, memid);
+}
+
+void* _mi_meta_zalloc( mi_subproc_t* subproc, size_t size, mi_memid_t* memid ) {
+  return mi_meta_alloc_ex(subproc, size, 0, true, memid);
 }
 
 void* _mi_meta_zalloc_aligned( mi_subproc_t* subproc, size_t size, size_t aligned, mi_memid_t* memid ) {
-  mi_assert_internal(subproc->theap_meta != NULL);
-  void* p = NULL;
-  mi_lock(&subproc->theap_meta_lock) {
-    p = mi_theap_zalloc_aligned(subproc->theap_meta, size, aligned);
-    if (memid != NULL) { *memid = (p==NULL ? _mi_memid_none() : _mi_memid_create_malloc(p,size,true) ); }
-  }
-  return p;
+  return mi_meta_alloc_ex(subproc, size, aligned, true, memid);
 }
 
 void* _mi_meta_rezalloc( mi_subproc_t* subproc, void* oldp, size_t newsize, mi_memid_t* memid ) {
-  mi_assert_internal(subproc->theap_meta != NULL);
-  // note: we only allocate under the meta lock; the copy and `mi_free` of the old block are done outside it.
-  void* p = NULL;
-  mi_lock(&subproc->theap_meta_lock) {
-    p = mi_theap_zalloc(subproc->theap_meta, newsize);
-  }
+  // note: the copy and `mi_free` of the old block are done outside the meta lock.
+  void* p = mi_meta_alloc_ex(subproc, newsize, 0, true, NULL);
   if (p!=NULL) {
     if (oldp!=NULL) {
       const size_t oldsize  = mi_usable_size(oldp);

@@ -85,7 +85,7 @@ static const mi_page_t mi_page_empty = {
 
 
 // Empty page queues for every bin
-#define QNULL(sz)  { NULL, NULL, 0, (sz)*sizeof(size_t), 0 }
+#define QNULL(sz)  { NULL, NULL, 0, (uint32_t)((sz)*sizeof(size_t)) }
 #define MI_PAGE_QUEUES_EMPTY \
   { QNULL(1), \
     QNULL(     1), QNULL(     2), QNULL(     3), QNULL(     4), QNULL(     5), QNULL(     6), QNULL(     7), QNULL(     8), /* 8 */ \
@@ -174,6 +174,7 @@ mi_decl_hidden mi_decl_cache_align const mi_theap_t _mi_theap_empty = {
   NULL, NULL,             // tnext, tprev
   NULL, NULL,             // hnext, hprev
   MI_PAGE_QUEUES_EMPTY,
+  { 0 },                  // xcollect_score
   MI_MEMID_STATIC,
   { 0, false, false, { { NULL, NULL, NULL, 0 } } },
   MI_STATS_NULL,          // stats
@@ -840,6 +841,9 @@ static void mi_process_init_once(void) {
   __mi_thread_id_helper = NULL;
   #endif
   _mi_verbose_message("process init: 0x%zx\n", _mi_thread_id());
+  #if MI_SIZE_BITS >= 64
+  mi_assert_internal(sizeof(mi_theap_t) <= MI_SMALL_MAX_OBJ_SIZE);  // so theap records are allocated in small pages (on 32-bit they use medium pages)
+  #endif
 
   _mi_detect_cpu_features();
   _mi_options_init();        // read environment (if possible)

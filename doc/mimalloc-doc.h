@@ -2231,6 +2231,10 @@ void mi_free_size_aligned(void* p, size_t size, size_t alignment);
 ///        for convenience for library writers that need to interface with
 ///        mimalloc from C++.
 ///
+///  Note: these functions are declared `extern "C"`. With MSVC, code that calls them
+///        directly and catches `std::bad_alloc` must be compiled with `/EHs` instead
+///        of the default `/EHsc`, as `/EHsc` assumes `extern "C"` functions never throw.
+///
 /// \{
 
 /// like mi_malloc(), but when out of memory, use `std::get_new_handler` and raise `std::bad_alloc` exception on failure.
