@@ -581,6 +581,10 @@ static bool mi_profiler_attach(_Atomic(mi_profiler_t*)* slots, mi_profiler_t* pr
     _mi_warning_message("cannot attach a profiler with version %zu as mimalloc expects version %d (recompile against the current mimalloc-profile.h)\n", profiler->version, MI_PROFILE_VERSION);
     return false;
   }
+  #if !MI_PROFILE
+  _mi_warning_message("cannot attach profiler \"%s\" as this build has no profiling support (MI_PROFILE=0)\n", mi_profiler_name(profiler));
+  return false;
+  #endif
   if (mi_profilers_contain(slots, profiler) || !mi_profilers_contain(slots, NULL)) return false;  // already attached, or no free slot
   mi_profiler_stop(profiler);
   mi_profiler_new_generation(profiler);

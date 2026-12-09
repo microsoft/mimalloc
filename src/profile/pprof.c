@@ -97,6 +97,10 @@ void _mi_pprof_profiler_done(void) {
 #else
 
 void _mi_pprof_profiler_init(void) {
+  char fname[1024];
+  if (_mi_getenv(MI_ENV_OPTION_PREFIX "PROFILE", fname, sizeof(fname)) == 0 && fname[0] != 0) {
+    _mi_warning_message(MI_ENV_OPTION_PREFIX "PROFILE is ignored as this build has no builtin profiler support\n");
+  }
 }
 
 void _mi_pprof_profiler_done(void) {
@@ -262,6 +266,10 @@ static void mi_cdecl on_snapshot(mi_profiler_t* profiler) {
 // (the actual snapshot files always get their own `.<seq>.heap`/`.<seq>.pb` extension, see `_mi_pprof_profiler_snapshot`).
 // Any other extension (or none) keeps the default (protobuf) snapshot format and is left untouched.
 mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_file_name, size_t alloc_interval_size, size_t inuse_interval_size, size_t time_interval_secs) {
+  #if MI_PROFILE_USE_BUILTIN && !MI_PPROF_HAS_BACKTRACE
+  _mi_warning_message("cannot create a pprof profiler as this build has no backtrace support (define MI_HAS_EXECINFOH=1 or MI_HAS_UNWINDH=1)\n");
+  return NULL;
+  #endif
   // heap just for the profiler itself
   mi_heap_t* heap = mi_heap_new();
   if (heap == NULL) return NULL;

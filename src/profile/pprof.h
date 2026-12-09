@@ -19,6 +19,13 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_PROFILE_USE_BUILTIN  (MI_PROFILE)
 #endif
 
+// Can the builtin profiler capture backtraces? (see `_mi_pprof_backtrace` in `pprof-os.c`)
+#if defined(_WIN32) || MI_HAS_EXECINFOH || MI_HAS_UNWINDH
+#define MI_PPROF_HAS_BACKTRACE  1
+#else
+#define MI_PPROF_HAS_BACKTRACE  0
+#endif
+
 typedef struct mi_location_s  mi_location_t;
 typedef struct mi_locations_s mi_locations_t;
 typedef struct mi_callstack_s mi_callstack_t;
