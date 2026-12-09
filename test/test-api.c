@@ -731,10 +731,11 @@ int main(void) {
     result = (p != NULL);
     if (result) { memset(p, 1, 1000); }
     #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
-    result = result && (mi_expand(p, 32*MI_KiB) == p && mi_usable_size(p) >= 32*MI_KiB && mem_has_vals(p, 1000, 1));
-    if (result) { memset(p, 2, 32*MI_KiB); }
-    uint8_t* const q = (result ? (uint8_t*)mi_expand(p, 8*MI_MiB) : NULL);  // fails if tagged (as the block is untagged once huge)
-    result = result && (q == NULL ? mi_ptr_memtag(p) != 0 : q == p && mi_usable_size(p) >= 8*MI_MiB && mem_has_vals(p, 32*MI_KiB, 2));
+    uint8_t* const e = (result ? (uint8_t*)mi_expand(p, 32*MI_KiB) : NULL);  // (write through `e` as `p` has size 1000 for fortify)
+    result = result && (e == p && mi_usable_size(e) >= 32*MI_KiB && mem_has_vals(e, 1000, 1));
+    if (result) { memset(e, 2, 32*MI_KiB); }
+    uint8_t* const q = (result ? (uint8_t*)mi_expand(e, 8*MI_MiB) : NULL);  // fails if tagged (as the block is untagged once huge)
+    result = result && (q == NULL ? mi_ptr_memtag(p) != 0 : q == p && mi_usable_size(q) >= 8*MI_MiB && mem_has_vals(q, 32*MI_KiB, 2));
     #endif
     result = result && (mi_expand(p, 8) == p);  // a reserved block can be freed by `mi_free_small`
     if (p != NULL) { mi_free_sized(p, 8); }
