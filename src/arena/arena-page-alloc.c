@@ -353,9 +353,14 @@ static bool mi_heap_os_alloc_allowed(const mi_heap_t* heap) {
   return (heap->exclusive_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
 }
 
+// Reserved arena slices are committed, so only reserve them if untouched committed memory is cheap (e.g. not on Windows).
+static bool mi_arena_reserve_allowed(void) {
+  return _mi_os_has_overcommit();
+}
+
 // Allocate the slices for a fresh page and return its separate page meta data (if available) in `*ppage_meta`.
 // If `reserve_size` is larger than the page area, first try to reserve that much OS memory (or committed arena
-// slices if that fails) so the page can grow in place.
+// slices if that fails and allowed) so the page can grow in place.
 static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_count, size_t max_page_meta_count, size_t alignment, size_t slice_align_offset, size_t reserve_size, bool commit, bool allow_large,
                                                 mi_memid_t* memid, mi_arena_pages_t** parena_pages, mi_page_t** ppage_meta ) {
   mi_assert_internal(parena_pages!=NULL && ppage_meta!=NULL);
@@ -383,7 +388,7 @@ static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_
       slice_start = mi_arenas_page_alloc_from_os(heap, slice_count, max_page_meta_count, alignment, os_align_offset, reserve_size, commit, allow_large, memid, ppage_meta);
       from_os = (slice_start != NULL);
     }
-    if (slice_start == NULL && reserve_count <= arena_slices) {
+    if (slice_start == NULL && reserve_count <= arena_slices && mi_arena_reserve_allowed()) {
       slice_start = mi_arenas_page_alloc_from_slices(theap, reserve_count, alignment, arena_align_offset, true /* commit all */, allow_large, memid, parena_pages, ppage_meta);
     }
   }
@@ -885,7 +890,7 @@ static bool mi_singleton_try_extend(mi_page_t* page, size_t block_size, size_t r
     if (slices <= count) return true;
     if (reserve > size && mi_heap_os_alloc_allowed(mi_page_heap(page))) return false;
     const size_t reserve_slices = _mi_slice_count_of_size(reserve);
-    return ((reserve_slices > slices && _mi_arena_try_extend(memid, reserve_slices - count)) ||
+    return ((reserve_slices > slices && mi_arena_reserve_allowed() && _mi_arena_try_extend(memid, reserve_slices - count)) ||
             _mi_arena_try_extend(memid, slices - count));
   }
   else if (memid->memkind == MI_MEM_OS) {
