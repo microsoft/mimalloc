@@ -732,6 +732,12 @@ void mi_profiler_snapshot(mi_profiler_t* profiler) {
   if (!mi_profiler_is_valid(profiler)) return;
   if (profiler->on_snapshot==NULL) return;
   mi_atomic_guard(&_mi_process.profile_snapshot_guard) {
+    // allocations made by the snapshot are not sampled (issue #1545)
+    mi_tld_t* tld = _mi_thread_tld();
+    const bool in_profiler = (tld!=NULL && tld->in_profiler);
+    if (tld!=NULL) { tld->in_profiler = true; }
     (*profiler->on_snapshot)(profiler);
+    tld = _mi_thread_tld();  // reload as the snapshot may have initialized the thread
+    if (tld!=NULL) { tld->in_profiler = in_profiler; }
   }
 }

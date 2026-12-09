@@ -169,7 +169,6 @@ void _mi_heap_init(mi_heap_t* heap, mi_thread_local_t theap_slot, mi_subproc_t* 
   mi_stats_header_init(&heap->stats);
   mi_lock_init(&heap->theaps_lock);
   mi_lock_init(&heap->os_abandoned_pages_lock);
-  mi_lock_init(&heap->arena_pages_lock);
 
   // push onto the subproc heaps (so the list is ordered by decreasing `heap_seq`, see `mi_subproc_visit_heaps`)
   mi_lock(&heap->subproc->heaps_lock) {
@@ -295,14 +294,9 @@ static void mi_heap_free(mi_heap_t* heap, bool acquire_heaps_lock) {
   // free all arena pages infos
   const bool is_main = mi_is_heap_main(heap);
   if (!is_main) {  // pages for the main heap are pre-allocated in the arenas
-    mi_lock(&heap->arena_pages_lock) {
-      for (size_t i = 0; i < MI_MAX_ARENAS; i++) {
-        mi_arena_pages_t* arena_pages = mi_atomic_load_ptr_relaxed(mi_arena_pages_t, &heap->arena_pages[i]);
-        if (arena_pages!=NULL) {
-          mi_atomic_store_ptr_relaxed(mi_arena_pages_t, &heap->arena_pages[i], NULL);
-          _mi_free_subproc_safe(arena_pages);
-        }
-      }
+    for (size_t i = 0; i < MI_MAX_ARENAS; i++) {
+      mi_arena_pages_t* const arena_pages = mi_atomic_exchange_ptr_acq_rel(mi_arena_pages_t, &heap->arena_pages[i], NULL);
+      if (arena_pages!=NULL) { _mi_free_subproc_safe(arena_pages); }
     }
   }
 
@@ -324,7 +318,6 @@ static void mi_heap_free(mi_heap_t* heap, bool acquire_heaps_lock) {
 
   mi_lock_done(&heap->theaps_lock);
   mi_lock_done(&heap->os_abandoned_pages_lock);
-  mi_lock_done(&heap->arena_pages_lock);
   #if MI_QSBR
   mi_assert_internal(mi_atomic_load_ptr_relaxed(mi_page_t, &heap->qsbr_delayed) == NULL);
   mi_lock_done(&heap->qsbr_delayed_lock);

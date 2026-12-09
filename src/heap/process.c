@@ -774,7 +774,14 @@ void _mi_thread_done(mi_ptr_signed(mi_theap_t) signed_theap_main)
 void mi_thread_set_in_threadpool(void) mi_attr_noexcept {
   mi_thread_init();
   mi_tld_t* const tld = _mi_thread_tld();
-  if (tld!=NULL) { tld->is_in_threadpool = true; }
+  if (tld==NULL || tld->is_in_threadpool) return;
+  tld->is_in_threadpool = true;
+  // update the theaps that were already created (at least the main theap by `mi_thread_init`)
+  mi_lock(&tld->theaps_lock) {
+    for (mi_theap_t* theap = tld->theaps; theap != NULL; theap = theap->tnext) {
+      _mi_theap_set_in_threadpool(theap);
+    }
+  }
 }
 
 
@@ -937,7 +944,7 @@ static void mi_process_unwind_once(void)
   // or C-runtime termination code.
   mi_subproc_t* subproc_main = _mi_subproc_main();
   // other threads may still allocate after `exit` (until the OS terminates them) so we keep the process TLS keys (issue #1518)
-  const bool other_threads = (mi_atomic_load_acquire(&subproc_main->thread_count) > (_mi_thread_is_initialized() ? 1 : 0));
+  const bool other_threads = (mi_atomic_load_acquire(&subproc_main->thread_count) > (size_t)(_mi_thread_is_initialized() ? 1 : 0));
   if (mi_option_is_enabled(mi_option_destroy_on_exit)) {
     _mi_subprocs_unsafe_destroy_all(); // destroys all mi_subprocs, arenas, thread locals, and the page_map!
   }

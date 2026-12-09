@@ -200,7 +200,7 @@ static bool test_arena_oversized_alloc(void) {
   mi_free(warm);
   mi_subproc_t* subproc = mi_theap_subproc(mi_theap_get_default());
   const size_t arena_count = mi_arenas_get_count(subproc);
-  const size_t size = (MI_PAGE_META_ALIGNED_CHUNKS - 1) * MI_ARENA_CHUNK_SIZE + MI_ARENA_SLICE_SIZE;
+  const size_t size = mi_arena_max_object_size() + MI_ARENA_SLICE_SIZE;
   bool result = true;
   for (size_t i = 0; i < 2; i++) {
     void* p = mi_malloc(size);

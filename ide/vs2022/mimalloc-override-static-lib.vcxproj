@@ -430,16 +430,6 @@
     </ClCompile>
     <ClCompile Include="..\..\src\alloc\alloc-posix.c" />
     <ClCompile Include="..\..\src\alloc\alloc.c" />
-    <ClCompile Include="..\..\src\arena-abandon.c">
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64EC'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|ARM64EC'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
-      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
-    </ClCompile>
     <ClCompile Include="..\..\src\arena\arena.c" />
     <ClCompile Include="..\..\src\arena\arena-alloc.c" />
     <ClCompile Include="..\..\src\arena\arena-page.c" />
@@ -493,6 +483,7 @@
     <ClCompile Include="..\..\src\prim\os.c" />
     <ClCompile Include="..\..\src\profile\sample-guarded.c" />
     <ClCompile Include="..\..\src\profile\sample-profile.c" />
+    <ClCompile Include="..\..\src\profile\usdt.c" />
     <ClCompile Include="..\..\src\util\stats.c" />
     <ClCompile Include="..\..\src\heap\subproc.c" />
     <ClCompile Include="..\..\src\heap\theap.c" />

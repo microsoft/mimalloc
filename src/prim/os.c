@@ -266,6 +266,14 @@ bool _mi_os_commit(mi_subproc_t* subproc, void* addr, size_t size, bool* is_zero
 // On systems with enough virtual address bits, we can do efficient aligned allocation by using
 // the 2TiB to 30TiB area to allocate those. If we have at least 46 bits of virtual address
 // space (64TiB) we use this technique. (but see issue #939)
+static inline bool mi_os_has_aligned_hint(void) {
+  #if (MI_SIZE_SIZE >= 8) && !defined(MI_NO_ALIGNED_HINT)
+  return (mi_os_mem_config()->virtual_address_bits >= 46);
+  #else
+  return false;
+  #endif
+}
+
 #if (MI_SIZE_SIZE >= 8) && !defined(MI_NO_ALIGNED_HINT) // && !defined(WIN32) && !defined(ANDROID)
 
 // Return a `try_alignment` aligned address that is probably available.
@@ -283,7 +291,7 @@ void* _mi_os_get_aligned_hint(size_t try_alignment, size_t sze)
 {
   // todo: perhaps only do alignment hints if THP is enabled?
   if (try_alignment <= mi_os_mem_config()->alloc_granularity || try_alignment > 16*MI_GiB) return NULL;
-  if (mi_os_mem_config()->virtual_address_bits < 46) return NULL;  // < 64TiB virtual address space
+  if (!mi_os_has_aligned_hint()) return NULL;
 
   size_t req_size = sze + _mi_os_page_size(); // always reserve a bit more to create virtual gaps between hinted blocks.
   req_size += (try_alignment - 1);      // ensure we can align in the requested size
@@ -592,10 +600,10 @@ static void* mi_os_prim_alloc_aligned(mi_subproc_t* subproc, size_t size, size_t
   }
   else {
     // if not aligned, free it, overallocate, and unmap around it
-    // (define MI_NO_ALIGN_FALLBACK_WARNING to silence this benign warning, e.g. when
-    //  stderr output is checked by tests or the address space layout is unusual)
+    // (we only warn if the direct allocation was expected to be aligned; define MI_NO_ALIGN_FALLBACK_WARNING
+    //  to silence this benign warning, e.g. when stderr output is checked by tests or the address space layout is unusual)
     #if !MI_TRACK_ASAN && !defined(MI_NO_ALIGN_FALLBACK_WARNING)
-    if (try_direct_alloc) {
+    if (try_direct_alloc && (mi_os_mem_config()->has_aligned_alloc || mi_os_has_aligned_hint())) {
       _mi_warning_message("unable to allocate aligned OS memory directly, fall back to over-allocation (size: 0x%zx bytes, address: %p, alignment: 0x%zx, commit: %d)\n", size, p, alignment, commit);
     }
     #endif
