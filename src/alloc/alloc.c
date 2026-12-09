@@ -58,7 +58,7 @@ static mi_decl_noinline void* mi_malloc_generic_new(mi_theap_t* theap, size_t si
 }
 #if defined(_MSC_VER) && !defined(__clang__)
 // for the msvc compiler to get tail-calls
-static mi_decl_noinline void* mi_malloc_generic_msvc(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) mi_attr_noexcept {
+static mi_decl_noinline void* mi_malloc_generic_msvc(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) {
   if (mi_singleton_align_is_new(singleton_align)) { return mi_malloc_generic_new(theap, size, singleton_align, ppage); }
   return _mi_malloc_generic(theap, size, singleton_align, ppage);
 }
