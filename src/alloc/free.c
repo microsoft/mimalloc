@@ -104,7 +104,6 @@ static inline void mi_free_block_local(mi_page_t* page, mi_block_t* block, bool 
 
   // actual free: push on the local free list fast-path
   mi_used_t xused = page->xused;
-  mi_opaque(page);                // no paired load of `xused` and `local_free`
   mi_block_t* lfree = page->local_free;
   xused.used_alloc--;
   mi_block_set_next(page, block, lfree);

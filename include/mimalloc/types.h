@@ -226,15 +226,16 @@ static inline mi_used_t mi_xused_used_reset(mi_used_t xused) { xused.used_alloc 
 //   are in the `pages_abandoned` lists of an arena, these are called "mapped" abandoned pages).
 // - page flags are in the bottom 3 bits of `xthread_id` for the fast path in `mi_free`.
 // - The layout below is optimized for `alloc/free.c:mi_free` and `alloc/alloc.c:mi_page_alloc` -- do not change it without careful consideration.
+// - `xused` is not adjacent to `free` or `local_free` to avoid paired loads/stores (`ldp`/`stp`) which can stall store-to-load forwarding.
 // - the alignment must be at least the memory tag unit with MTE.
 
 typedef struct mi_decl_align(64) mi_page_s {
   _Atomic(mi_thread_id_t)   xthread_id;        // thread this page belongs to. (= `theap->thread_id (or 0 or 4 if abandoned) | page_flags`)
   uint8_t*                  page_start;        // const: start of the blocks (on CHERI, the capability from which all blocks are derived)
   mi_block_t*               free;              // list of available free blocks (`malloc` allocates from this list)
-  mi_used_t                 xused;             // number of blocks in use (including blocks in `thread_free`) (and the allocated count for statistics)
   mi_block_t*               local_free;        // list of deferred free blocks by this thread (migrates to `free`)
   _Atomic(size_t)           block_size;        // size available in each block (always `>0`) (atomic as the owner can grow a singleton in place)
+  mi_used_t                 xused;             // number of blocks in use (including blocks in `thread_free`) (and the allocated count for statistics)
   #if (MI_PAGE_META_IS_ALIGNED)
   _Atomic(struct mi_page_s*) self;             // points to the actual page info (for pages that span multiple slices)
   #endif

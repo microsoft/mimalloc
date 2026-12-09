@@ -26,13 +26,13 @@ static const mi_page_t mi_page_empty = {
   MI_ATOMIC_VAR_INIT(0),  // xthread_id
   NULL,                   // page_start
   NULL,                   // free
+  NULL,                   // local_free
+  MI_ATOMIC_VAR_INIT(0),  // block_size
   #if MI_SIZE_SIZE >= 8
   {0},                    // xused
   #else
   {0,0,0},                // xused
   #endif
-  NULL,                   // local_free
-  MI_ATOMIC_VAR_INIT(0),  // block_size
   #if MI_PAGE_META_IS_ALIGNED
   MI_ATOMIC_VAR_INIT(NULL),  // self
   #endif
