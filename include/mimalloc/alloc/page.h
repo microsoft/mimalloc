@@ -327,6 +327,11 @@ static inline bool mi_page_can_free_small(const mi_page_t* page, const void* p) 
   return (mi_page_is_singleton(page) && mi_align_down(mi_addr(p), MI_SMALL_PAGE_SIZE) == start);
 }
 
+// Can `p` in `page` be freed by `mi_free_sized(p,size)`? (as small sizes use `mi_free_small`)
+static inline bool mi_page_can_free_sized(const mi_page_t* page, const void* p, size_t size) {
+  return (size > MI_SMALL_SIZE_MAX || mi_page_can_free_small(page,p));
+}
+
 static inline size_t mi_page_min_commit_size(void) {
   const size_t psize = _mi_os_page_size();
   return (MI_PAGE_MIN_COMMIT_SIZE >= psize ? MI_PAGE_MIN_COMMIT_SIZE : psize);

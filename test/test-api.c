@@ -723,6 +723,23 @@ int main(void) {
     }
   };
 
+  CHECK_BODY("expand-in-place") {  // expand succeeds whenever a realloc stays in place (and keeps `mi_free_sized` valid)
+    uint8_t* const p = (uint8_t*)mi_malloc_reserve(1000, 16*MI_MiB);
+    result = (p != NULL);
+    if (result) { memset(p, 1, 1000); }
+    #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+    result = result && (mi_expand(p, 32*MI_KiB) == p && mi_usable_size(p) >= 32*MI_KiB && mem_has_vals(p, 1000, 1));
+    if (result) { memset(p, 2, 32*MI_KiB); }
+    uint8_t* const q = (result ? (uint8_t*)mi_expand(p, 8*MI_MiB) : NULL);  // fails if tagged (as the block is untagged once huge)
+    result = result && (q == NULL ? mi_ptr_memtag(p) != 0 : q == p && mi_usable_size(p) >= 8*MI_MiB && mem_has_vals(p, 32*MI_KiB, 2));
+    #endif
+    result = result && (mi_expand(p, 8) == p);  // a reserved block can be freed by `mi_free_small`
+    if (p != NULL) { mi_free_sized(p, 8); }
+    uint8_t* const r = (uint8_t*)mi_malloc(32*MI_KiB);  // not in a small page
+    result = result && (r != NULL && mi_expand(r, 8) == NULL && mi_expand(r, 16*MI_KiB) == r);
+    mi_free(r);
+  };
+
   CHECK_BODY("realloc-grow-shrink") {  // interleaved blocks grow and shrink between small, arena, OS reserved, extended, and remapped memory
     const long threshold = mi_option_get(mi_option_remap_threshold);
     const long os_extend = mi_option_get(mi_option_os_extend);

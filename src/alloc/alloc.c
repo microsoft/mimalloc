@@ -578,21 +578,22 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_mallocn(mi_heap_t* heap, size_t
 // Reallocation
 // ----------------------------------------------------------
 
-// Expand (or shrink) in place (or fail)
+// Expand (or shrink) in place (or fail); succeeds whenever a realloc stays in place and `p` can be returned as is.
 void* mi_expand(void* p, size_t newsize) mi_attr_noexcept {
-  #if MI_PADDING
-  // we do not shrink/expand with padding enabled
-  MI_UNUSED(p); MI_UNUSED(newsize);
-  return NULL;
-  #else
   if (p == NULL) return NULL;
   mi_page_t* const page = mi_ptr_page_validate(p,"mi_expand");
   if (page == NULL) return NULL;
   const size_t size = _mi_page_usable_size(page,p);
-  if (newsize > size || !mi_realloc_can_stay_in_place(page,p,size)) return NULL;
-  mi_realloc_resample_in_place(_mi_heap_theap_peek(mi_page_heap(page)), page, p, newsize);  // as a realloc that stays in place
-  return mi_ptr_bounded(p, mi_bounds_user_size(newsize)); // it fits
-  #endif
+  mi_theap_t* const theap = _mi_heap_theap_peek(mi_page_heap(page));
+  if (newsize > size) {
+    void* const q = mi_realloc_try_grow_in_place(theap, page, p, size, size, newsize, false /* zero */, true /* keep tag */);
+    mi_assert_internal(q == NULL || q == p);
+    return q;
+  }
+  if (mi_ptr_bounds_limit(p, newsize) < newsize || !mi_realloc_can_stay_in_place(page,p,size) || !mi_page_can_free_sized(page,p,newsize)) return NULL;
+  mi_realloc_resample_in_place(theap, page, p, newsize);  // as a realloc that stays in place
+  mi_page_try_reset_tail(page, p, newsize, size);
+  return p;
 }
 
 // Can we reset the unused tail of a block in `page` when shrinking in place? Only for singleton pages, and not
@@ -653,8 +654,8 @@ static size_t mi_realloc_reserve_size(const mi_page_t* page, size_t size) {
 // Try to grow the block `p` of `size` usable bytes in place to `newsize` (and zero from `oldsize` if `zero`).
 // Not with CHERI (as the bounds of `p` cannot be widened) or tracking (as the tracked size is unknown).
 #if MI_CHERI || MI_TRACK_ENABLED
-void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
-  MI_UNUSED(theap); MI_UNUSED(page); MI_UNUSED(p); MI_UNUSED(size); MI_UNUSED(oldsize); MI_UNUSED(newsize); MI_UNUSED(zero);
+void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero, bool keep_tag) {
+  MI_UNUSED(theap); MI_UNUSED(page); MI_UNUSED(p); MI_UNUSED(size); MI_UNUSED(oldsize); MI_UNUSED(newsize); MI_UNUSED(zero); MI_UNUSED(keep_tag);
   return NULL;
 }
 #else
@@ -674,10 +675,12 @@ static inline void* mi_page_ptr_retag(const mi_page_t* page, void* p) {
 }
 
 // Grow the `block` of an owned singleton `page` in place to `size` bytes (with `is_zero` set if the extended part is zero).
-static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size, bool* is_zero) {
+// A memory tagged block is untagged once it grows huge (see `mi_singleton_memtag_grow`) which fails if `keep_tag`.
+static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_t size, bool keep_tag, bool* is_zero) {
   const size_t block_size = _mi_os_good_alloc_size(size + MI_PADDING_SIZE);  // as in `mi_singleton_page_alloc`
   *is_zero = false;
   if (block_size > mi_page_block_size(page)) {
+    if (keep_tag && mi_page_is_memtag(page) && block_size > MI_LARGE_MAX_OBJ_SIZE) return false;
     const size_t reserve_size = _mi_os_good_alloc_size(mi_realloc_reserve_size(page, size) + MI_PADDING_SIZE);
     if (!_mi_arenas_page_try_extend(page, block_size, reserve_size, is_zero)) return false;
   }
@@ -692,13 +695,13 @@ static bool mi_page_singleton_try_grow(mi_page_t* page, mi_block_t* block, size_
 // Only in a singleton page that is abandoned (and can be claimed) or owned by this thread. `p` can point into the
 // block (if aligned or profiled) but guarded blocks cannot grow (as the guard page would need to move).
 // Returns `p` with the tag of the grown block (see `mi_singleton_memtag_grow`), or NULL if it cannot grow in place.
-void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero) {
+void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, size_t size, size_t oldsize, size_t newsize, bool zero, bool keep_tag) {
   mi_assert_internal(mi_page_is_singleton(page));
   mi_assert_internal(size < newsize);
   mi_assert_internal(page->slice_pcommitted == 0);  // singletons are always fully committed
   mi_block_t* const block = (mi_block_t*)mi_ptr_with_addr(p, mi_addr(mi_page_start(page)));  // with the memory tag of `p`
   const size_t adjust = mi_addr(p) - mi_addr(block);
-  if (newsize > MI_MAX_ALLOC_SIZE - adjust || mi_block_ptr_is_guarded(block, p)) return NULL;
+  if (newsize > MI_MAX_ALLOC_SIZE - adjust || mi_block_ptr_is_guarded(block, p) || !mi_page_can_free_sized(page,p,newsize)) return NULL;
   mi_block_t* const pblock = mi_page_profiled_block(page, p);
   if (pblock==NULL && mi_realloc_needs_profile_header(theap, newsize)) return NULL; // cannot grow in place without a profile header if one is due
   // claiming an abandoned page fails if it is concurrently visited; a page owned by another thread cannot grow
@@ -706,7 +709,7 @@ void* _mi_page_try_grow_in_place(mi_theap_t* theap, mi_page_t* page, void* p, si
   if (!claimed && mi_page_thread_id(page) != _mi_thread_id()) return NULL;
   const size_t old_end = mi_page_block_size(page) - adjust;  // the old block end relative to `p`
   bool is_zero;
-  const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize, &is_zero);
+  const bool grown = mi_page_singleton_try_grow(page, block, adjust + newsize, keep_tag, &is_zero);
   if (claimed) { _mi_abandoned_page_unown(page, NULL); }  // never frees the page as `p` is live
   if (!grown) return NULL;
   p = mi_page_ptr_retag(page, p);
@@ -809,7 +812,7 @@ static mi_decl_forceinline void* mi_theap_realloc_zero_ex(mi_theap_t* theap, voi
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,q); }
     return q;
   }
-  void* const grown = mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero);
+  void* const grown = mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero,false);
   if mi_unlikely(grown != NULL) {
     if (pusable_size_post!=NULL) { *pusable_size_post = _mi_page_usable_size(page,grown); }
     return grown;

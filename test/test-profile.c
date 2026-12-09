@@ -319,9 +319,8 @@ static void test_profiler_realloc(void) {
     const uint64_t allocs = my_profiler.alloc_count;
     const uint64_t frees  = my_profiler.free_count;
     void* const q = mi_expand(p, size - 4096);
-    result = (q == NULL ? my_profiler.alloc_count == allocs && my_profiler.free_count == frees  // not supported with padding
-                        : q == p && my_profiler.alloc_count == allocs + 1 && my_profiler.free_count == frees + 1 &&
-                          my_profiler.last_ptr == q && my_profiler.last_size == size - 4096);
+    result = (q == p && my_profiler.alloc_count == allocs + 1 && my_profiler.free_count == frees + 1 &&
+              my_profiler.last_ptr == q && my_profiler.last_size == size - 4096);
     mi_free(p);
   }
 }

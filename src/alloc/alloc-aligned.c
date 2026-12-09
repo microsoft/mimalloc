@@ -377,7 +377,7 @@ static void* mi_theap_realloc_zero_aligned_at(mi_theap_t* theap, void* p, size_t
     mi_page_try_reset_tail(page, p, newsize, size);
     return mi_ptr_bounded(p, mi_bounds_user_size(newsize));
   }
-  void* const grown = (is_aligned ? mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero) : NULL);
+  void* const grown = (is_aligned ? mi_realloc_try_grow_in_place(theap,page,p,size,oldsize,newsize,zero,false) : NULL);
   if (grown != NULL) {
     return grown;
   }
