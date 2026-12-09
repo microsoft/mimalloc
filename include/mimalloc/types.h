@@ -187,6 +187,19 @@ typedef int32_t  mi_ssize_t;
 #define MI_MiB     (MI_KiB*MI_KiB)
 #define MI_GiB     (MI_MiB*MI_KiB)
 
+// Is the virtual address space limited to a few GiB on a 64-bit system? (like iOS without extended virtual addressing)
+// If so, we use a smaller arena reserve (similar to 32-bit systems).
+#if !defined(MI_LIMITED_VA)
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if (MI_INTPTR_SIZE > 4) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST  // iOS, tvOS, watchOS, visionOS
+#define MI_LIMITED_VA     1
+#else
+#define MI_LIMITED_VA     0
+#endif
+#endif
+
 
 // ------------------------------------------------------
 // Main internal data-structures
