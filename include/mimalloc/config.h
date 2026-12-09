@@ -168,7 +168,11 @@ terms of the MIT license. A copy of the license can be found in the file
 #if !MI_FREE_IS_CHECKED && !MI_FREE_USE_PAGEMAP && !MI_CHERI
 #if MI_PAGE_META_IS_SEPARATED
 #define MI_PAGE_META_IS_ALIGNED         1
-#define MI_PAGE_META_ALIGNED_CHUNKS     MI_SIZE_SIZE
+#if MI_LIMITED_VA
+#define MI_PAGE_META_ALIGNED_CHUNKS     1               // 32 MiB alignment
+#else
+#define MI_PAGE_META_ALIGNED_CHUNKS     MI_SIZE_SIZE    // 256 MiB alignment (32 MiB on 32-bit)
+#endif
 #else
 #warning "cannot optimize free with alignment since the page meta data is not separated"
 #endif

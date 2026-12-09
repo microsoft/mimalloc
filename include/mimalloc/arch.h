@@ -276,6 +276,19 @@ static inline void* mi_ptr_unpack(const void* auth, mi_addr_tagged_t addrt) {
 #define MI_MIN_VABITS     (43)    /* 8 TiB */
 #endif
 
+// Is the virtual address space limited to a few GiB on a 64-bit system? (like iOS without extended virtual addressing)
+// If so, we use a smaller arena reserve and page meta data alignment (similar to 32-bit systems).
+#if !defined(MI_LIMITED_VA)
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if (MI_INTPTR_SIZE > 4) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST  // iOS, tvOS, watchOS, visionOS
+#define MI_LIMITED_VA     1
+#else
+#define MI_LIMITED_VA     0
+#endif
+#endif
+
 // Always use the page map in `mi_free` on CHERI as we cannot derive the page meta-data from a (bounded) user pointer,
 // and on WebAssembly as it cannot do large aligned allocations well (needed for aligned page meta-data).
 #if (MI_CHERI || defined(__wasi__) || defined(__EMSCRIPTEN__)) && !defined(MI_FREE_USE_PAGEMAP)
