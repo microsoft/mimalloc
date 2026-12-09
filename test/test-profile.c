@@ -397,6 +397,75 @@ static void test_profiler_version(void) {
 }
 
 // ---------------------------------------------------------------------------
+// A profiler that allocates in its own heap (as the builtin pprof profiler does), issue #1545
+// ---------------------------------------------------------------------------
+
+static mi_arena_id_t reentry_arena;
+static mi_heap_t* reentry_heap;
+static size_t reentry_samples;
+
+static size_t mi_cdecl on_alloc_reentry(mi_profiler_t* profiler, mi_profiler_sample_data_t* data, void* ptr, size_t requested_size, size_t threshold, uint64_t bytes_since_last_sample, mi_heap_t* heap) {
+  MI_UNUSED(profiler); MI_UNUSED(data); MI_UNUSED(ptr); MI_UNUSED(requested_size); MI_UNUSED(bytes_since_last_sample); MI_UNUSED(heap);
+  reentry_samples++;
+  if (reentry_heap != NULL) { mi_free(mi_heap_malloc(reentry_heap, 64)); }
+  return threshold;
+}
+
+static void mi_cdecl on_snapshot_reentry(mi_profiler_t* profiler) {
+  MI_UNUSED(profiler);
+  mi_free(mi_heap_malloc(reentry_heap, 4096));
+}
+
+static mi_profiler_t reentry_profiler = { MI_PROFILE_VERSION, "reentry", NULL, 0, 1, true, &on_alloc_reentry, NULL, NULL, &on_snapshot_reentry, NULL, NULL };
+
+static mi_heap_t* reentry_heap_new(void) {
+  reentry_heap = NULL;
+  mi_heap_t* const heap = mi_heap_new_in_arena(reentry_arena);
+  if (heap != NULL) { mi_heap_profile_disable(heap); }
+  return heap;
+}
+
+static bool reentry_worker(void) {
+  // take the generic path until this thread picks up the started profiler (and then samples every allocation)
+  for (size_t i = 0; i < 10000 && reentry_samples == 0; i++) {
+    mi_free(mi_malloc(1024 * 1024));
+  }
+  if (reentry_samples == 0) return false;
+  // the snapshot allocates the arena pages for the fresh heap but is itself not sampled
+  reentry_heap = reentry_heap_new();
+  if (reentry_heap == NULL) return false;
+  size_t samples = reentry_samples;
+  mi_profiler_snapshot(&reentry_profiler);
+  bool result = (reentry_samples == samples);
+  mi_heap_delete(reentry_heap);
+  // the first allocation in a fresh heap allocates its arena pages, which is sampled and re-enters through `on_alloc`
+  // (except in secure mode where the arena pages are allocated as meta data)
+  reentry_heap = reentry_heap_new();
+  if (reentry_heap == NULL) return false;
+  samples = reentry_samples;
+  void* const p = mi_heap_malloc(reentry_heap, 64);
+  result = result && p != NULL;
+  #if !MI_SECURE
+  result = result && reentry_samples > samples;
+  #endif
+  mi_free(p);
+  mi_heap_delete(reentry_heap);
+  reentry_heap = NULL;
+  return result;  // a page that was lost during the re-entry would hang on thread exit
+}
+
+static void test_profiler_reentry(void) {
+  CHECK_THREADS_BODY("profiler: on_alloc and on_snapshot can allocate in a fresh heap of the profiler") {
+    mi_profile(NULL);
+    result = (mi_reserve_os_memory_ex(64 * 1024 * 1024, false, false, true, &reentry_arena) == 0) && mi_profile(&reentry_profiler);
+    mi_profiler_start(&reentry_profiler);
+    result = result && mi_run_on_thread(&reentry_worker);
+    mi_profiler_stop(&reentry_profiler);
+    mi_profile(NULL);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Page accounting with `on_page`
 // ---------------------------------------------------------------------------
 
@@ -703,6 +772,7 @@ int main(void) {
   test_profiler_disabled_heap();
   test_profiler_multiple();
   test_profiler_version();
+  test_profiler_reentry();
   test_page_profiler();
 
   return print_test_summary();

@@ -9,6 +9,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/prim/prim-tls.h"
 #include "mimalloc/util/stats.h"
 #include "mimalloc/util/memid.h"
+#include "mimalloc/alloc/free.h"          // _mi_free_subproc_safe
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/arena/arena-alloc.h"
 #include "mimalloc/profile/sample-guarded.h"  // _mi_page_unguard_all
@@ -93,25 +94,21 @@ mi_arena_pages_t* _mi_heap_ensure_arena_pages(mi_heap_t* heap, mi_arena_t* arena
   mi_assert_internal(heap!=NULL);
   mi_assert(arena->arena_idx < MI_MAX_ARENAS);
   mi_arena_pages_t* arena_pages = mi_heap_arena_pages(heap, arena);
-  if (arena_pages==NULL) {
-    mi_lock(&heap->arena_pages_lock) {
-      arena_pages = mi_atomic_load_ptr_acquire(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx]);
-      if (arena_pages == NULL) {  // still NULL?
-        if (mi_is_heap_main(heap)) {
-          // the page info for the main heap is always allocated as part of an arena
-          arena_pages = &arena->pages_main;
-        }
-        else {
-          // always allocate the arena pages info from the main heap
-          // todo: allocate into the current arena?
-          arena_pages = mi_arena_pages_alloc(arena);
-        }
-        mi_atomic_store_ptr_release(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx], arena_pages);
-      }
-    }
+  if (arena_pages!=NULL) return arena_pages;
+  if (mi_is_heap_main(heap)) {
+    // the page info for the main heap is always allocated as part of an arena
+    arena_pages = &arena->pages_main;
+    mi_atomic_store_ptr_release(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx], arena_pages);
+    return arena_pages;
   }
-  if (mi_is_heap_main(heap)) { mi_assert(arena_pages != NULL); }  // can never fail
-  return arena_pages;
+  // allocate without holding a lock as a profiler `on_alloc` for this allocation may re-enter here (issue #1545)
+  mi_arena_pages_t* const fresh = mi_arena_pages_alloc(arena);
+  if (fresh==NULL) return NULL;
+  if (!mi_atomic_cas_ptr_strong_acq_rel(mi_arena_pages_t, &heap->arena_pages[arena->arena_idx], &arena_pages, fresh)) {
+    _mi_free_subproc_safe(fresh);  // already installed concurrently (or by a re-entrant call)
+    return arena_pages;
+  }
+  return fresh;
 }
 
 
