@@ -774,7 +774,14 @@ void _mi_thread_done(mi_ptr_signed(mi_theap_t) signed_theap_main)
 void mi_thread_set_in_threadpool(void) mi_attr_noexcept {
   mi_thread_init();
   mi_tld_t* const tld = _mi_thread_tld();
-  if (tld!=NULL) { tld->is_in_threadpool = true; }
+  if (tld==NULL || tld->is_in_threadpool) return;
+  tld->is_in_threadpool = true;
+  // update the theaps that were already created (at least the main theap by `mi_thread_init`)
+  mi_lock(&tld->theaps_lock) {
+    for (mi_theap_t* theap = tld->theaps; theap != NULL; theap = theap->tnext) {
+      _mi_theap_set_in_threadpool(theap);
+    }
+  }
 }
 
 

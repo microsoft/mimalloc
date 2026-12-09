@@ -91,10 +91,10 @@ terms of the MIT license. A copy of the license can be found in the file
   #define MAC_OS_X_VERSION_10_7   1070
   #endif
   #include <sys/sysctl.h>
+  #include <mach/mach.h>               // task_info
   #if MI_MTE && defined(VM_FLAGS_MTE) && defined(__has_include)
   #if __has_include(<os/security_config.h>)
   #include <os/security_config.h>   // os_security_config_get
-  #include <mach/mach.h>
   #include <mach/vm_map.h>          // vm_map (as `mach/mach_vm.h` is not supported on iOS)
   #define MI_UNIX_MACH_MTE  1
   #endif
@@ -256,8 +256,17 @@ static size_t unix_detect_large_page_size(void) {
   return large_page_size;
 }
 
-// Detect the virtual address bits (currently Linux/RISC-V only)
+// Detect the virtual address bits (currently Linux/RISC-V and Apple only)
 static size_t unix_detect_virtual_address_bits(void) {
+  #if defined(__APPLE__) && defined(TASK_VM_INFO_REV2_COUNT) && (MI_SIZE_SIZE >= 8)
+    // the address space can be much smaller than 47 bits (e.g. on iOS without extended virtual addressing)
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS &&
+        count >= TASK_VM_INFO_REV2_COUNT && info.max_address > 0) {
+      return mi_min(MI_MAX_VABITS, MI_SIZE_BITS - mi_clz((size_t)(info.max_address - 1)));
+    }
+  #endif
   #if defined(__riscv) || defined(_M_RISCV)
     #if defined(RISCV_HWPROBE_KEY_HIGHEST_VIRT_ADDRESS)
       struct riscv_hwprobe probe = { .key = RISCV_HWPROBE_KEY_HIGHEST_VIRT_ADDRESS, };
@@ -1060,10 +1069,6 @@ mi_msecs_t _mi_prim_clock_now(void) {
 #if defined(__unix__) || defined(__unix) || defined(unix) || defined(__APPLE__) || defined(__HAIKU__)
 #include <stdio.h>
 #include <sys/resource.h>
-
-#if defined(__APPLE__)
-#include <mach/mach.h>
-#endif
 
 #if defined(__HAIKU__)
 #include <kernel/OS.h>

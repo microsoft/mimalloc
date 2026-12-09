@@ -254,6 +254,15 @@ static void mi_theap_options_init(mi_theap_t* theap, mi_heap_t* heap) {
   theap->is_detached = (theap->tld->thread_id == MI_THREAD_ID_DETACHED);
 }
 
+// If we run as part of a thread pool it is better to not arbitrarily reclaim abandoned pages into our theap
+// (this is checked in `alloc/free.c:mi_free_try_collect_mt`), but abandoning is good in this case:
+// quarter the full page retain (possibly to 0) so blocked threads do not hold on to too much memory.
+void _mi_theap_set_in_threadpool(mi_theap_t* theap) {
+  if (theap->page_full_retain > 0) {
+    theap->page_full_retain = theap->page_full_retain / 4;
+  }
+}
+
 static void mi_theap_detach_from_tld(mi_theap_t* theap);
 static void mi_theap_free_mem(mi_theap_t* theap);
 
@@ -297,13 +306,7 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
   theap->guard_end = (MI_SECURE >= 5);  // 5 = guard page at the end of each page
 
   if (theap->tld->is_in_threadpool) {
-    // if we run as part of a thread pool it is better to not arbitrarily reclaim abandoned pages into our theap.
-    // this is checked in `alloc/free.c:mi_free_try_collect_mt`
-    // .. but abandoning is good in this case: quarter the full page retain (possibly to 0)
-    // (so blocked threads do not hold on to too much memory)
-    if (theap->page_full_retain > 0) {
-      theap->page_full_retain = theap->page_full_retain / 4;
-    }
+    _mi_theap_set_in_threadpool(theap);
   }
 
   // push on the thread local theaps list
