@@ -127,9 +127,10 @@ typedef struct mi_memid_s {
   bool          is_os_huge : 1;     // `true` if this OS allocation must be freed as huge OS pages
   bool          guard_front : 1;    // `true` if a page has a guard page in front of its blocks (see `arena/arena-page-alloc.c:mi_theap_page_guards`)
   bool          guard_end : 1;      // `true` if a page has a guard page right after its blocks
+  bool          is_reserved : 1;    // `true` if this OS allocation was explicitly reserved larger to grow in place
 } mi_memid_t;
 
-#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false /* os huge */, false, false /* guard front and end */ }
+#define MI_MEMID_INIT(kind)   {{{NULL,0,0}}, kind, true /* pinned */, true /* committed */, false /* zero */, false /* memtag */, false /* os huge */, false, false /* guard front and end */, false /* reserved */ }
 #define MI_MEMID_STATIC       MI_MEMID_INIT(MI_MEM_STATIC)
 
 

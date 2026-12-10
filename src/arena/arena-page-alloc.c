@@ -309,6 +309,7 @@ static uint8_t* mi_arenas_page_alloc_from_os(mi_heap_t* heap, size_t slice_count
     memid->initially_committed = true;  // so we don't commit again
     mi_memid_os_set_committed(memid, alloc_size);
   }
+  memid->is_reserved = (reserve_size > alloc_size);
 
   // and determine the page meta data
   mi_assert_internal(mi_is_aligned(start + align_offset,page_alignment));
@@ -343,6 +344,7 @@ static uint8_t* mi_arenas_page_alloc_from_os(mi_heap_t* heap, size_t slice_count
     return NULL;
   }
   memid->initially_committed = true;  // so we don't commit again
+  memid->is_reserved = true;
   mi_memid_os_set_committed(memid, alloc_size);
   *ppage_meta = NULL;
   return start;
@@ -863,9 +865,9 @@ static size_t mi_singleton_os_prefix(const mi_page_t* page) {
   return (mi_addr(mi_page_slice_start(page)) - mi_addr(page->memid.mem.os.base));
 }
 
-// Does an OS singleton have reserved (uncommitted) memory beyond its committed range?
+// Does an OS singleton have explicitly reserved memory beyond its committed range? (not just from rounding up the OS allocation size)
 bool _mi_arenas_page_has_reserve(const mi_page_t* page) {
-  return (mi_page_is_singleton(page) && page->memid.memkind == MI_MEM_OS &&
+  return (mi_page_is_singleton(page) && page->memid.memkind == MI_MEM_OS && page->memid.is_reserved &&
           mi_singleton_os_committed_end(page, mi_singleton_os_prefix(page)) < mi_memid_os_size(page->memid));
 }
 

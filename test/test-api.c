@@ -605,6 +605,16 @@ int main(void) {
     mi_free(r);
   };
 
+  CHECK_BODY("realloc-shrink-os") {  // an OS singleton has no reservation from rounding up its OS size, so it copies when shrinking much
+    const size_t size = mi_arena_max_object_size() + MI_MiB + 1;
+    uint8_t* p = (uint8_t*)mi_malloc(size);
+    result = (p != NULL);
+    if (result) { p[0] = 1; }
+    uint8_t* q = (result ? (uint8_t*)mi_realloc(p, MI_MiB) : NULL);
+    result = result && (q != NULL && q != p && q[0] == 1);
+    mi_free(q != NULL ? q : p);
+  };
+
   CHECK_BODY("realloc-grow-huge") {  // huge blocks may grow in place
     size_t size = 8*MI_MiB;
     uint8_t* p = (uint8_t*)mi_malloc_aligned(size, 64);
@@ -705,19 +715,21 @@ int main(void) {
   };
 
   CHECK_BODY("realloc-reserve-memtag") {  // a reserved block in OS memory or arena slices grows in place, keeping its memory tag until it is huge
+    const size_t reserve = (mi_arena_max_object_size()/2 < 16*MI_MiB ? mi_arena_max_object_size()/2 : 16*MI_MiB);  // fits in an arena
+    const size_t huge = reserve/2;
     mi_arena_id_t arena_id = NULL;
     result = (0 == mi_reserve_os_memory_ex(64*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
     for (int i = 0; i < 2 && result; i++) {
       mi_heap_t* const heap = (i == 0 ? mi_heap_new() : mi_heap_new_in_arena(arena_id));  // the OS is not allowed in an exclusive arena
-      uint8_t* const p = (heap != NULL ? (uint8_t*)mi_heap_malloc_reserve(heap, 1000, 16*MI_MiB) : NULL);
+      uint8_t* const p = (heap != NULL ? (uint8_t*)mi_heap_malloc_reserve(heap, 1000, reserve) : NULL);
       result = (p != NULL);
       if (result) { memset(p, 1, 1000); }
       uint8_t* const q = (result ? (uint8_t*)mi_heap_realloc(heap, p, 32*MI_KiB) : NULL);   // stays tagged
       result = result && (q != NULL && mem_has_vals(q, 1000, 1));
       if (result) { memset(q, 2, 32*MI_KiB); }
-      uint8_t* const r = (result ? (uint8_t*)mi_heap_realloc(heap, q, 8*MI_MiB) : NULL);   // huge and untagged
+      uint8_t* const r = (result ? (uint8_t*)mi_heap_realloc(heap, q, huge) : NULL);   // huge and untagged
       result = result && (r != NULL && mem_has_vals(r, 32*MI_KiB, 2) && mi_ptr_memtag(r) == 0);
-      if (result) { memset(r, 3, 8*MI_MiB); }
+      if (result) { memset(r, 3, huge); }
       #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
       result = result && (q == p && mi_addr(r) == mi_addr(p));
       #endif

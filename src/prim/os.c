@@ -556,6 +556,7 @@ bool _mi_os_try_extend(mi_subproc_t* subproc, mi_memid_t* memid, size_t committe
   }
   if (end > reserved) {
     memid->mem.os.psize = mi_memid_os_pages(end);
+    if (end > new_end) { memid->is_reserved = true; }
     mi_os_stat_counter_increase(subproc, page_os_extended, 1);
   }
   mi_memid_os_set_committed(memid, mi_memid_os_committed(*memid) + (new_end - committed_end));
