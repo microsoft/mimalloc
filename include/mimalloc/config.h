@@ -168,10 +168,10 @@ terms of the MIT license. A copy of the license can be found in the file
 #if !MI_FREE_IS_CHECKED && !MI_FREE_USE_PAGEMAP && !MI_CHERI
 #if MI_PAGE_META_IS_SEPARATED
 #define MI_PAGE_META_IS_ALIGNED         1
-#if MI_LIMITED_VA
-#define MI_PAGE_META_ALIGNED_CHUNKS     1               // 32 MiB alignment
+#if MI_LIMITED_VA || (MI_SIZE_SIZE <= 4)
+#define MI_PAGE_META_ALIGNED_CHUNKS     1               // 32 MiB alignment (8 MiB on 32-bit) to not exhaust the virtual address space
 #else
-#define MI_PAGE_META_ALIGNED_CHUNKS     MI_SIZE_SIZE    // 256 MiB alignment (32 MiB on 32-bit)
+#define MI_PAGE_META_ALIGNED_CHUNKS     MI_SIZE_SIZE    // 256 MiB alignment
 #endif
 #else
 #warning "cannot optimize free with alignment since the page meta data is not separated"
@@ -295,7 +295,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 #if MI_PAGE_META_IS_ALIGNED
 #define MI_PAGE_META_ALIGNED_COUNT    (MI_PAGE_META_ALIGNED_CHUNKS * MI_BCHUNK_BITS)
-#define MI_PAGE_META_ALIGNMENT        (MI_PAGE_META_ALIGNED_COUNT * MI_ARENA_SLICE_SIZE)  // 256 MiB (32 MiB on 32-bit)
+#define MI_PAGE_META_ALIGNMENT        (MI_PAGE_META_ALIGNED_COUNT * MI_ARENA_SLICE_SIZE)  // 256 MiB (32 MiB with limited VA, 8 MiB on 32-bit)
 #define MI_PAGE_META_ALIGNED_OFFSET   (MI_ARENA_GUARD_SLICES * MI_ARENA_SLICE_SIZE)       // offset of the page meta data in an aligned area
 #define MI_ARENA_ALIGNMENT            MI_PAGE_META_ALIGNMENT
 #else
