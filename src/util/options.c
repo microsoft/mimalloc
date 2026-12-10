@@ -247,6 +247,7 @@ static bool mi_option_has_size_in_kib(mi_option_t option) {
 // option value is stored in bytes as a `long` is enough.
 static bool mi_option_has_size_in_bytes(mi_option_t option) {
   return (option == mi_option_stats_merge_threshold ||
+          option == mi_option_guarded_min || option == mi_option_guarded_max || option == mi_option_guarded_sample_rate ||
           option == mi_option_profile_alloc_interval || option == mi_option_profile_inuse_interval || option == mi_option_profile_sample_rate);
 }
 

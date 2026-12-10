@@ -1436,7 +1436,7 @@ if (MI_BUILD_TESTS)
     if(MI_DEBUG_TSAN AND TEST_NAME STREQUAL "fork")
     # don't add as a test
     elseif(MI_GUARDED AND NOT (TEST_NAME STREQUAL "profile" OR TEST_NAME STREQUAL "pprof" OR TEST_NAME STREQUAL "stress-pprof"))
-    add_test(NAME test-${TEST_NAME} COMMAND ${CMAKE_COMMAND} -E env MIMALLOC_GUARDED_SAMPLE_RATE=1024 ${mi_test_runner} $<TARGET_FILE:mimalloc-test-${TEST_NAME}> ${mi_test_args})
+    add_test(NAME test-${TEST_NAME} COMMAND ${CMAKE_COMMAND} -E env MIMALLOC_GUARDED_SAMPLE_RATE=1KiB ${mi_test_runner} $<TARGET_FILE:mimalloc-test-${TEST_NAME}> ${mi_test_args})
     elseif(TEST_NAME STREQUAL "remap")
     add_test(NAME test-${TEST_NAME} COMMAND ${mi_test_runner} $<TARGET_FILE:mimalloc-test-${TEST_NAME}> ${mi_test_args})
     elseif(TEST_NAME STREQUAL "stress-heaps")

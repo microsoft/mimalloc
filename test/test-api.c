@@ -26,6 +26,7 @@ we therefore test the API over various inputs. Please add more tests :-)
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <string.h>
@@ -884,6 +885,13 @@ int main(void) {
     }
     mi_free(shared_ptr);
   }
+
+  #if MI_GUARDED
+  CHECK_BODY("guarded-sample-rate-size-suffix") {  // ctest sets the sample rate as `1KiB`
+    const char* rate = getenv(MI_ENV_OPTION_PREFIX "GUARDED_SAMPLE_RATE");
+    result = (rate == NULL || strcmp(rate, "1KiB") != 0 || mi_option_get(mi_option_guarded_sample_rate) == 1024);
+  }
+  #endif
 
   // ---------------------------------------------------
   // Small allocations
