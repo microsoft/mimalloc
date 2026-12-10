@@ -289,9 +289,10 @@ static inline void* mi_ptr_unpack(const void* auth, mi_addr_tagged_t addrt) {
 #endif
 #endif
 
-// Always use the page map in `mi_free` on CHERI as we cannot derive the page meta-data from a (bounded) user pointer,
-// and on WebAssembly as it cannot do large aligned allocations well (needed for aligned page meta-data).
-#if (MI_CHERI || defined(__wasi__) || defined(__EMSCRIPTEN__)) && !defined(MI_FREE_USE_PAGEMAP)
+// Use the page map in `mi_free` by default on CHERI as we cannot derive the page meta-data from a (bounded) user pointer,
+// on WebAssembly as it cannot do large aligned allocations well (needed for aligned page meta-data), and on 32-bit
+// systems to not exhaust the virtual address space with aligned OS allocations.
+#if (MI_CHERI || defined(__wasi__) || defined(__EMSCRIPTEN__) || (MI_SIZE_SIZE <= 4)) && !defined(MI_FREE_USE_PAGEMAP)
 #define MI_FREE_USE_PAGEMAP  1
 #endif
 
