@@ -281,6 +281,10 @@ We have 4 models:
     on a first access to a thread local (and recurse in the MI_TLS_MODEL_LOCAL).
     This goes wrong though if the OS or a library uses the same fixed slot, and also
     prevents multiple instances of mimalloc in the same process.
+    On pthreads platforms this model does not use `__thread`, so it can be used
+    when mimalloc is embedded in a libc: define `MI_PRIM_THREAD_POINTER()` to return the
+    thread structure, and `MI_TLS_MODEL_FIXED_DEFAULT`/`_CACHED` as the indices of two
+    pointer fields in it (that must be `NULL` when a thread starts).
 
 - MI_TLS_MODEL_WIN32: use a dynamically allocated slot with TlsAlloc. (default on Windows)
     We use TlsAlloc'd slot. First tries to use one of the "direct" first 64 slots which

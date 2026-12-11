@@ -48,7 +48,7 @@ static const mi_thread_locals_t mi_thread_locals_empty = mi_init_struct_zero;
   initially `NULL` (where `name_get` returns the `initval` instead).
 ----------------------------------------------------------- */
 
-#if MI_USE_PTHREADS && (MI_TLS_MODEL_PTHREADS || defined(__APPLE__))   // macOS has fast pthreads
+#if MI_USE_PTHREADS && (MI_TLS_MODEL_PTHREADS || MI_TLS_MODEL_FIXED || defined(__APPLE__))   // macOS has fast pthreads; the fixed model avoids `__thread` (e.g. when embedded in a libc)
 #define MI_USE_OS_KEYS          1
 typedef pthread_key_t           mi_os_key_t;
 #define MI_OS_KEY_INVALID       MI_PTHREAD_KEY_INVALID
@@ -71,7 +71,6 @@ typedef DWORD                   mi_os_key_t;
   static inline tp   name##_get(void)     { tp result = name##_peek(); return (result!=NULL ? result : initval); } \
   static inline bool name##_set(tp val)   { return mi_os_key_set(&__##name##_key,mi_ptr_signed_as_ptr(void,mi_tls_sign(val,tag))); } \
   static inline void name##_delete(void)  { mi_os_key_delete(&__##name##_key); }
-
 #else
 // Direct thread locals
 #define mi_define_thread_local(tp,name,initval,tag) \
