@@ -45,6 +45,8 @@ opt_arch = []
 mte = []
 # sign internal pointers with pointer authentication (PAC) and require it at runtime (aarch64 Linux, Android, and macOS only; as cmake `-DMI_PAC=ON`)
 pac = []
+# expose the experimental profiling API as `mimalloc_sys::profile` (may change in minor releases; does not change the build)
+profile = []
 
 [build-dependencies]
 cc = "1.2"

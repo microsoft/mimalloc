@@ -1563,8 +1563,8 @@ if (MI_BUILD_TESTS)
   find_program(MI_CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{HOME}/.cargo/bin")
   if(MI_CARGO AND NOT (CMAKE_CROSSCOMPILING OR MI_DEBUG_TSAN OR MI_DEBUG_UBSAN OR (MI_TRACK STREQUAL "ASAN")))
     message(STATUS "Add Rust crate tests (using ${MI_CARGO})")
-    set(mi_cargo_args test --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/contrib/rust/Cargo.toml"
-                           --target-dir "${CMAKE_CURRENT_BINARY_DIR}/rust" "$<IF:$<CONFIG:Debug>,--features=debug,--release>")
+    set(mi_cargo_args test --workspace --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/contrib/rust/Cargo.toml"
+                           --target-dir "${CMAKE_CURRENT_BINARY_DIR}/rust" --features=profile "$<IF:$<CONFIG:Debug>,--features=debug,--release>")
     if(MI_SECURE)
       list(APPEND mi_cargo_args --features=secure)
     endif()

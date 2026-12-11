@@ -9,6 +9,7 @@ terms of the MIT license. A copy of the license can be found in the file
 //!
 //! See the C header for the documentation of each function. This crate builds and
 //! links the mimalloc C library; see the `mimalloc` crate for the global allocator.
+//! The experimental profiling API (`mimalloc-profile.h`) is in [`profile`] (with the `profile` feature).
 #![no_std]
 #![allow(non_camel_case_types, non_upper_case_globals)]
 
@@ -119,6 +120,9 @@ pub const mi_option_arena_purge_immediate_size: mi_option_t = 53;
 /// Use memory tagging (MTE) if available (with the `mte` feature): 0=off, 1=on (default), and on Linux 2=sync, 3=async, 4=preferred tag check mode.
 pub const mi_option_mte: mi_option_t = 54;
 pub const _mi_option_last: mi_option_t = 55;
+
+#[cfg(feature = "profile")]
+pub mod profile;
 
 extern "C" {
     // standard malloc interface

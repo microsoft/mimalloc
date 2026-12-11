@@ -34,6 +34,8 @@ win_direct_tls = ["mimalloc-sys/win_direct_tls"]
 opt_arch = ["mimalloc-sys/opt_arch"]
 mte = ["mimalloc-sys/mte"]
 pac = ["mimalloc-sys/pac"]
+# expose the experimental profiling API as `mimalloc::sys::profile`
+profile = ["mimalloc-sys/profile"]
 # implement `core::alloc::Allocator` on nightly compilers before Rust 1.100 (where it is stable)
 nightly = []
 # for compatibility with the `mimalloc` crate of mimalloc_rust (the full API is always available)

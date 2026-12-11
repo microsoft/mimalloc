@@ -64,11 +64,12 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", feat
 | `opt_arch`          | Architecture specific optimizations (as `-DMI_OPT_ARCH=ON`) |
 | `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only (where macOS also needs the MTE entitlement); as `-DMI_MTE=ON`, which also enables PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
 | `pac`               | Sign internal pointers with pointer authentication; requires PAC support at runtime (aarch64 Linux, Android, and Apple only; as `-DMI_PAC=ON`) |
+| `profile`           | Experimental: expose the raw profiling API (`mimalloc-profile.h`) as `sys::profile`; it may change in minor releases (does not change the build) |
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
 | `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
-All features except `nightly` are build options of the C library in `mimalloc-sys`
-(and are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
+All features except `nightly` and `profile` are build options of the C library in `mimalloc-sys`
+(and all are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
 If several `secure*` features are enabled, the highest level is used.
 
 Architecture optimizations are also enabled automatically if the Rust target features
@@ -121,7 +122,7 @@ The `mimalloc` crate provides:
 - `Heap`: first-class heaps that can be shared between threads; dropping a heap
   keeps its live blocks valid (`Heap::destroy` frees them all at once).
 - `Arena`: reserve memory for heaps that only allocate in it (see [Arenas](#arenas)).
-- `sys`: the raw C API (`mimalloc.h`).
+- `sys`: the raw C API (`mimalloc.h`, and the experimental `mimalloc-profile.h` as `sys::profile` with the `profile` feature).
 - Both `MiMalloc` and `&Heap` implement `core::alloc::Allocator` on Rust 1.100+
   (or on an older nightly with the `nightly` feature). For speed, `allocate` returns the
   requested size instead of the full usable size; to use the full capacity, request
@@ -201,7 +202,7 @@ on internal entry points such as `mi_wmalloc_small` and `MI_SMALL_SIZE_MAX`.
 ## Testing
 
 ```sh
-cargo test --workspace
+cargo test --workspace --features profile
 cargo test --release --features secure
 cargo test --features debug,override
 cargo +nightly test --features nightly
