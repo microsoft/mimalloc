@@ -307,7 +307,7 @@ static inline void* mi_ptr_unpack(const void* auth, mi_addr_tagged_t addrt) {
 #endif
 #elif defined(__wasm__) || defined(__EMSCRIPTEN__) || defined(__wasi__)
 #define MI_OS_PROBABLE_PAGE_SIZE  (64*MI_KiB) // fixed WebAssembly page size
-#elif defined(PAGE_SIZE)                      // only defined if constant (FreeBSD, musl on x86, bionic without flexible page sizes, ...)
+#elif defined(PAGE_SIZE) && !MI_LIBC_MUSL     // only defined if constant (FreeBSD, bionic without flexible page sizes, ...) (but not when building musl itself)
 #define MI_OS_PROBABLE_PAGE_SIZE  PAGE_SIZE
 #elif defined(__linux__) && (defined(__powerpc64__) || defined(__ppc64__) || defined(__PPC64__))
 #define MI_OS_PROBABLE_PAGE_SIZE  (64*MI_KiB) // default for ppc64(le) distributions

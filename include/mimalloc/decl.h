@@ -64,7 +64,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #define mi_prefetch_read(p)     __builtin_prefetch(p, 0, 3)
 #define mi_opaque(x)            __asm("" : "+r"(x))   // hide the value of `x` from the compiler (e.g. to prevent load pairing)
 #define mi_decl_cold            __attribute__((cold))
-#define mi_decl_weak            __attribute__((weak))
+#define mi_decl_weak            __attribute__((__weak__))
 #define mi_assume_aligned(p,sz) __builtin_assume_aligned(p,sz)
 #if defined(__APPLE__) && defined(__aarch64__) && defined(__has_attribute)
 #if __has_attribute(patchable_function_entry)

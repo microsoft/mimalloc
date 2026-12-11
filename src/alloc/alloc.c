@@ -1182,13 +1182,13 @@ typedef void (*std_new_handler_t)(void);
 
 #if defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
 // weak reference: only non-NULL if the C++ runtime is linked in
-extern std_new_handler_t _ZSt15get_new_handlerv(void) __attribute__((weak));
+extern std_new_handler_t _ZSt15get_new_handlerv(void) __attribute__((__weak__));
 static std_new_handler_t mi_get_new_handler(void) {
   return (_ZSt15get_new_handlerv != NULL ? _ZSt15get_new_handlerv() : NULL);
 }
 #elif defined(__GNUC__) || defined(__clang__)
 // weak definition, as a weak reference to an absent symbol fails to link on macOS and Windows
-std_new_handler_t __attribute__((weak)) _ZSt15get_new_handlerv(void) {
+std_new_handler_t __attribute__((__weak__)) _ZSt15get_new_handlerv(void) {
   return NULL;
 }
 static std_new_handler_t mi_get_new_handler(void) {
