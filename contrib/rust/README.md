@@ -37,9 +37,9 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", feat
   [profile.release]
   lto = "thin"
   ```
-- Optimize mimalloc in debug builds too (the C library is compiled as part of `mimalloc-sys`):
+- Optimize mimalloc in debug builds too (the C library is compiled as part of `libmimalloc-sys`):
   ```toml
-  [profile.dev.package.mimalloc-sys]
+  [profile.dev.package.libmimalloc-sys]
   opt-level = 3
   ```
 - Use the `opt_arch` feature (or `-C target-cpu=native`) for architecture specific optimizations.
@@ -68,7 +68,7 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", feat
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
 | `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
-All features except `nightly` and `profile` are build options of the C library in `mimalloc-sys`
+All features except `nightly` and `profile` are build options of the C library in `libmimalloc-sys`
 (and all are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
 If several `secure*` features are enabled, the highest level is used.
 
@@ -113,7 +113,7 @@ mimalloc::option_set_enabled(sys::mi_option_show_stats, true);
 
 As usual for Rust FFI bindings, the bindings are split into two crates:
 
-- `mimalloc-sys` (in `sys/`): builds and links the C library and has the raw C API.
+- `libmimalloc-sys` (in `sys/`): builds and links the C library and has the raw C API.
 - `mimalloc`: the global allocator, heaps, and safe helpers (with the raw API re-exported as `mimalloc::sys`).
 
 The `mimalloc` crate provides:
@@ -181,7 +181,7 @@ let heap = Heap::new_in_arena(arena);
 
 ## Building and publishing
 
-The C sources are found by `mimalloc-sys` in the following order:
+The C sources are found by `libmimalloc-sys` in the following order:
 1. The `MIMALLOC_SRC_DIR` environment variable.
 2. A vendored `mimalloc/` directory next to `sys/Cargo.toml` (with `include/`, `src/`, and `LICENSE`).
 3. The enclosing repository (`../../..` from `sys/`).
@@ -193,10 +193,9 @@ For a local checkout of this repository, use a path dependency:
 mimalloc = { path = ".../mimalloc/contrib/rust" }
 ```
 
-To publish crates based on these, copy `contrib/rust`, vendor the sources into
-`sys/mimalloc/` (`cp -r ../../include ../../src ../../LICENSE sys/mimalloc/`), and rename both
-packages (the names `mimalloc` and `mimalloc-sys` are already taken on crates.io). The
-`mimalloc` crate depends on the exact version of `mimalloc-sys` as its fast paths depend
+To publish the crates, first vendor the sources into `sys/mimalloc/`
+(`cp -r ../../include ../../src ../../LICENSE sys/mimalloc/`). The
+`mimalloc` crate depends on the exact version of `libmimalloc-sys` as its fast paths depend
 on internal entry points such as `mi_wmalloc_small` and `MI_SMALL_SIZE_MAX`.
 
 ## Testing

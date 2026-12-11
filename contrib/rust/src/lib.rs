@@ -30,7 +30,7 @@ mod arena;
 #[cfg(any(feature = "nightly", allocator_api_stable))]
 pub use allocator::MiMallocExcess;
 mod heap;
-pub use mimalloc_sys as sys;
+pub use libmimalloc_sys as sys;
 
 pub use arena::{Arena, ExternalMemory, ReserveOptions};
 pub use heap::Heap;

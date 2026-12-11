@@ -8,7 +8,7 @@ terms of the MIT license. A copy of the license can be found in the file
 // Check the bindings against the C headers they are built from.
 
 use core::ffi::c_void;
-use mimalloc_sys::*;
+use libmimalloc_sys::*;
 use std::collections::HashMap;
 
 const SOURCES: [&str; 2] = [
@@ -144,6 +144,18 @@ fn constants_match_headers() {
             .map(|(name, value)| format!("{name} = {value}, but in C: {:?}", c.get(name)))
             .collect(),
     );
+}
+
+#[test]
+fn version_matches_crate() {
+    let v = MI_MALLOC_VERSION;
+    let crate_version = [
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH"),
+    ];
+    let c_version = format!("{}.{}.{}", v / 10000, v / 100 % 100, v % 100);
+    assert_eq!(crate_version.join("."), c_version);
 }
 
 #[test]

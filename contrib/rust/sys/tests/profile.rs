@@ -8,8 +8,8 @@ terms of the MIT license. A copy of the license can be found in the file
 
 use core::ffi::c_void;
 use core::ptr::null_mut;
-use mimalloc_sys::profile::*;
-use mimalloc_sys::*;
+use libmimalloc_sys::profile::*;
+use libmimalloc_sys::*;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 // A profiler with user fields after the `mi_profiler_t`.

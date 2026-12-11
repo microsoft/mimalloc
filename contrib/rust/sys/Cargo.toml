@@ -5,7 +5,7 @@
 # "LICENSE" at the root of this distribution.
 # -----------------------------------------------------------------------------
 [package]
-name = "mimalloc-sys"
+name = "libmimalloc-sys"
 version = "3.7.3"
 edition = "2021"
 rust-version = "1.65"
@@ -45,7 +45,7 @@ opt_arch = []
 mte = []
 # sign internal pointers with pointer authentication (PAC) and require it at runtime (aarch64 Linux, Android, and macOS only; as cmake `-DMI_PAC=ON`)
 pac = []
-# expose the experimental profiling API as `mimalloc_sys::profile` (may change in minor releases; does not change the build)
+# expose the experimental profiling API as `libmimalloc_sys::profile` (may change in minor releases; does not change the build)
 profile = []
 
 [build-dependencies]
