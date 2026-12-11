@@ -89,6 +89,12 @@ fn main() {
     println!("cargo:include={}", include.display());
     println!("cargo:INCLUDE_DIR={}", include.display()); // compatibility
 
+    // for `tests/c_api.rs` (without a `MIMALLOC_` prefix as that would be an unknown option at runtime)
+    println!(
+        "cargo:rustc-env=RUST_MIMALLOC_INCLUDE_DIR={}",
+        include.display()
+    );
+
     let var = |name: &str| env::var(name).unwrap_or_default();
     let target_os = var("CARGO_CFG_TARGET_OS");
     let target_env = var("CARGO_CFG_TARGET_ENV");

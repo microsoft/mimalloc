@@ -16,6 +16,8 @@ terms of the MIT license. A copy of the license can be found in the file
 use core::ffi::{c_char, c_int, c_long, c_ulonglong, c_void};
 
 pub const MI_MALLOC_VERSION: c_int = 30703;
+/// The version of the statistics (as `"stat_version"` in the JSON output).
+pub const MI_STAT_VERSION: c_int = 7;
 pub const MI_SMALL_WSIZE_MAX: usize = 128;
 pub const MI_SMALL_SIZE_MAX: usize = MI_SMALL_WSIZE_MAX * core::mem::size_of::<usize>();
 
@@ -119,7 +121,9 @@ pub const mi_option_stats_merge_threshold: mi_option_t = 52;
 pub const mi_option_arena_purge_immediate_size: mi_option_t = 53;
 /// Use memory tagging (MTE) if available (with the `mte` feature): 0=off, 1=on (default), and on Linux 2=sync, 3=async, 4=preferred tag check mode.
 pub const mi_option_mte: mi_option_t = 54;
-pub const _mi_option_last: mi_option_t = 55;
+pub const mi_option_remap_threshold: mi_option_t = 55;
+pub const mi_option_os_extend: mi_option_t = 56;
+pub const _mi_option_last: mi_option_t = 57;
 
 #[cfg(feature = "profile")]
 pub mod profile;
