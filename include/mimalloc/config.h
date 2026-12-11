@@ -388,7 +388,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // In secure mode, delay the reuse of blocks freed in a page until at least `capacity / MI_SECURE_REUSE_DELAY` blocks are free
 #if !defined(MI_SECURE_REUSE_DELAY)
-#if MI_SECURE>=2
+#if MI_SECURE>=4
 #define MI_SECURE_REUSE_DELAY       8
 #else
 #define MI_SECURE_REUSE_DELAY       0
@@ -402,7 +402,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // In secure mode, when freed blocks become available for reuse again, hold back a random number (between 1 and
 // `MI_SECURE_HOLD_BACK`) of the most recently freed ones until the next time (if `MI_SECURE_HOLD_BACK > 0`).
-#if !defined(MI_SECURE_HOLD_BACK) && MI_SECURE>=2
+#if !defined(MI_SECURE_HOLD_BACK) && MI_SECURE>=4
 #define MI_SECURE_HOLD_BACK         16
 #endif
 

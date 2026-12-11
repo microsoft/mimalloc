@@ -724,8 +724,6 @@ is still relatively small (usually less than 10%, but can be 60% slower on synth
 - Uses slightly stronger list encoding (and with [PAC](#pointer-authentication-pac), the encoding uses hardware keys).
 - The free lists are initialized in a random order and allocation randomly chooses between extension and reuse within a page to
   mitigate against attacks that rely on a predictable allocation order.
-- Reuse of freed blocks is delayed (until 1/8th of a page is free) and a random number of the most recently
-  freed blocks is held back, making it harder to reclaim a just-freed block (to exploit a use-after-free).
 
 With `ON`, performance and memory usage is impacted a bit more (usually less than 25%, but can be 2 to 3x slower):
 
@@ -733,6 +731,8 @@ With `ON`, performance and memory usage is impacted a bit more (usually less tha
   and also to immediately detect double frees.
 - On free, the first 1KiB of a block is zero'd.
 - Free lists are randomized more to make allocation order less predictable.
+- Reuse of freed blocks is delayed (until 1/8th of a page is free) and a random number of the most recently
+  freed blocks is held back, making it harder to reclaim a just-freed block (to exploit a use-after-free).
 - Purged pages are protected and fault on an access.
 - The mimalloc library is build as `mimalloc-secure`.
 

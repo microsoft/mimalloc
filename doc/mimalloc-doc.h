@@ -2878,8 +2878,6 @@ memory impact is still relatively small (usually less than 10%, but can be 2x sl
   the start of their block.
 - Free lists are initialized in random order, and allocation randomly chooses between
   extension and reuse within a page to make allocation order less predictable.
-- Reuse of freed blocks is delayed until one eighth of a page is free, and a random
-  number of recently freed blocks is held back to make reclaiming a just-freed block harder.
 
 With `ON`, performance and memory usage are impacted further
 (usually less than 25%, but can be 2 to 3x slower):
@@ -2889,6 +2887,8 @@ With `ON`, performance and memory usage are impacted further
 - Some use-after-free accesses that modify the first word of a block are detected.
 - The first 1 KiB of a block is zeroed on free.
 - Free lists are randomized further.
+- Reuse of freed blocks is delayed until one eighth of a page is free, and a random
+  number of recently freed blocks is held back to make reclaiming a just-freed block harder.
 - The library is built as `mimalloc-secure`.
 
 The `FULL` mode additionally places a guard page at the end of each mimalloc page
