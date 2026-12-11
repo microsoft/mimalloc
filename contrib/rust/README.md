@@ -1,15 +1,18 @@
-# mimalloc for Rust
+# Mimalloc for Rust
 
-Rust bindings for [mimalloc](https://github.com/microsoft/mimalloc), a fast general purpose
-allocator, built directly from the mimalloc sources in this repository.
+A drop-in global allocator wrapper around the [mimalloc](https://github.com/microsoft/mimalloc) allocator,
+a general purpose, performance oriented allocator built by Microsoft.
 
-## Quick start
+The original crate was created and maintained from 2019 to 2026 by [Octavian](https://github.com/octavonce) at
+[purpleprotocol](https://github.com/purpleprotocol/mimalloc_rust).
+
+## Usage
 
 Add the dependency to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3" }
+mimalloc = "3"
 ```
 
 and use it as the global allocator:
@@ -22,12 +25,17 @@ static GLOBAL: MiMalloc = MiMalloc;
 ```
 
 That is all: every allocation in your program (including `std`) now goes through mimalloc.
+
 To use the basic security mitigations as well, enable a feature:
 
 ```toml
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", features = ["secure_basic"] }
+mimalloc = { version = "3", features = ["secure_basic"] }
 ```
+
+This adds guard pages, randomization, encoded free lists, and double-free detection.
+Read more about the security levels [here](https://github.com/microsoft/mimalloc#secure-mode).
+
 
 ## Performance tips
 
@@ -47,6 +55,7 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", feat
   clang (matching the LLVM version of `rustc`) using `CC=clang CFLAGS=-flto=thin` and
   `RUSTFLAGS=-Clinker-plugin-lto` (see the `rustc` [linker-plugin-lto](https://doc.rust-lang.org/rustc/linker-plugin-lto.html) documentation).
 
+
 ## Options
 
 ### Build features
@@ -54,22 +63,22 @@ mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", feat
 | Feature             | Description |
 |---------------------|-------------|
 | `secure`            | Full security mitigations (as `-DMI_SECURE=ON`) |
-| `secure_basic`      | Cheap security mitigations: guard pages, randomization, encoded free lists, double free detection (as `-DMI_SECURE=BASIC`) |
-| `secure_checked`    | `secure_basic` plus validated free pointers and randomized free lists (as `-DMI_SECURE=CHECKED`) |
+| `secure_basic`      | Basic security mitigations: guard pages, randomization, encoded free lists, double free detection (as `-DMI_SECURE=BASIC`) |
+| `secure_checked`    | `secure_basic` plus `mi_free` validates pointers and randomized free lists (as `-DMI_SECURE=CHECKED`) |
 | `override`          | Also override `malloc`, `free`, etc. in the final binary |
 | `debug`             | Build mimalloc with assertions and internal checks |
 | `debug_in_debug`    | As `debug`, but only when `debug_assertions` are on |
 | `local_dynamic_tls` | Use the local-dynamic TLS model (for dynamically loaded libraries) |
 | `no_thp`            | Disable transparent huge pages by default on Linux |
 | `opt_arch`          | Architecture specific optimizations (as `-DMI_OPT_ARCH=ON`) |
-| `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only (where macOS also needs the MTE entitlement); as `-DMI_MTE=ON`, which also enables PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
+| `mte`               | Memory tagging; requires MTE support at runtime (aarch64 Linux, Android, and Apple only, where macOS also needs the MTE entitlement; as `-DMI_MTE=ON`, which also enables `secure_checked` and PAC unless `MIMALLOC_DEFINES="MI_PAC=0"`) |
 | `pac`               | Sign internal pointers with pointer authentication; requires PAC support at runtime (aarch64 Linux, Android, and Apple only; as `-DMI_PAC=ON`) |
 | `profile`           | Experimental: expose the raw profiling API (`mimalloc-profile.h`) as `sys::profile`; it may change in minor releases (does not change the build) |
 | `nightly`           | `Allocator` support on nightly compilers before Rust 1.100 (`mimalloc` only) |
 | `win_direct_tls`    | Advanced: use only the direct TLS slots on Windows; this only works if the program uses less than 64 TLS slots in total (as `-DMI_WIN_DIRECT_TLS=ON`) |
 
 All features except `nightly` and `profile` are build options of the C library in `libmimalloc-sys`
-(and all are forwarded by `mimalloc`). Feature `mte` does not need a separate `secure` or `pac` (but encompasses it).
+(and all are forwarded by `mimalloc`). The `mte` feature already includes `secure_checked` and `pac`.
 If several `secure*` features are enabled, the highest level is used.
 
 Architecture optimizations are also enabled automatically if the Rust target features
@@ -79,7 +88,7 @@ Features can be enabled per target, e.g. to only override `malloc` on Linux:
 
 ```toml
 [target.'cfg(target_os = "linux")'.dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3", features = ["override"] }
+mimalloc = { version = "3", features = ["override"] }
 ```
 
 Other build options can be passed as C defines in the `MIMALLOC_DEFINES` environment
@@ -113,7 +122,7 @@ mimalloc::option_set_enabled(sys::mi_option_show_stats, true);
 
 As usual for Rust FFI bindings, the bindings are split into two crates:
 
-- `libmimalloc-sys` (in `sys/`): builds and links the C library and has the raw C API.
+- `libmimalloc-sys`: builds and links the C library and has the raw C API.
 - `mimalloc`: the global allocator, heaps, and safe helpers (with the raw API re-exported as `mimalloc::sys`).
 
 The `mimalloc` crate provides:
@@ -179,12 +188,45 @@ let heap = Heap::new_in_arena(arena);
   aligned to `Arena::min_alignment()` (256 MiB on 64-bit, or 64 KiB with the `secure` or `secure_checked` feature),
   so memory at an unaligned address needs `max(min_size, min_alignment) + min_alignment` bytes.
 
+## Migrating from mimalloc 0.1
+
+Version 3 of the `mimalloc` and `libmimalloc-sys` crates is maintained in the mimalloc repository
+and succeeds the 0.1 versions from [mimalloc_rust](https://github.com/purpleprotocol/mimalloc_rust).
+Using `MiMalloc` as the global allocator works as before. Other changes:
+
+- Update `mimalloc` and `libmimalloc-sys` together: both link the C library, so a 0.1 and a
+  3 version cannot be used in the same build.
+- mimalloc v3 is always used: the `v2` feature is ignored (use `mimalloc = "0.1"` for v2).
+  The `extended` and `arena` features are ignored as well, as the full API is always available.
+- `MiMalloc::stats_json()` is now `mimalloc::stats_json()`, which returns an `Option<MiString>`
+  (that dereferences to a `str`).
+- In `libmimalloc-sys`:
+  - `mi_rezalloc` and `mi_recalloc` (and their `heap` and `aligned` variants) take the old size
+    (or count) of the block as an extra argument after the pointer.
+  - The callback types (like `mi_output_fun`) are plain function types, and the functions take
+    an `Option` of them.
+  - `mi_is_in_heap_region` is deprecated in favor of `mi_any_heap_contains`.
+  - Other deprecated functions are not bound: use `mi_any_heap_contains` instead of
+    `mi_check_owned`, `mi_stats_print_out` (or `mi_heap_stats_print_out`) instead of
+    `mi_stats_print` and `mi_thread_stats_print_out`, and the `mi_option_allow_large_os_pages` and
+    `mi_option_disallow_os_alloc` options instead of `mi_option_large_os_pages` and
+    `mi_option_limit_os_alloc`.
+
+
+<!--
 ## Building and publishing
 
 The C sources are found by `libmimalloc-sys` in the following order:
 1. The `MIMALLOC_SRC_DIR` environment variable.
 2. A vendored `mimalloc/` directory next to `sys/Cargo.toml` (with `include/`, `src/`, and `LICENSE`).
 3. The enclosing repository (`../../..` from `sys/`).
+
+To use a release directly from the repository, use a git dependency:
+
+```toml
+[dependencies]
+mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.3" }
+```
 
 For a local checkout of this repository, use a path dependency:
 
@@ -193,9 +235,11 @@ For a local checkout of this repository, use a path dependency:
 mimalloc = { path = ".../mimalloc/contrib/rust" }
 ```
 
-To publish the crates, first vendor the sources into `sys/mimalloc/`
-(`cp -r ../../include ../../src ../../LICENSE sys/mimalloc/`). The
-`mimalloc` crate depends on the exact version of `libmimalloc-sys` as its fast paths depend
+To publish the crates, use `bin/rust-release.sh` (after tagging the release). This stages the
+crates with the C sources vendored into `sys/mimalloc/`, packages them, tests the packaged crates and
+uses them in a small program, runs `cargo semver-checks` against the latest version on crates.io,
+and shows how to try out the packaged crates in another project and the commands to publish them.
+The `mimalloc` crate depends on the exact version of `libmimalloc-sys` as its fast paths depend
 on internal entry points such as `mi_wmalloc_small` and `MI_SMALL_SIZE_MAX`.
 
 ## Testing
@@ -230,3 +274,4 @@ or, to use it for every build of a project, in `.cargo/config.toml`:
 MIMALLOC_ENV_PREFIX = "MYAPP"
 ```
 
+-->

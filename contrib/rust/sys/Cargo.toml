@@ -16,7 +16,7 @@ keywords = ["mimalloc", "allocator", "malloc", "ffi"]
 categories = ["memory-management", "external-ffi-bindings", "no-std"]
 links = "mimalloc"
 # a published crate should vendor the C sources in `mimalloc/` (see the readme)
-include = ["/src", "/build.rs", "/README.md", "/mimalloc/LICENSE", "/mimalloc/include", "/mimalloc/src"]
+include = ["/src", "/tests", "/build.rs", "/README.md", "/mimalloc/LICENSE", "/mimalloc/include", "/mimalloc/src"]
 
 [features]
 default = []

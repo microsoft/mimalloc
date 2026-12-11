@@ -250,6 +250,8 @@ extern "C" {
     pub fn mi_heap_of(p: *const c_void) -> *mut mi_heap_t;
     pub fn mi_heap_contains(heap: *const mi_heap_t, p: *const c_void) -> bool;
     pub fn mi_any_heap_contains(p: *const c_void) -> bool;
+    #[deprecated(note = "use `mi_any_heap_contains`")]
+    pub fn mi_is_in_heap_region(p: *const c_void) -> bool;
 
     pub fn mi_heap_malloc(heap: *mut mi_heap_t, size: usize) -> *mut c_void;
     pub fn mi_heap_zalloc(heap: *mut mi_heap_t, size: usize) -> *mut c_void;
