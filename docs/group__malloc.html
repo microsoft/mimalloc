@@ -385,7 +385,7 @@ mi_zallocn() </dd></dl>
 </div><div class="memdoc">
 
 <p>Re-allocate memory to <em class="arg">newsize</em> bytes. </p>
-<dl class="params"><dt>Parameters</dt><dd>
+<p>In <b>v3</b>, a non-NULL <em class="arg">p</em> must belong to the current default heap; otherwise this returns NULL with errno set to EINVAL. </p><dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">p</td><td>pointer to previously allocated memory (or <em class="arg">NULL</em>). </td></tr>
     <tr><td class="paramname">newsize</td><td>the new required size in bytes. </td></tr>
