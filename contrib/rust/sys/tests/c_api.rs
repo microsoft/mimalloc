@@ -10,12 +10,24 @@ terms of the MIT license. A copy of the license can be found in the file
 use core::ffi::c_void;
 use libmimalloc_sys::*;
 use std::collections::HashMap;
+use std::mem::{align_of, size_of, MaybeUninit};
 
-const SOURCES: [&str; 2] = [
+const SOURCES: [&str; 4] = [
     include_str!("../src/lib.rs"),
+    include_str!("../src/bindings.rs"),
     include_str!("../src/profile.rs"),
+    include_str!("../src/profile_bindings.rs"),
 ];
 const HEADERS: [&str; 3] = ["mimalloc.h", "mimalloc-stats.h", "mimalloc-profile.h"];
+
+fn c_int(value: &str) -> Option<i64> {
+    value
+        .trim()
+        .trim_matches(&['(', ')'][..])
+        .trim_end_matches(['u', 'U', 'l', 'L'])
+        .parse()
+        .ok()
+}
 
 fn is_ident(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
@@ -55,7 +67,8 @@ fn c_consts(hdr: &str) -> HashMap<&str, i64> {
         if let Some(def) = line.trim().strip_prefix("#define ") {
             let mut parts = def.split_whitespace();
             if let (Some(name), Some(value)) = (parts.next(), parts.next()) {
-                if let Ok(v) = value.trim_matches(&['(', ')'][..]).parse() {
+                let value = value.trim();
+                if let Some(v) = c_int(value).or_else(|| map.get(value).copied()) {
                     map.insert(name, v);
                 }
             }
@@ -69,7 +82,13 @@ fn c_consts(hdr: &str) -> HashMap<&str, i64> {
         let mut next = 0;
         for entry in body.split(',').map(str::trim).filter(|e| !e.is_empty()) {
             let (name, value) = match entry.split_once('=') {
-                Some((name, value)) => (name.trim(), value.trim().parse().ok()),
+                Some((name, value)) => {
+                    let value = value.trim();
+                    (
+                        name.trim(),
+                        c_int(value).or_else(|| map.get(value).copied()),
+                    )
+                }
                 None => (entry, Some(next)),
             };
             if let Some(v) = value {
@@ -176,15 +195,83 @@ fn options_are_bound() {
 fn functions_are_declared() {
     let hdr = headers();
     let exports = c_exports(&hdr);
+    let rust = rust_fns();
     let exported = |name: &str| exports.iter().any(|e| e == name);
     assert!(exported("mi_malloc") && exported("mi_heap_profile"));
     assert_none(
-        rust_fns()
-            .into_iter()
+        rust.iter()
             .filter(|name| !exported(name))
             .map(|name| format!("{name} is not declared in the C headers"))
             .collect(),
     );
+    let mut missing: Vec<String> = exports
+        .iter()
+        .filter(|name| !name.is_empty())
+        .filter(|name| !rust.iter().any(|bound| bound == &name.as_str()))
+        .map(|name| format!("{name} is not bound in Rust"))
+        .collect();
+    missing.sort();
+    missing.dedup();
+    assert_none(missing);
+}
+
+fn empty_stats() -> mi_stats_t {
+    let mut stats = MaybeUninit::<mi_stats_t>::zeroed();
+    unsafe {
+        (*stats.as_mut_ptr()).size = size_of::<mi_stats_t>();
+        (*stats.as_mut_ptr()).version = MI_STAT_VERSION as usize;
+    }
+    unsafe { stats.assume_init() }
+}
+
+#[test]
+fn generated_scalar_and_opaque_layouts() {
+    assert_eq!(size_of::<mi_option_t>(), size_of::<core::ffi::c_int>());
+    assert_eq!(align_of::<mi_option_t>(), align_of::<core::ffi::c_int>());
+    assert_eq!(
+        size_of::<mi_subproc_id_t>(),
+        size_of::<*mut core::ffi::c_void>()
+    );
+    assert_eq!(
+        size_of::<mi_arena_id_t>(),
+        size_of::<*mut core::ffi::c_void>()
+    );
+    assert_eq!(MI_SMALL_SIZE_MAX, MI_SMALL_WSIZE_MAX * size_of::<usize>());
+    assert_eq!(size_of::<mi_stat_count_t>(), 3 * size_of::<i64>());
+    assert_eq!(align_of::<mi_stat_count_t>(), align_of::<i64>());
+    assert_eq!(size_of::<mi_stat_counter_t>(), size_of::<i64>());
+    assert_eq!(MI_BIN_HUGE, MI_BIN_SINGLETON);
+    assert_eq!(MI_CBIN_COUNT as usize, 6);
+    assert_eq!(unsafe { mi_subproc_current() }, unsafe {
+        mi_subproc_main()
+    });
+}
+
+#[test]
+fn generated_stats_layout_is_accepted_by_c() {
+    let mut process = empty_stats();
+    assert!(unsafe { mi_stats_get(&mut process) });
+    assert_eq!(process.size, size_of::<mi_stats_t>());
+    assert_eq!(process.version, MI_STAT_VERSION as usize);
+    assert_eq!(process.malloc_bins.len(), MI_BIN_SINGLETON as usize + 1);
+    assert_eq!(process.page_bins.len(), MI_BIN_SINGLETON as usize + 1);
+    assert_eq!(process.chunk_bins.len(), MI_CBIN_COUNT as usize);
+
+    unsafe {
+        let heap = mi_heap_new();
+        assert!(!heap.is_null());
+        let block = mi_heap_malloc(heap, 257);
+        assert!(!block.is_null());
+
+        let mut heap_stats = empty_stats();
+        assert!(mi_heap_stats_get(heap, &mut heap_stats));
+        assert_eq!(heap_stats.size, size_of::<mi_stats_t>());
+        assert_eq!(heap_stats.version, MI_STAT_VERSION as usize);
+        assert!(heap_stats.allocated.current >= 0);
+
+        mi_free(block);
+        mi_heap_destroy(heap);
+    }
 }
 
 #[test]
