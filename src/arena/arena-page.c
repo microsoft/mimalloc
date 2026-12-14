@@ -32,8 +32,78 @@ static bool mi_heap_has_page(mi_heap_t* heap, mi_arena_t* arena, mi_page_t* page
 #endif
 
 
+// Can the page meta info of `arena` at `slice_index` be safely dereferenced?
+// The slice count must be bounded (a corrupt count wraps the derived area and meta
+// array sizes and would let a foreign meta array pass the containment check), the
+// slice index must be within the arena, and the page meta data must lie inside the
+// arena's own reserved OS memory area (the meta info is committed upfront when the
+// arena is initialized and is never decommitted by a purge). With aligned page meta
+// data (`MI_PAGE_META_IS_ALIGNED`) the page pointer is derived from the slice address
+// at a `MI_PAGE_META_ALIGNMENT` aligned offset, so the arena area must be aligned at
+// that boundary (which `mi_arena_initialize` guarantees for every arena, including
+// sub-arena's of larger user given memory).
+// This is defense-in-depth against a corrupted arena struct so a garbage page pointer
+// is never dereferenced (in the aligned config the first dereference is the `page->self`
+// load in `mi_aligned_ptr_page`, otherwise it is in `mi_page_has_guards`/
+// `mi_page_claim_ownership`); it does not detect memory that was concurrently
+// unmapped inside the arena area.
+bool _mi_arena_page_info_is_valid(mi_arena_t* arena, size_t slice_index) {
+  if mi_unlikely(arena == NULL) return false;
+  const size_t slice_count = arena->slice_count;
+  if mi_unlikely(slice_count == 0 || slice_count > (MI_ARENA_MAX_SIZE / MI_ARENA_SLICE_SIZE)) return false;
+  if mi_unlikely(slice_index >= slice_count) return false;
+  const mi_addr_t area_start = mi_addr(mi_arena_start(arena));
+  const size_t area_size = _mi_size_of_slices(slice_count);  // safe: `slice_count` is bounded
+  #if MI_PAGE_META_IS_ALIGNED
+  if mi_unlikely((area_start & (MI_PAGE_META_ALIGNMENT - 1)) != 0) return false;
+  #endif
+  if (arena->pages_meta != NULL) {
+    const size_t meta_size = slice_count * sizeof(mi_page_t);   // <= area_size: a slice is always larger than a page meta entry
+    const mi_addr_t meta   = mi_addr(arena->pages_meta);
+    if mi_unlikely((meta & (MI_INTPTR_SIZE - 1)) != 0) return false;  // page meta entries must be pointer aligned
+    // containment by subtraction (after the `meta >= area_start` check) so the comparison
+    // cannot wrap around, also on 32-bit: the meta array must fit inside the area
+    if mi_unlikely(meta < area_start) return false;
+    if mi_unlikely((meta - area_start) > (area_size - meta_size)) return false;
+  }
+  return true;
+}
+
+// Report a corrupt arena page info: abort on an assertion in debug builds (MI_DEBUG > 1)
+// and warn once per process in release builds (where the assert is stripped), so the
+// corrupt state is not silent. Shared by `mi_arena_page_at_slice` and the page allocation
+// path (`arena-page-alloc.c:mi_arenas_page_alloc_from_slices`) which validate before
+// dereferencing page meta info.
+void _mi_arena_page_info_report_invalid(mi_arena_t* arena, size_t slice_index) {
+  mi_assert_internal(false);   // must never happen in debug builds (MI_DEBUG > 1)
+  static _Atomic(uintptr_t) corrupt_reported = MI_ATOMIC_VAR_INIT(0);
+  uintptr_t not_reported = 0;
+  if (mi_atomic_cas_strong_relaxed(&corrupt_reported, &not_reported, 1)) {
+    // in release builds (and MI_DEBUG <= 1) the assert is stripped: warn once per process
+    // so a corrupt arena is not silent (subject to `mi_option_show_errors` / verbose)
+    if (arena != NULL) {
+      const size_t slice_count = arena->slice_count;
+      if (slice_count == 0 || slice_count > (MI_ARENA_MAX_SIZE / MI_ARENA_SLICE_SIZE)) {
+        _mi_warning_message("corrupt arena page info: arena %p has %zu slices (max %zu at %zu KiB per slice)",
+          arena, slice_count, MI_ARENA_MAX_SIZE / MI_ARENA_SLICE_SIZE, MI_ARENA_SLICE_SIZE / MI_KiB);
+      }
+      else {
+        _mi_warning_message("corrupt arena page info: slice %zu out of arena %p (%zu slices, area %zu KiB, pages_meta %p)",
+          slice_index, arena, slice_count, _mi_size_of_slices(slice_count)/MI_KiB, arena->pages_meta);
+      }
+    }
+    else {
+      _mi_warning_message("corrupt arena page info: NULL arena at slice %zu", slice_index);
+    }
+  }
+}
+
 mi_page_t* mi_arena_page_at_slice(mi_arena_t* arena, size_t slice_index) {
-  mi_assert_internal(slice_index < arena->slice_count);
+  if mi_unlikely(!_mi_arena_page_info_is_valid(arena, slice_index)) {
+    _mi_arena_page_info_report_invalid(arena, slice_index);
+    return NULL;
+  }
+  mi_assert_internal(slice_index < arena->slice_count);  // implied by the validation above
   #if MI_PAGE_META_IS_ALIGNED
   mi_page_t* const page = mi_aligned_ptr_page(mi_arena_slice_start(arena,slice_index)); // todo: optimize?
   return page;
@@ -145,6 +215,12 @@ static bool mi_arena_try_claim_abandoned(size_t slice_index, void* arg, bool* ke
   const mi_arena_claim_info_t* const info = (const mi_arena_claim_info_t*)arg;
   // found an abandoned page of the right size
   mi_page_t* const page  = mi_arena_page_at_slice(info->arena, slice_index);
+  if mi_unlikely(page == NULL) {
+    // corrupt arena meta info: fail the claim like a concurrent free so the abandoned
+    // bit is set again by the bitmap visitor, and the allocation falls back to a fresh page
+    *keep_abandoned = true;
+    return false;
+  }
   // only reclaim pages with the same guard pages as a fresh page (so meta data and user pages are never mixed)
   if (!mi_page_has_guards(page, info->guards)) {
     *keep_abandoned = true;
@@ -190,6 +266,13 @@ static bool mi_arena_try_find_abandoned_visit(mi_arena_t* arena, const void* arg
       // found an abandoned page of the right size
       // and claimed ownership.
       mi_page_t* page = mi_arena_page_at_slice(arena, slice_index);
+      if mi_unlikely(page == NULL) {
+        // the arena struct changed (corrupt) between the claim and this lookup -- should never
+        // happen: ownership is claimed and the abandoned bit is cleared but the page is
+        // unreachable, so it leaks instead of being dereferenced (a fault would kill the process).
+        // Continue searching other arenas instead of returning a corrupt page.
+        return true; // continue
+      }
       mi_assert_internal(mi_page_is_owned(page));
       mi_assert_internal(mi_page_is_abandoned(page));
       mi_assert_internal(mi_heap_has_page(heap, arena, page));

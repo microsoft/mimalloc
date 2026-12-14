@@ -210,6 +210,14 @@ static uint8_t* mi_arenas_page_alloc_from_slices(mi_theap_t* theap, size_t slice
   if (start == NULL) return NULL;
   mi_arena_t* const arena = mi_memid_arena(*memid);
 
+  // validate the arena meta info before deriving the page meta data for these slices
+  // (a corrupt arena struct must not be dereferenced when initializing the page meta)
+  if mi_unlikely(!_mi_arena_page_info_is_valid(arena, memid->mem.arena.slice_index)) {
+    _mi_arena_page_info_report_invalid(arena, memid->mem.arena.slice_index);  // one-shot warning / debug assert (shared with `mi_arena_page_at_slice`)
+    _mi_arenas_free(heap->subproc, start, _mi_size_of_slices(slice_count), *memid); // roll back
+    return NULL;  // the caller falls back to OS allocated pages
+  }
+
   // ensure the arena pages (and the aligned page meta data)
   mi_arena_pages_t* const arena_pages = _mi_heap_ensure_arena_pages(heap, arena);
   if (arena_pages==NULL

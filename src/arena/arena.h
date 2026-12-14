@@ -21,6 +21,15 @@ bool                    _mi_arena_try_extend(mi_memid_t* memid, size_t extra_sli
 void                    _mi_arena_shrink(mi_subproc_t* subproc, mi_memid_t* memid, size_t slice_count);
 void*                   _mi_arena_os_alloc_aligned(mi_subproc_t* subproc, size_t size, size_t alignment, size_t align_offset, bool commit, bool allow_large, mi_arena_id_t req_arena_id, mi_memid_t* memid);
 
+// Can the page meta info of `arena` at `slice_index` be safely dereferenced? (defined in `arena-page.c`)
+// This validates the slice index against a bounded slice count, and checks that the page meta
+// data lies inside the arena's own reserved memory area -- defense-in-depth against a corrupted
+// arena struct so a garbage page pointer is never dereferenced (see `mi_arena_page_at_slice`).
+bool                    _mi_arena_page_info_is_valid(mi_arena_t* arena, size_t slice_index);
+
+// Report a corrupt arena page info (assert in debug builds, one-shot warning in release)
+void                    _mi_arena_page_info_report_invalid(mi_arena_t* arena, size_t slice_index);
+
 // Check if an arena is suitable for a request arena
 static inline bool mi_arena_is_suitable(mi_arena_t* arena, mi_arena_t* req_arena) {
   if (arena == req_arena) return true;                         // they match

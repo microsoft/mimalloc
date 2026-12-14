@@ -71,6 +71,7 @@ static bool mi_heap_visit_page_at(size_t slice_index, size_t slice_count, mi_are
   const mi_heap_visit_info_t* vinfo = (const mi_heap_visit_info_t*)arg;
   if (!mi_bitmap_is_set(vinfo->pages, slice_index)) return true;  // freed by the visitor (as the bitmap walk uses a snapshot)
   mi_page_t* page = mi_arena_page_at_slice(arena, slice_index);
+  if mi_unlikely(page == NULL) return true;  // corrupt arena meta info: skip this page (`false` would abort the whole heap visit)
   return mi_heap_visit_page(page, vinfo); // continue or break
 }
 
@@ -282,6 +283,12 @@ static bool mi_heap_move_page_at(size_t slice_index, size_t slice_count, mi_aren
   // temporarily clear the bit so a concurrent free cannot free the page while we claim it (see `_mi_arenas_page_free_prim`)
   if (!mi_bitmap_clear(pages, slice_index)) return true;  // freed concurrently
   mi_page_t* const page = mi_arena_page_at_slice(arena, slice_index);
+  if mi_unlikely(page == NULL) {
+    // corrupt arena meta info: restore the page bit and skip this page.
+    // (we do not set `info->retry` as a corrupt arena would retry forever)
+    mi_bitmap_set(pages, slice_index);
+    return true; // continue
+  }
   const bool claimed = mi_page_claim_ownership(page);
   mi_bitmap_set(pages, slice_index);
   if (claimed) { mi_heap_move_page(info, page); }
@@ -463,6 +470,11 @@ static bool mi_heap_collect_abandoned_page_at(size_t slice_index, size_t slice_c
   // temporarily clear the bit so a concurrent free cannot free the page while we claim it (see `_mi_arenas_page_free_prim`)
   if (!mi_bitmap_clear(pages, slice_index)) return true;  // freed concurrently
   mi_page_t* const page = mi_arena_page_at_slice(arena, slice_index);
+  if mi_unlikely(page == NULL) {
+    // corrupt arena meta info: restore the page bit and skip this page (no dereference)
+    mi_bitmap_set(pages, slice_index);
+    return true; // continue
+  }
   const bool claimed = (mi_page_is_abandoned(page) && mi_page_claim_ownership(page));
   mi_bitmap_set(pages, slice_index);
   if (claimed) { mi_heap_collect_abandoned_page(page); }

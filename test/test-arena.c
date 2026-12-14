@@ -11,6 +11,12 @@
 #include "mimalloc/util/memid.h"
 #include "testhelper.h"
 
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__wasi__)
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 static mi_subproc_t test_subproc;
 static mi_heap_t test_heap;
 static mi_arena_t test_arenas[6];
@@ -1185,6 +1191,165 @@ static bool test_os_extend_reserve(void) {
   return ok;
 }
 
+
+/* ------------------------------------------------------------
+   Arena page info validation (defense-in-depth against a corrupt arena struct)
+------------------------------------------------------------ */
+
+// Valid page info must be accepted (a real arena page maps back through the validated
+// lookup), while corrupt arena structs are rejected without ever being dereferenced.
+static bool test_arena_page_info_valid(void) {
+  mi_arena_id_t arena_id;
+  if (mi_reserve_os_memory_ex(2 * MI_ARENA_CHUNK_SIZE, false /*commit*/, false /*allow_large*/, true /*exclusive*/, &arena_id) != 0) {
+    return check_skip("cannot reserve an arena");
+  }
+  mi_arena_t* const arena = _mi_arena_from_id(arena_id);
+  if (arena == NULL) return false;
+
+  bool result = true;
+
+  // a valid arena accepts every slice index inside its area (and rejects indices outside it)
+  if (!_mi_arena_page_info_is_valid(arena, 0) || !_mi_arena_page_info_is_valid(arena, arena->slice_count - 1)) result = false;
+  if (_mi_arena_page_info_is_valid(arena, arena->slice_count) || _mi_arena_page_info_is_valid(arena, arena->slice_count + 1000)) result = false;
+  if (_mi_arena_page_info_is_valid(NULL, 0)) result = false;
+
+  // a real page in the arena is reachable through the validated lookup
+  mi_heap_t* const heap = mi_heap_new_in_arena(arena_id);
+  if (heap == NULL) {
+    result = false;
+  }
+  else {
+    void* block = mi_heap_malloc(heap, MI_MEDIUM_PAGE_SIZE / 2);
+    if (block == NULL) {
+      result = false;
+    }
+    else {
+      mi_page_t* const page = mi_ptr_page(block);
+      if (page == NULL || page->memid.memkind != MI_MEM_ARENA || mi_memid_arena(page->memid) != arena) {
+        result = false;
+      }
+      else {
+        const size_t slice_index = page->memid.mem.arena.slice_index;
+        if (!_mi_arena_page_info_is_valid(arena, slice_index) || mi_arena_page_at_slice(arena, slice_index) != page) result = false;
+      }
+      mi_free(block);
+    }
+    mi_heap_destroy(heap);
+  }
+
+  // corrupt slice counts must be bounded before deriving the area/meta sizes (otherwise they wrap)
+  const size_t slice_count = arena->slice_count;
+#if !MI_PAGE_META_IS_ALIGNED
+  const size_t area_size = _mi_size_of_slices(slice_count);
+#endif
+  mi_arena_t corrupt = *arena;
+  corrupt.slice_count = 0;
+  if (_mi_arena_page_info_is_valid(&corrupt, 0)) result = false;
+#if MI_INTPTR_SIZE == 8
+  corrupt.slice_count = (size_t)0x100000000ULL;       // 2^32 slices (> MI_ARENA_MAX_SIZE / MI_ARENA_SLICE_SIZE = 262144 slices)
+  if (_mi_arena_page_info_is_valid(&corrupt, 5)) result = false;
+  corrupt.slice_count = (size_t)0x200000000000000ULL; // the area size wraps to 512 bytes: containment would pass under wrap-around
+  if (_mi_arena_page_info_is_valid(&corrupt, 5)) result = false;
+#else
+  // on 32-bit no wrapping slice count is representable; just check an oversized count
+  corrupt.slice_count = (MI_ARENA_MAX_SIZE / MI_ARENA_SLICE_SIZE) + 1;
+  if (_mi_arena_page_info_is_valid(&corrupt, 5)) result = false;
+#endif
+  corrupt.slice_count = slice_count;
+
+#if MI_PAGE_META_IS_ALIGNED
+  // the page pointer is derived at MI_PAGE_META_ALIGNMENT aligned offsets: an arena whose
+  // area is not aligned there must be rejected (real arena's are always aligned)
+  mi_arena_t unaligned = *arena;
+  unaligned.start = (uint8_t*)(mi_addr(arena->start) + 1);
+  if (_mi_arena_page_info_is_valid(&unaligned, 5)) result = false;
+  // a valid aligned arena has `pages_meta == NULL`, but a corrupt value is rejected anyway
+  mi_arena_t junk = *arena;
+  junk.pages_meta = (mi_page_t*)(uintptr_t)0xffffffffd2f6ee75;  // kernel-half junk value
+  if (_mi_arena_page_info_is_valid(&junk, 5)) result = false;
+#else
+  // foreign, oversized, unaligned, or junk meta arrays must be rejected (without being dereferenced)
+  uint8_t* foreign = (uint8_t*)mi_malloc_aligned(MI_ARENA_SLICE_SIZE, MI_SIZE_SIZE);
+  if (foreign == NULL) result = false;
+  else {
+    mi_arena_t bad = *arena;
+    bad.pages_meta = (mi_page_t*)foreign;
+    if (_mi_arena_page_info_is_valid(&bad, 5)) result = false;
+    bad.pages_meta = (mi_page_t*)(mi_addr(arena->start) + area_size - (slice_count / 2) * sizeof(mi_page_t));  // array runs past the end of the area
+    if (_mi_arena_page_info_is_valid(&bad, 5)) result = false;
+    bad.pages_meta = (mi_page_t*)(mi_addr(arena->pages_meta) + 1);                                          // unaligned meta array
+    if (_mi_arena_page_info_is_valid(&bad, 5)) result = false;
+    bad.pages_meta = (mi_page_t*)(uintptr_t)0xffffffffd2f6ee75;                                             // kernel-half junk value
+    if (_mi_arena_page_info_is_valid(&bad, 5)) result = false;
+    mi_free(foreign);
+  }
+#endif
+
+  return result;
+}
+
+// Invalid page info must never be dereferenced: in a release build (or MI_DEBUG <= 1)
+// `mi_arena_page_at_slice` returns NULL and the claim fails safely, while debug builds
+// (MI_DEBUG > 1) abort on the assertion -- check either outcome in a child process.
+static bool test_arena_page_at_slice_invalid_child(void) {
+#if defined(_WIN32) || defined(__EMSCRIPTEN__) || defined(__wasi__)
+  return check_skip("no fork support");
+#else
+  const bool expect_abort = (MI_DEBUG > 1);
+  fflush(NULL);
+  const pid_t pid = fork();
+  if (pid < 0) return false;
+  if (pid == 0) {
+    mi_arena_t arena;
+    mi_memzero(&arena, sizeof(arena));
+    arena.start       = (uint8_t*)(uintptr_t)0x1000;   // bogus area (never dereferenced by the validation)
+    arena.slice_count = 64;
+    arena.pages_meta  = (mi_page_t*)(uintptr_t)0xffffffffd2f6ee75;
+    if (mi_arena_page_at_slice(&arena, 5) != NULL) _exit(3);
+    _exit(0);
+  }
+  int status = 0;
+  if (waitpid(pid, &status, 0) != pid) return false;
+  if (expect_abort) return (WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+  return (WIFEXITED(status) && WEXITSTATUS(status) == 0);
+#endif
+}
+
+// The failed-claim contract used by the arena claim visitor: a first claim succeeds,
+// a second concurrent claim fails and the owned bit stays set.
+static bool test_page_claim_ownership_twice(void) {
+  mi_page_t page;
+  mi_memzero(&page, sizeof(page));
+  mi_atomic_store_relaxed(&page.xthread_free, 0);
+  if (!mi_page_claim_ownership(&page)) return false;
+  if (mi_page_claim_ownership(&page)) return false;
+  if ((mi_atomic_load_relaxed(&page.xthread_free) & 1) != 1) return false;
+  mi_atomic_store_relaxed(&page.xthread_free, 0);
+  return mi_page_claim_ownership(&page);
+}
+
+static bool claim_reject_visitor(size_t slice_index, void* arg, bool* keep_set) {
+  MI_UNUSED(slice_index); MI_UNUSED(arg);
+  *keep_set = true;   // as for a concurrent free, or for corrupt arena page info
+  return false;
+}
+
+// A failed claim with `keep_set == true` must leave the abandoned bit set
+// (otherwise the unabandon wait would never stop and the page could be lost).
+static bool test_bitmap_failed_claim_keeps_bit(void) {
+  const size_t bits = MI_BCHUNK_BITS;
+  mi_bitmap_t* bitmap = (mi_bitmap_t*)mi_malloc_aligned(mi_bitmap_size(bits, NULL), MI_BCHUNK_SIZE);
+  if (bitmap == NULL) return false;
+  mi_bitmap_init(bitmap, bits, false);
+  mi_bitmap_set(bitmap, 10);
+  size_t idx = 0;
+  const bool claimed = mi_bitmap_try_find_and_claim(bitmap, 0, &idx, &claim_reject_visitor, NULL);
+  const bool ok = (!claimed && mi_bitmap_is_set(bitmap, 10));
+  mi_free(bitmap);
+  return ok;
+}
+
+
 int main(void) {
   CHECK("os-extend-preserves-neighbor", test_os_extend());
   CHECK("os-extend-reserve", test_os_extend_reserve());
@@ -1205,6 +1370,10 @@ int main(void) {
   #if MI_PAGE_META_IS_SEPARATED && !MI_PAGE_META_IS_ALIGNED
   CHECK("arena-page-meta-permutation", test_arena_page_meta_permutation());
   #endif
+  CHECK("arena-page-info-valid", test_arena_page_info_valid());
+  CHECK("arena-page-info-invalid-child", test_arena_page_at_slice_invalid_child());
+  CHECK("page-claim-ownership-twice", test_page_claim_ownership_twice());
+  CHECK("bitmap-failed-claim-keeps-bit", test_bitmap_failed_claim_keeps_bit());
   #if MI_PAC
   CHECK("page-map-tamper", test_efault(&test_page_map_tamper));
   #endif
