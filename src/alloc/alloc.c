@@ -492,9 +492,7 @@ static inline void* mi_block_usable_size( void* p, const mi_page_t* page, size_t
   MI_UNUSED(page); MI_UNUSED(size);
   if mi_likely(p!=NULL && pusable_size!=NULL) {
     mi_assert_internal(page == mi_ptr_page(p));
-    #if MI_GUARDED
-    if mi_unlikely(mi_page_has_interior_pointers(page)) { *pusable_size = _mi_page_usable_size(page,p); return p; }  // guarded blocks are at an offset
-    #endif
+    if mi_unlikely(mi_page_has_interior_pointers(page)) { *pusable_size = _mi_page_usable_size(page,p); return p; }  // sampled (guarded or profiled) blocks are at an offset
     #if MI_CHERI
     *pusable_size = _mi_page_usable_size(page,p);      // limited by the capability bounds
     #elif MI_PADDING

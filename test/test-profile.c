@@ -378,6 +378,26 @@ bool test_profiler_switch(void) {
 }
 
 
+// the usable size returned by `mi_umalloc` must not exceed the usable size of a sampled (interior) block
+static void test_profiler_umalloc_usable_size(void) {
+  CHECK_BODY("profiler: mi_umalloc usable size of a sampled block") {
+    mi_profile(&my_profiler.profiler);
+    mi_profiler_start(&my_profiler.profiler);
+    const uint64_t before = my_profiler.alloc_count;
+    void* p = NULL;
+    size_t usable = 0;
+    for (int count = 0; my_profiler.alloc_count == before && count < MAXLOOP; count++) {
+      mi_free(p);
+      p = mi_umalloc(1024, &usable);
+    }
+    result = (my_profiler.alloc_count != before && p != NULL && my_profiler.last_ptr == p &&
+              usable >= 1024 && usable == mi_usable_size(p));
+    mi_free(p);
+    mi_profiler_stop(&my_profiler.profiler);
+    mi_profile(NULL);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
@@ -862,6 +882,7 @@ int main(void) {
   test_profiler_free_count_le_alloc_count();
   test_profiler_switch();
   test_profiler_disabled_heap();
+  test_profiler_umalloc_usable_size();
   test_profiler_multiple();
   test_profiler_version();
   test_profiler_reentry();
