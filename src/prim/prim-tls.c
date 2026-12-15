@@ -266,8 +266,7 @@ void _mi_theap_cached_set(mi_theap_t* theap, mi_tld_t* tld) {
 // if another thread deletes its heap (see `heap/process.c:_mi_thread_init_with_heap`)
 void _mi_theap_default_set(mi_theap_t* theap, mi_tld_t* tld)  {
   mi_assert_internal(theap != NULL);
-  mi_assert_internal(theap->tld != NULL);
-  mi_assert_internal(mi_theap_matches_thread(theap));
+  mi_assert_internal(mi_theap_matches_thread(theap));   // (`theap->tld` can be NULL if another thread deletes the heap concurrently)
   mi_assert_internal(tld!=NULL && tld->thread_id==_mi_prim_thread_id());  // only the owning thread accesses `tld->theap_default`
   _mi_tls_slots_init();
   const mi_ptr_signed(mi_theap_t) x = mi_tls_sign(theap, MI_TLS_TAG_THEAP_DEFAULT);
@@ -283,7 +282,9 @@ void _mi_theap_default_set(mi_theap_t* theap, mi_tld_t* tld)  {
   #endif
 
   // set theap main if needed
-  if (mi_theap_is_initialized(theap) && mi_is_heap_main(mi_theap_heap(theap))) {
+  // read `theap->heap` once and don't dereference it: another thread can delete a non-main heap concurrently
+  mi_heap_t* const heap = mi_theap_heap_peek(theap);
+  if (heap != NULL && heap == _mi_subproc_heap_main(mi_atomic_load_ptr_relaxed(mi_subproc_t,&theap->subproc))) {
     // ensure the main theap is passed to `_mi_thread_done` as on some platforms we cannot access TLS at thread termination (as it would allocate again)
     // (not the theap of another heap: another thread can delete that heap and free its theaps before this thread exits)
     _mi_prim_thread_associate_default_theap(mi_theap_thread_done_sign(theap));

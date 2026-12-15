@@ -47,8 +47,9 @@ void          _mi_theap_tls_check(void);                                    // r
 
 
 static inline bool mi_theap_matches_thread(mi_theap_t* theap) {
-  const mi_thread_id_t tid = _mi_thread_id();
-  return (theap==NULL || theap->tld==NULL || theap->tld->thread_id == tid || mi_theap_is_detached(theap));
+  if (theap==NULL) return true;
+  const mi_tld_t* const tld = theap->tld;  // read once: a concurrent heap delete can detach the theap
+  return (tld==NULL || tld->thread_id == _mi_thread_id() || tld->thread_id == MI_THREAD_ID_DETACHED);
 }
 
 
