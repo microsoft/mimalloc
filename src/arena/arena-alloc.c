@@ -349,7 +349,8 @@ void* _mi_arenas_alloc(mi_heap_t* heap, size_t size, bool commit, bool allow_lar
 /* -----------------------------------------------------------
   Arena free
 ----------------------------------------------------------- */
-static void mi_arena_schedule_purge(mi_arena_t* arena, size_t slice_index, size_t slices);
+static long mi_arena_purge_on_free(mi_arena_t* arena, size_t slice_index, size_t slice_count);
+static void mi_arena_schedule_purge(mi_arena_t* arena, size_t slice_index, size_t slice_count, long delay);
 static void mi_arenas_try_purge(bool force, bool visit_all, mi_subproc_t* subproc, size_t tseq);
 
 void _mi_arenas_free(mi_subproc_t* subproc, void* p, size_t size, mi_memid_t memid) {
@@ -386,11 +387,8 @@ void _mi_arenas_free(mi_subproc_t* subproc, void* p, size_t size, mi_memid_t mem
       return;
     }
 
-    // potentially decommit
-    if (!arena->memid.is_pinned /* && !arena->memid.initially_committed */) { // todo: allow decommit even if initially committed?
-      // (delay) purge the page
-      mi_arena_schedule_purge(arena, slice_index, slice_count);
-    }
+    // purge now while we still own the range, or get the delay of the purge
+    const long delay = mi_arena_purge_on_free(arena, slice_index, slice_count);
 
     // and make it available to others again
     bool all_inuse = mi_bbitmap_setN(arena->slices_free, slice_index, slice_count);
@@ -398,6 +396,10 @@ void _mi_arenas_free(mi_subproc_t* subproc, void* p, size_t size, mi_memid_t mem
       _mi_error_message(EAGAIN, "trying to free an already freed arena block: %p, size %zu\n", mi_arena_slice_start(arena,slice_index), _mi_size_of_slices(slice_count));
       return;
     };
+
+    // schedule a delayed purge only once the range is free: otherwise a concurrent purger
+    // can clear the purge bits but fail to claim the range, and the purge is lost
+    if (delay > 0) { mi_arena_schedule_purge(arena, slice_index, slice_count, delay); }
   }
   else if (memid.memkind == MI_MEM_MALLOC) {
     _mi_free_subproc_safe(p);
@@ -472,28 +474,31 @@ static bool mi_arena_purge(mi_arena_t* arena, size_t slice_index, size_t slice_c
 }
 
 
-// Schedule a purge. This is usually delayed to avoid repeated decommit/commit calls.
-// Note: assumes we (still) own the area as we may purge immediately
-static void mi_arena_schedule_purge(mi_arena_t* arena, size_t slice_index, size_t slice_count) {
+// Purge a range that is being freed directly (if the delay is 0 or the range is large), or return the
+// delay (> 0) for a scheduled purge. Assumes we (still) own the range.
+static long mi_arena_purge_on_free(mi_arena_t* arena, size_t slice_index, size_t slice_count) {
   const long delay = mi_arena_purge_delay();
-  if (arena->memid.is_pinned || delay < 0 || _mi_preloading()) return;  // is purging allowed at all?
+  if (arena->memid.is_pinned || delay < 0 || _mi_preloading()) return 0;  // is purging allowed at all?
 
   mi_assert_internal(mi_bbitmap_is_clearN(arena->slices_free, slice_index, slice_count));
   if (delay == 0 || _mi_size_of_slices(slice_count) >= mi_option_get_size(mi_option_arena_purge_immediate_size)) {
-    // purge directly
     mi_arena_purge(arena, slice_index, slice_count);
+    return 0;
   }
-  else {
-    // schedule purge: first set the purge bits, then lower the arena expiration, and if we lowered it,
-    // the global one as well. These are (always writing) read-modify-writes that are ordered with the
-    // exchanges in `mi_arenas_try_purge` (and `mi_arena_try_purge`): either the purger sees our
-    // expiration (and purge bits), or we see its reset to 0 and publish our expiration again.
-    mi_bitmap_setN(arena->slices_purge, slice_index, slice_count, NULL);
-    const mi_msecs_t expire = _mi_clock_now() + delay;
-    const mi_msecs_t prev = mi_atomic_mini64_nonzero_acq_rel(&arena->purge_expire, expire);
-    if (prev == 0 || expire < prev) {
-      mi_atomic_mini64_nonzero_acq_rel(&arena->subproc->purge_expire, expire);
-    }
+  return delay;
+}
+
+// Schedule a delayed purge of a free range (to avoid repeated decommit/commit calls).
+static void mi_arena_schedule_purge(mi_arena_t* arena, size_t slice_index, size_t slice_count, long delay) {
+  // first set the purge bits, then lower the arena expiration, and if we lowered it,
+  // the global one as well. These are (always writing) read-modify-writes that are ordered with the
+  // exchanges in `mi_arenas_try_purge` (and `mi_arena_try_purge`): either the purger sees our
+  // expiration (and purge bits), or we see its reset to 0 and publish our expiration again.
+  mi_bitmap_setN(arena->slices_purge, slice_index, slice_count, NULL);
+  const mi_msecs_t expire = _mi_clock_now() + delay;
+  const mi_msecs_t prev = mi_atomic_mini64_nonzero_acq_rel(&arena->purge_expire, expire);
+  if (prev == 0 || expire < prev) {
+    mi_atomic_mini64_nonzero_acq_rel(&arena->subproc->purge_expire, expire);
   }
 }
 
