@@ -374,6 +374,8 @@ bool mi_arena_contains(mi_arena_id_t arena_id, const void* p) {
   Remove an arena.
 ----------------------------------------------------------- */
 
+static size_t mi_arena_used_slices(mi_arena_t* arena);
+
 // destroy owned arenas; this is unsafe and should only be done using `mi_option_destroy_on_exit`
 // for dynamic libraries that are unloaded and need to release all their allocated memory.
 static void mi_arenas_unsafe_destroy(mi_subproc_t* subproc) {
@@ -384,6 +386,7 @@ static void mi_arenas_unsafe_destroy(mi_subproc_t* subproc) {
     if (arena != NULL) {
       // mi_lock_done(&arena->abandoned_visit_lock);
       mi_atomic_store_ptr_release(mi_arena_t, &subproc->arenas[i], NULL);
+      _mi_page_map_unregister_range(mi_arena_start(arena), _mi_size_of_slices(mi_arena_used_slices(arena)));  // the page map is global and can outlive a sub-process
       if (mi_memkind_is_os(arena->memid.memkind)) {
         _mi_os_free_ex(subproc, mi_arena_start(arena), mi_arena_size(arena), true, arena->memid);
       }
