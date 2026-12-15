@@ -358,7 +358,7 @@ void _mi_heap_move_pages(mi_heap_t* heap_from, mi_heap_t* heap_to) {
 }
 
 void _mi_heap_destroy_pages(mi_heap_t* heap_from) {
-  if (mi_is_heap_main(heap_from)) return;
+  if (mi_is_heap_main(heap_from) && _mi_subproc_is_main(heap_from->subproc)) return;
   mi_heap_qsbr_collect_delayed(heap_from, SIZE_MAX, true); // Destruction requires external exclusion, so no delayed-page collector can hold the lock or detached pages.
   mi_heap_move_pages(heap_from, NULL);
 }
