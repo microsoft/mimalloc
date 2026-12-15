@@ -814,15 +814,15 @@ static void mi_auto_process_init_once(void) {
     _mi_fputs(NULL,NULL,NULL,msg);
   }
 
-  // reseed random
+  // reseed random (the default theap is still the const empty theap if another thread initialized the process)
   mi_theap_t* theap = _mi_theap_default();
-  if (theap != NULL) {
+  if (mi_theap_is_initialized(theap)) {
     _mi_random_reinit_if_weak(&theap->random);
-    mi_subproc_t* subproc = mi_theap_subproc(theap);
-    if (subproc->theap_meta != NULL) {
-      mi_lock(&subproc->theap_meta_lock) {
-        _mi_random_reinit_if_weak(&subproc->theap_meta->random);
-      }
+  }
+  mi_subproc_t* subproc = _mi_subproc_main();
+  if (subproc->theap_meta != NULL) {
+    mi_lock(&subproc->theap_meta_lock) {
+      _mi_random_reinit_if_weak(&subproc->theap_meta->random);
     }
   }
 
