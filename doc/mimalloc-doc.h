@@ -724,7 +724,7 @@ mi_heap_t* mi_heap_new();
 /// Delete a heap, releasing its internal resources but keeping live blocks intact.
 /// @param heap The heap to delete.
 ///
-/// Other threads that allocated in the heap should first call
+/// Other threads that allocated in the heap (or obtained its theap with mi_heap_get_theap()) should first call
 /// mi_thread_heap_release() (or no longer allocate or free in the heap at all).
 /// In debug mode, a warning is given for threads that did not release the heap.
 ///
@@ -747,8 +747,9 @@ void mi_heap_delete(mi_heap_t* heap);
 /// After this call, allocation in the heap from this thread returns `NULL`.
 /// If using mi_heap_delete() it is recommended to first release the heap in all threads that allocated in it.
 /// In particular, for mi_heap_delete() it is not safe if any thread is concurrently freeing (or allocating)
-/// in that heap while it is being deleted. However, if each other thread that allocated in the heap first
-/// calls mi_thread_heap_release(), it is safe to delete the heap even with concurrent freeing.
+/// in that heap while it is being deleted. However, if each other thread that allocated in the heap
+/// (or obtained its theap with mi_heap_get_theap()) first calls mi_thread_heap_release(),
+/// it is safe to delete the heap even with concurrent freeing.
 /// Using mi_thread_heap_release() is not needed for mi_heap_destroy() (where all blocks are freed) but
 /// it is still good practice. Calling this multiple times is allowed.
 /// If the theap of \a heap is the default theap of the calling thread, the theap of the main heap
@@ -859,6 +860,9 @@ bool mi_heap_contains_block(mi_heap_t* heap, const void* p);
 bool mi_heap_check_owned(mi_heap_t* heap, const void* p);
 
 /// Release outstanding resources in a specific heap.
+/// This collects the theap of \a heap in the calling thread. If the calling thread does not use \a heap,
+/// it only collects heap-wide resources (as in mi_collect()) without creating a theap,
+/// so no mi_thread_heap_release() is needed before a mi_heap_delete().
 void mi_heap_collect(mi_heap_t* heap, bool force);
 
 /// Allocate in a specific heap.
@@ -1993,6 +1997,7 @@ typedef struct mi_theap_s mi_theap_t;
 /// This can be used by runtime systems to request the thread-local theap
 /// once and then use it in its allocation functions (like mi_theap_malloc() or mi_theap_malloc_small() ) to avoid re-looking up
 /// the theap at each allocation call.
+/// This creates the theap of \a heap for the calling thread if needed (see mi_thread_heap_release() before a mi_heap_delete()).
 ///
 /// This is never NULL: if the theap could not be created, or if the current
 /// thread has already terminated (after mi_thread_done()), a special empty theap is

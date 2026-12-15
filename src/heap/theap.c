@@ -209,8 +209,15 @@ void mi_collect(bool force) mi_attr_noexcept {
 }
 
 void mi_heap_collect(mi_heap_t* heap, bool force) {
-  // cannot really collect a heap, just a theap..
-  mi_theap_collect(_mi_heap_theap(heap), force);
+  // only collect an existing theap; otherwise collect heap-wide without creating one (which would require a `mi_thread_heap_release` before `mi_heap_delete`)
+  mi_theap_t* const theap = _mi_heap_theap_peek(heap);
+  if (theap != NULL) {
+    mi_theap_collect(theap, force);
+  }
+  else {
+    _mi_heap_qsbr_collect_delayed(heap);
+    mi_collect(force);
+  }
 }
 
 /* -----------------------------------------------------------
