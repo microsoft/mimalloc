@@ -254,6 +254,17 @@ cargo +nightly test --features nightly
 The tests also run as `test-rust` with `ctest` in a CMake build (if `cargo` is found),
 using features that match the CMake configuration.
 
+The raw `libmimalloc-sys` bindings are generated from the C headers and checked in, so
+normal builds and cross-compilation do not require bindgen or libclang. After changing
+an exported C declaration, install bindgen 0.73.2 and run this from the repository root:
+
+```sh
+bin/rust-bindgen.sh
+```
+
+Use `bin/rust-bindgen.sh --check` in CI to verify that the checked-in bindings match
+the public headers.
+
 ## Custom environment prefix
 
 When multiple instances of mimalloc are loaded in the same process, the runtime options of
