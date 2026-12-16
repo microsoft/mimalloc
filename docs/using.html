@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('using.html',''
 </div><!-- fragment --><p>mimalloc uses only safe OS calls (<span class="tt">mmap</span> and <span class="tt">VirtualAlloc</span>) and can co-exist with other allocators linked to the same program.</p>
 <p>The model of using the <span class="tt">mi_</span> prefixed API is not always possible though in existing programs that already use the standard malloc interface, and another option is to <a class="el" href="overrides.html" title="Overriding Standard Malloc">override</a> the standard malloc interface completely and redirect all calls to the <em>mimalloc</em> library instead.</p>
 <h2>CMake</h2>
-<p>If you use <span class="tt">cmake</span>, you can simply use: </p><div class="fragment"><div class="line">find_package(mimalloc 1.8 REQUIRED)</div>
+<p>If you use <span class="tt">cmake</span>, you can simply use: </p><div class="fragment"><div class="line">find_package(mimalloc CONFIG REQUIRED)</div>
 </div><!-- fragment --><p> in your <span class="tt">CMakeLists.txt</span> to find a locally installed mimalloc. Then use either: </p><div class="fragment"><div class="line">target_link_libraries(myapp PUBLIC mimalloc)</div>
 </div><!-- fragment --><p> to link with the shared (dynamic) library, or: </p><div class="fragment"><div class="line">target_link_libraries(myapp PUBLIC mimalloc-<span class="keyword">static</span>)</div>
 </div><!-- fragment --><p> to link with the static library. See the test targets in <span class="tt">CMakeLists.txt</span> for examples.</p>

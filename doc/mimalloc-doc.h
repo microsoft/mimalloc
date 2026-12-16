@@ -2417,7 +2417,7 @@ completely and redirect all calls to the _mimalloc_ library instead.
 
 If you use `cmake`, you can simply use:
 ```
-find_package(mimalloc 1.8 REQUIRED)
+find_package(mimalloc CONFIG REQUIRED)
 ```
 in your `CMakeLists.txt` to find a locally installed mimalloc. Then use either:
 ```
