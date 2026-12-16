@@ -145,6 +145,7 @@ pub(crate) unsafe fn realloc_in(
     .cast()
 }
 
+#[cfg(any(feature = "nightly", allocator_api_stable))]
 #[inline(always)]
 pub(crate) unsafe fn rezalloc_in(
     heap: *mut sys::mi_heap_t,
