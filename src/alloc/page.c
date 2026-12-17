@@ -1015,10 +1015,12 @@ bool _mi_page_extend_free(mi_theap_t* theap, mi_page_t* page) {
   const size_t min_extend = MI_MIN_EXTEND(bsize);
   size_t max_extend = min_extend;
   if (bsize < MI_MAX_EXTEND_SIZE) {
-    // extend up to an `MI_MAX_EXTEND_SIZE` aligned address (as the page start can be offset) to avoid touching an extra OS page
-    const mi_addr_t start = mi_addr(mi_page_block_at(page, bsize, page->capacity, false));
-    const mi_addr_t end = mi_align_down(start + MI_MAX_EXTEND_SIZE, MI_MAX_EXTEND_SIZE);
-    max_extend = (size_t)(end - start) / bsize;
+    max_extend = MI_MAX_EXTEND_SIZE / bsize;
+    if (page->capacity == 0) {
+      // randomize the first extend per page so the repeating pattern of fresh and reused blocks in later extends
+      // lands on different cache sets in each page (which matters with huge OS pages)
+      max_extend = 1 + (_mi_theap_random_next(theap) % max_extend);
+    }
     if (max_extend < min_extend) { max_extend = min_extend; }
   }
   mi_assert_internal(max_extend > 0);
