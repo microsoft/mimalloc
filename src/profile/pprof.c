@@ -301,7 +301,7 @@ mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_
   mi_atomic_storess_relaxed(&prof->alloc_interval_countdown, (mi_ssize_t)prof->alloc_interval_size);  // 0 if disabled: `on_alloc` never decrements/checks in that case
   prof->inuse_interval_size = inuse_interval_size;
   mi_atomic_store_relaxed(&prof->inuse_interval_threshold, prof->inuse_interval_size);  // 0 if disabled (`inuse_interval_size` defaults to 0): `on_alloc` never checks in that case
-  prof->time_interval_secs = time_interval_secs;
+  prof->time_interval_secs = (time_interval_secs > MI_PPROF_TIME_INTERVAL_MAX_SECS ? MI_PPROF_TIME_INTERVAL_MAX_SECS : time_interval_secs);  // cap so the deadline in msecs cannot overflow
   prof->start_time_secs = _mi_pprof_time_secs();
   prof->start_clock = _mi_clock_now();
   mi_atomic_storei64_relaxed(&prof->time_interval_deadline, prof->start_clock + (mi_msecs_t)prof->time_interval_secs * 1000);  // deadline stays unreachable (now, i.e. always due) if disabled, but `on_alloc` never checks in that case

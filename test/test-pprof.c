@@ -437,6 +437,33 @@ bool test_pprof_snapshot_interval(void) {
   return true;
 }
 
+// A huge `time_interval_secs` must not overflow the deadline (which made `on_alloc` loop forever or snapshot on every sample)
+bool test_pprof_huge_time_interval(void) {
+  CHECK_BODY("pprof: huge time_interval_secs never snapshots") {
+    const size_t secs[2] = { SIZE_MAX/1000 + 1, SIZE_MAX };
+    for (int i = 0; i < 2 && result; i++) {
+      pprof_remove_snapshot_files(PROFILE_INTERVAL_BASE_NAME, 1);
+      mi_profiler_t* prof = mi_pprof_profiler_new(TEST_THRESHOLD, PROFILE_INTERVAL_BASE_NAME ".heap", 0, 0, secs[i]);
+      result = (prof != NULL);
+      if (result) {
+        mi_profile(prof);
+        mi_profiler_start(prof);
+        allocate_and_free(TEST_ALLOC_COUNT, 64);
+        mi_profiler_stop(prof);
+        mi_profile(NULL);
+        mi_pprof_profiler_delete(prof);
+        char fname[1024];
+        pprof_snapshot_file_name(fname, sizeof(fname), PROFILE_INTERVAL_BASE_NAME, 1);
+        char* contents = read_file(fname);
+        result = (contents == NULL);
+        mi_free(contents);
+      }
+    }
+    pprof_remove_snapshot_files(PROFILE_INTERVAL_BASE_NAME, 1);
+  }
+  return true;
+}
+
 bool test_pprof_snapshot_records_samples(void) {
   CHECK_BODY("pprof: snapshot records samples from multiple distinct call sites") {
     // `allocate_and_free_multi_site` itself snapshots once, halfway through its
@@ -867,6 +894,7 @@ int main(void) {
   test_pprof_snapshot_format();
   test_pprof_snapshot_proto_format();
   test_pprof_snapshot_interval();
+  test_pprof_huge_time_interval();
   test_pprof_snapshot_increments_sequence();
   // last test leaves the pprof files
   test_pprof_snapshot_records_samples();
