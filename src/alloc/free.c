@@ -72,7 +72,10 @@ static inline mi_block_t* mi_block_free_clear(const mi_page_t* page, mi_block_t*
   }
   #if MI_SECURE>=3
   const size_t usize = mi_page_usable_block_size(page);
-  mi_memzero_block(block, (usize <= MI_ZERO_ON_FREE_MAX ? usize : MI_ZERO_ON_FREE_MAX));
+  const size_t zsize = (usize <= MI_ZERO_ON_FREE_MAX ? usize : MI_ZERO_ON_FREE_MAX);
+  mi_track_mem_undefined(block, zsize);  // the tail beyond the requested size is still noaccess when tracking
+  mi_memzero_block(block, zsize);
+  mi_track_mem_noaccess(block, zsize);
   #endif
   return block;
 }
