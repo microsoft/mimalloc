@@ -538,7 +538,7 @@ struct mi_subproc_s {
 
   _Atomic(size_t)       thread_count;                   // current threads associated with this sub-process
   _Atomic(size_t)       thread_total_count;             // total created threads associated with this sub-process
-  _Atomic(size_t)       heap_count;                     // current heaps in this sub-process (== |heaps|)
+  _Atomic(size_t)       heap_count;                     // current heaps in this sub-process (== |heaps|, updated under `heaps_lock`)
   _Atomic(size_t)       heap_total_count;               // total created heaps in this sub-process
 
   _Atomic(mi_profiler_t*) profilers[MI_PROFILERS_MAX];  // profilers attached to all (current and future) heaps

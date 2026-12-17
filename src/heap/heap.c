@@ -182,8 +182,8 @@ void _mi_heap_init(mi_heap_t* heap, mi_thread_local_t theap_slot, mi_subproc_t* 
     heap->next = head;
     if (head!=NULL) { head->prev = heap;  }
     heap->subproc->heaps = heap;
+    mi_atomic_increment_relaxed(&subproc->heap_count);  // under the lock as `mi_subproc_visit_heaps` uses it to detect list changes
   }
-  mi_atomic_increment_relaxed(&subproc->heap_count);
   mi_subproc_stat_increase(subproc, heaps, 1);
   mi_assert_internal(mi_is_heap_main(heap) ? heap->theap == mi_thread_local_key_fast : heap->theap != 0);
 }
@@ -301,9 +301,9 @@ static void mi_heap_free(mi_heap_t* heap, bool acquire_heaps_lock) {
   }
 
   // remove the heap from the subproc
-  mi_atomic_decrement_relaxed(&heap->subproc->heap_count);
   mi_subproc_stat_decrease(heap->subproc, heaps, 1);
   mi_lock_maybe(&heap->subproc->heaps_lock, acquire_heaps_lock) {
+    mi_atomic_decrement_relaxed(&heap->subproc->heap_count);  // under the lock (see `_mi_heap_init`)
     if (!is_main) {
       mi_heap_stats_merge_to_main(heap);
     }
