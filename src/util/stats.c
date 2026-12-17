@@ -498,6 +498,11 @@ void mi_stats_reset(void) mi_attr_noexcept {
   mi_heap_stats_merge_to_subproc(heap_main);
 }
 
+// deprecated: `mi_stats_reset` already merges the statistics of the current thread into the main ones
+void mi_stats_merge(void) mi_attr_noexcept {
+  mi_stats_reset();
+}
+
 
 void mi_heap_stats_print_out(mi_heap_t* heap, mi_output_fun* out, void* arg) mi_attr_noexcept {
   // if (heap==NULL) { heap = mi_heap_main(); }
