@@ -988,7 +988,6 @@ static void mi_process_done_once(void) {
     _mi_verbose_message("process done\n");
   }
 
-  _mi_subproc_main_done();
   _mi_allocator_done();
   _mi_process.libc_is_initialized = false; // don't call the C runtime anymore
 }

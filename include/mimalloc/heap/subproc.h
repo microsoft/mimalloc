@@ -11,7 +11,6 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../types.h"
 
 mi_subproc_t* _mi_subproc_main_init(void);
-void          _mi_subproc_main_done(void);
 mi_subproc_t* _mi_subproc_main(void);
 bool          _mi_subproc_is_main(mi_subproc_t* subproc);
 mi_subproc_t* _mi_subproc(void);          // current subproc of this thread

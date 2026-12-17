@@ -383,16 +383,13 @@ bool mi_subproc_visit_heaps(mi_subproc_id_t subproc_id, mi_heap_visit_fun* visit
 
 
 mi_subproc_t* _mi_subproc_main_init(void) {
+  // never destroyed as other threads may still use it after `exit` (until the OS terminates them, issue #1518)
   mi_lock_init(&_mi_process.subprocs_lock);
   mi_subproc_t* const subproc = _mi_subproc_main();
   subproc->memid = _mi_memid_create_static(subproc,sizeof(mi_subproc_t));
   mi_subproc_init(subproc);
   _mi_os_stats_bootstrap_merge(subproc);  // account for the OS allocation of the process meta data
   return subproc;
-}
-
-void _mi_subproc_main_done(void) {
-  mi_lock_done(&_mi_process.subprocs_lock);
 }
 
 
