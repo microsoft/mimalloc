@@ -381,15 +381,23 @@ static size_t mi_arena_used_slices(mi_arena_t* arena);
 static void mi_arenas_unsafe_destroy(mi_subproc_t* subproc) {
   mi_assert_internal(subproc != NULL);
   const size_t arena_count = mi_arenas_get_count(subproc);
+  // first unregister all arenas and remove the ones that do not own OS memory: sub-arenas live
+  // inside the OS memory of their parent arena and cannot be read once the parent is freed
   for (size_t i = 0; i < arena_count; i++) {
     mi_arena_t* arena = mi_arena_from_index(subproc, i);
     if (arena != NULL) {
-      // mi_lock_done(&arena->abandoned_visit_lock);
-      mi_atomic_store_ptr_release(mi_arena_t, &subproc->arenas[i], NULL);
       _mi_page_map_unregister_range(mi_arena_start(arena), _mi_size_of_slices(mi_arena_used_slices(arena)));  // the page map is global and can outlive a sub-process
-      if (mi_memkind_is_os(arena->memid.memkind)) {
-        _mi_os_free_ex(subproc, mi_arena_start(arena), mi_arena_size(arena), true, arena->memid);
+      if (!mi_memkind_is_os(arena->memid.memkind)) {
+        mi_atomic_store_ptr_release(mi_arena_t, &subproc->arenas[i], NULL);
       }
+    }
+  }
+  // then remove and free the arenas that own OS memory
+  for (size_t i = 0; i < arena_count; i++) {
+    mi_arena_t* arena = mi_arena_from_index(subproc, i);
+    if (arena != NULL) {
+      mi_atomic_store_ptr_release(mi_arena_t, &subproc->arenas[i], NULL);
+      _mi_os_free_ex(subproc, mi_arena_start(arena), mi_arena_size(arena), true, arena->memid);
     }
   }
   // try to lower the max arena.

@@ -65,6 +65,7 @@ static bool test_heap_destroy_xthread_free(void);
 static bool test_heap_destroy_stale_theap(void);
 static bool test_thread_done_no_reinit(void);
 static bool test_collect_fresh_thread(void);
+static bool test_subproc_destroy_subarenas(void);
 static uint8_t* fresh_realloc_block;
 static bool realloc_first_on_thread(void) {
   uint8_t* q = (uint8_t*)mi_realloc(fresh_realloc_block, 256);
@@ -1210,6 +1211,9 @@ int main(void) {
   CHECK_THREADS_BODY("collect-fresh-thread") {       // `mi_collect` on a thread without a theap still purges the arenas
     result = test_collect_fresh_thread();
   }
+  CHECK_THREADS_BODY("subproc-destroy-subarenas") {  // destroying a sub-process with an OS area > 16 GiB (split in sub-arenas)
+    result = test_subproc_destroy_subarenas();
+  }
   CHECK_THREADS_BODY("thread-heap-release") {        // after `mi_thread_heap_release` a thread can still free but no longer allocate in the heap
     result = test_thread_heap_release();
   }
@@ -1703,6 +1707,29 @@ static bool test_collect_fresh_thread(void) {
   mi_collect(true);  // nothing was purged: fail only if there was something to purge
   if (current_arena_purges() > purges) return false;
   fprintf(stderr, "(nothing to purge, inconclusive) ");
+  return true;
+}
+
+
+// ---------------------------------------------------------------------------
+// An OS area over 16 GiB is split in sub-arenas that live in the OS memory of the parent arena;
+// destroying the sub-process must not read the sub-arenas after the parent is freed.
+// ---------------------------------------------------------------------------
+
+static mi_subproc_id_t subarenas_subproc;
+
+static bool subproc_subarenas_fun(void) {
+  mi_subproc_add_current_thread(subarenas_subproc);
+  return (mi_reserve_os_memory((size_t)17*MI_GiB, false /* commit */, false /* allow large */) == 0);
+}
+
+static bool test_subproc_destroy_subarenas(void) {
+  #if SIZE_MAX > UINT32_MAX
+  subarenas_subproc = mi_subproc_new();
+  const bool reserved = mi_run_on_thread(&subproc_subarenas_fun);
+  mi_subproc_destroy(subarenas_subproc);
+  if (!reserved) { fprintf(stderr, "(unable to reserve 17 GiB, inconclusive) "); }
+  #endif
   return true;
 }
 
