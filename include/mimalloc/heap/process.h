@@ -178,7 +178,7 @@ typedef struct mi_process_s {
   #endif
 
   bool                process_is_initialized;   // set to `true` in `mi_process_init`
-  bool                libc_is_initialized;      // `true` once the C runtime is initialized (and `false` again after process done)
+  _Atomic(size_t)     libc_is_initialized;      // `1` once the C runtime is initialized (and `0` again after process done; atomic as other threads may still run)
   bool                malloc_is_redirected;     // `true` if malloc is redirected to mimalloc (on Windows with `mimalloc-redirect.dll`)
   _Atomic(size_t)     process_done_is_called;   // set once `mi_process_done` is called
   _Atomic(size_t)     subprocs_created_count;   // total number of sub-processes created (used for `subproc_seq`)

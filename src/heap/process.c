@@ -792,7 +792,7 @@ void mi_thread_set_in_threadpool(void) mi_attr_noexcept {
 
 // Returns true if this module has not been initialized; Don't use C runtime routines until it returns false.
 bool mi_decl_noinline _mi_preloading(void) {
-  return !_mi_process.libc_is_initialized;
+  return (mi_atomic_load_relaxed(&_mi_process.libc_is_initialized) == 0);
 }
 
 // Returns true if mimalloc was redirected
@@ -801,7 +801,7 @@ mi_decl_nodiscard bool mi_is_redirected(void) mi_attr_noexcept {
 }
 
 static void mi_auto_process_init_once(void) {
-  _mi_process.libc_is_initialized = true;
+  mi_atomic_store_relaxed(&_mi_process.libc_is_initialized, 1);
 
   mi_process_init();
 
@@ -990,7 +990,7 @@ static void mi_process_done_once(void) {
   }
 
   _mi_allocator_done();
-  _mi_process.libc_is_initialized = false; // don't call the C runtime anymore
+  mi_atomic_store_relaxed(&_mi_process.libc_is_initialized, 0); // don't call the C runtime anymore
 }
 
 
