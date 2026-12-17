@@ -319,6 +319,18 @@ void mi_subproc_destroy(mi_subproc_id_t subproc_id) {
   mi_subproc_unsafe_destroy(subproc, true /* take lock */);
 }
 
+// total count of initialized threads over all sub-processes; returns SIZE_MAX if the subprocs lock is in use
+// (as this is called at process exit where threads may have been killed while holding it)
+size_t _mi_subprocs_thread_count(void) {
+  if (!mi_lock_try_acquire(&_mi_process.subprocs_lock)) return SIZE_MAX;
+  size_t count = 0;
+  for (mi_subproc_t* subproc = (mi_subproc_t*)mi_meta_load_maybe(mi_process_get_sealed()->subprocs); subproc != NULL; subproc = subproc->next) {
+    count += mi_atomic_load_acquire(&subproc->thread_count);
+  }
+  mi_lock_release(&_mi_process.subprocs_lock);
+  return count;
+}
+
 void _mi_subprocs_unsafe_destroy_all(void) {
   mi_lock(&_mi_process.subprocs_lock) {
     mi_subproc_t* subproc = (mi_subproc_t*)mi_meta_load_maybe(mi_process_get_sealed()->subprocs);
