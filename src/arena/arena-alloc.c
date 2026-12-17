@@ -495,7 +495,9 @@ static void mi_arena_schedule_purge(mi_arena_t* arena, size_t slice_index, size_
   // exchanges in `mi_arenas_try_purge` (and `mi_arena_try_purge`): either the purger sees our
   // expiration (and purge bits), or we see its reset to 0 and publish our expiration again.
   mi_bitmap_setN(arena->slices_purge, slice_index, slice_count, NULL);
-  const mi_msecs_t expire = _mi_clock_now() + delay;
+  mi_assert_internal(delay > 0);
+  const mi_msecs_t now = _mi_clock_now();
+  const mi_msecs_t expire = (now > INT64_MAX - delay ? INT64_MAX : now + delay);  // saturate as the `purge_delay` can be up to LONG_MAX
   const mi_msecs_t prev = mi_atomic_mini64_nonzero_acq_rel(&arena->purge_expire, expire);
   if (prev == 0 || expire < prev) {
     mi_atomic_mini64_nonzero_acq_rel(&arena->subproc->purge_expire, expire);
