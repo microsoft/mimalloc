@@ -499,20 +499,54 @@ static mi_profiler_t* mi_heap_profiler_of_generation(const mi_heap_t* heap, size
   return NULL;
 }
 
+// Count of `_mi_page_profile_on_free` calls in progress: a concurrent free reads the heap of a page that
+// `mi_heap_delete` may move to the main heap, so the heap is only freed after this count is zero (see `_mi_profile_frees_wait`).
+static _Atomic(size_t) mi_profile_frees_active;
+
+// Mark the thread as running a profiler callback: its allocations are not sampled, and it cannot delete heaps
+// (as `_mi_profile_frees_wait` would wait for its own `on_free`). Returns the previous state for `mi_profiler_leave`.
+static bool mi_profiler_enter(void) {
+  mi_tld_t* const tld = _mi_thread_tld();
+  if (tld==NULL) return false;
+  const bool in_profiler = tld->in_profiler;
+  tld->in_profiler = true;
+  return in_profiler;
+}
+
+static void mi_profiler_leave(bool in_profiler) {
+  mi_tld_t* const tld = _mi_thread_tld();  // reload as the callback may have initialized the thread
+  if (tld!=NULL) { tld->in_profiler = in_profiler; }
+}
+
+bool _mi_thread_in_profiler(void) {
+  const mi_tld_t* const tld = _mi_thread_tld();
+  return (tld!=NULL && tld->in_profiler);
+}
+
+// Called after all pages of a heap are moved and before the heap is freed.
+// The RMW either sees the increment of a concurrent free, or synchronizes with it so that free reads the new heap of the page.
+void _mi_profile_frees_wait(void) {
+  while (mi_atomic_add_acq_rel(&mi_profile_frees_active, 0) > 0) { _mi_prim_thread_yield(); }
+}
+
 void _mi_page_profile_on_free(mi_page_t* page, mi_block_t* block, void* p) {
   mi_assert_internal(mi_block_ptr_is_sampled(block,p));
   mi_profiled_block_t* const pblock = (mi_profiled_block_t*)block;
+  mi_atomic_increment_acq_rel(&mi_profile_frees_active);  // before reading the heap (see `_mi_profile_frees_wait`)
   mi_heap_t* const heap = mi_page_heap(page);
   if (heap!=NULL) {
     // only call `on_free` for profilers that sampled the block since they were last attached (even if stopped now)
     // (as the sample data may otherwise refer to deallocated data from a previous profiler)
+    const bool in_profiler = mi_profiler_enter();
     mi_profiled_entry_t* entry = (mi_profiled_entry_t*)(pblock + 1);
     for (size_t n = 0; n < pblock->count; n++) {
       mi_profiler_t* const prof = mi_heap_profiler_of_generation(heap, entry->profiler_state >> 1);
       if (prof!=NULL) { (*prof->on_free)(prof, &entry->sample_data, p, heap); }
       entry = (mi_profiled_entry_t*)((uint8_t*)entry + entry->size);
     }
+    mi_profiler_leave(in_profiler);
   }
+  mi_atomic_decrement_acq_rel(&mi_profile_frees_active);
   pblock->count = 0;  // so `on_free` is called only once (as a block reallocated in place can be sampled again)
 }
 
@@ -733,11 +767,8 @@ void mi_profiler_snapshot(mi_profiler_t* profiler) {
   if (profiler->on_snapshot==NULL) return;
   mi_atomic_guard(&_mi_process.profile_snapshot_guard) {
     // allocations made by the snapshot are not sampled (issue #1545)
-    mi_tld_t* tld = _mi_thread_tld();
-    const bool in_profiler = (tld!=NULL && tld->in_profiler);
-    if (tld!=NULL) { tld->in_profiler = true; }
+    const bool in_profiler = mi_profiler_enter();
     (*profiler->on_snapshot)(profiler);
-    tld = _mi_thread_tld();  // reload as the snapshot may have initialized the thread
-    if (tld!=NULL) { tld->in_profiler = in_profiler; }
+    mi_profiler_leave(in_profiler);
   }
 }

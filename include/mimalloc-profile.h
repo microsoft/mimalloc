@@ -70,7 +70,7 @@ struct mi_profiler_s {
   bool                                use_fixed_sample_rate; // use the sample rate as is instead of a randomized (Poisson) rate with that mean (except for a rate of 1 which is always fixed)
 
   mi_profiler_on_alloc_fun*           on_alloc;              // called on a sampled allocation (may be called concurrently)
-  mi_profiler_on_free_fun*            on_free;               // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently)
+  mi_profiler_on_free_fun*            on_free;               // called when an allocation, sampled by this profiler since it was last attached, is freed (may be called concurrently; `mi_heap_delete` waits for such calls, and deleting or destroying a heap from a profiler callback is an error)
   void*                               reserved1;             // reserved by mimalloc
   mi_profiler_on_snapshot_fun*        on_snapshot;           // called on mi_profiler_snapshot() (only one thread at a time)
   mi_profiler_on_page_fun*            on_page;               // called when a page is acquired for or released from a heap the profiler is attached to (even while sampling is stopped)

@@ -13,6 +13,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/arena/arena-page.h"
 #include "mimalloc/arena/arena.h"
 #include "mimalloc/heap/heap.h"
+#include "mimalloc/profile/sample-profile.h"  // _mi_thread_in_profiler
 
 
 /* -----------------------------------------------------------
@@ -375,6 +376,10 @@ static bool mi_heap_can_delete(mi_heap_t* heap) {
   }
   if mi_unlikely(_mi_thread_in_callback() && mi_theap_is_initialized(_mi_heap_theap_peek(heap))) {
     _mi_error_message(EINVAL, "cannot delete or destroy a heap used by this thread from within a callback (heap %p)\n", heap);
+    return false;
+  }
+  if mi_unlikely(_mi_thread_in_profiler()) {  // it would wait for concurrent `on_free` calls, including its own (see `_mi_profile_frees_wait`)
+    _mi_error_message(EINVAL, "cannot delete or destroy a heap from within a profiler callback (heap %p)\n", heap);
     return false;
   }
   return true;

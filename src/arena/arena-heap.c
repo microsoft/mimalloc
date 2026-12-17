@@ -16,6 +16,7 @@ Visit, collect, and move or destroy all the pages of a heap.
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/arena/arena-alloc.h"
 #include "mimalloc/profile/sample-guarded.h"  // _mi_page_unguard_all
+#include "mimalloc/profile/sample-profile.h"  // _mi_profile_frees_wait
 #include "mimalloc/arena/arena-page.h"
 #include "arena-page.h"
 
@@ -343,6 +344,7 @@ static void mi_heap_move_pages(mi_heap_t* heap, mi_heap_t* heap_target) {
     if (mi_atomic_load_acquire(&heap->os_page_count) > 0) { info.retry = true; }  // a concurrent free of an unlinked OS page may still access the heap
     if (info.retry) { _mi_prim_thread_yield(); }  // some pages are still owned by concurrent frees
   } while (info.retry);
+  _mi_profile_frees_wait();  // a concurrent free of a sampled block may still access the heap
   #if MI_DEBUG>1
   mi_assert_internal(!mi_heap_has_pages(heap));
   for (size_t i = 0; i < MI_ARENA_BIN_COUNT; i++) {
