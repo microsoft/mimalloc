@@ -108,7 +108,7 @@ bool _mi_meta_is_meta_page(const mi_subproc_t* subproc, const mi_page_t* page) {
 // called with the `theap_detached_lock` held
 static mi_theap_t* mi_subproc_theap_detached_get_or_init(mi_subproc_t* subproc) {
   if (subproc->theap_detached == NULL) {
-    mi_theap_t* const theap = _mi_theap_create(_mi_subproc_heap_main(subproc), subproc->theap_meta->tld);
+    mi_theap_t* const theap = _mi_theap_create(_mi_subproc_heap_main(subproc), mi_theap_tld(subproc->theap_meta));
     if (theap != NULL) { mi_theap_profile_never(theap); }  // profiler callbacks could re-enter under the lock
     subproc->theap_detached = theap;
   }
@@ -144,8 +144,9 @@ mi_subproc_t* _mi_subproc(void) {
   if (theap == NULL) {
     return _mi_subproc_main();
   }
-  else if (theap->tld != NULL && theap->tld->subproc != NULL) {  // see issue #1289 and #1391
-    return theap->tld->subproc;
+  const mi_tld_t* const tld = mi_theap_tld(theap);  // read once (as a concurrent heap delete can detach the theap)
+  if (tld != NULL && tld->subproc != NULL) {  // see issue #1289 and #1391
+    return tld->subproc;
   }
   else {
     // a detached default theap (as another thread deleted its heap) has no tld but keeps its subproc
@@ -232,9 +233,10 @@ mi_subproc_id_t mi_subproc_new(void) {
 
   // init meta theap
   mi_assert_internal(subproc_main->theap_meta!=NULL);
-  mi_assert_internal(subproc_main->theap_meta->tld!=NULL);
-  mi_assert_internal(subproc_main->theap_meta->tld->thread_id == MI_THREAD_ID_DETACHED);
-  _mi_theap_meta_init(theap_meta,heap_main,subproc_main->theap_meta->tld /* detached tld */);
+  mi_tld_t* const tld_detached = mi_theap_tld(subproc_main->theap_meta);
+  mi_assert_internal(tld_detached!=NULL);
+  mi_assert_internal(tld_detached->thread_id == MI_THREAD_ID_DETACHED);
+  _mi_theap_meta_init(theap_meta,heap_main,tld_detached);
   subproc->theap_meta = theap_meta;
 
   return _mi_subproc_to_id(subproc);
@@ -428,7 +430,7 @@ bool _mi_fork_is_torn(void) {
 }
 
 static bool mi_fork_theap_is_dead(const mi_theap_t* theap) {
-  const mi_tld_t* const tld = theap->tld;
+  const mi_tld_t* const tld = mi_theap_tld(theap);
   return (tld != NULL && tld->thread_id != MI_THREAD_ID_DETACHED && tld->fork_epoch != _mi_process.fork.epoch);
 }
 
@@ -448,7 +450,7 @@ static bool mi_fork_heap_abandon_dead(mi_heap_t* heap) {
                            else { heap->theaps = theap->hnext; }
       theap->hnext = NULL;
       theap->hprev = NULL;
-      theap->tld = NULL;
+      mi_theap_tld_set(theap, NULL);
       _mi_theap_abandon_owned_pages(theap);
       _mi_stats_merge_into(&heap->stats, &theap->stats);
       mi_atomic_store_ptr_release(mi_heap_t, &theap->heap, NULL);

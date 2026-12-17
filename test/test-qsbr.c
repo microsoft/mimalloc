@@ -349,7 +349,7 @@ static bool test_singleton_retention(bool os, bool protected_heap) {
   mi_page_queue_t* singleton = &theap->pages[MI_BIN_SINGLETON];
   if (protected_heap) {
     require(mi_page_queue_of(page) == singleton && singleton->count == 1 && !mi_page_is_in_full(page));
-    require(mi_thread_id_of(p) == theap->tld->thread_id);
+    require(mi_thread_id_of(p) == mi_theap_tld(theap)->thread_id);
   }
   remote_block = p;
   require(mi_run_on_thread(&remote_free));
@@ -927,7 +927,7 @@ static size_t owner_full_count;
 static void* owner_partial;
 
 static bool allocate_full_and_partial(void) {
-  owner_tid = mi_heap_get_theap(worker_heap)->tld->thread_id;
+  owner_tid = mi_theap_tld(mi_heap_get_theap(worker_heap))->thread_id;
   owner_full[0] = mi_heap_malloc(worker_heap, 1024);
   require(owner_full[0] != NULL);
   mi_page_t* page = mi_ptr_page(owner_full[0]);
@@ -964,7 +964,7 @@ static bool test_thread_id_of_owner_done(void) {
   mi_heap_t* heap = mi_heap_new_qsbr();
   require(heap != NULL);
   void* p = mi_heap_malloc(heap, 1024);
-  require(p != NULL && mi_thread_id_of(p) == mi_heap_get_theap(heap)->tld->thread_id);
+  require(p != NULL && mi_thread_id_of(p) == mi_theap_tld(mi_heap_get_theap(heap))->thread_id);
   mi_theap_quiescent_abandon(mi_heap_get_theap(heap));
   require(mi_page_is_abandoned(mi_ptr_page(p)) && mi_thread_id_of(p) == 0);
   mi_free(p);

@@ -390,7 +390,7 @@ struct mi_theap_s {
   mi_page_t*            pages_free_direct[MI_PAGES_DIRECT];  // optimize: array where every entry points a page with possibly free blocks in the corresponding queue for that size.
 
   // less frequently accessed fields
-  mi_tld_t*             tld;                                 // thread-local data
+  _Atomic(mi_tld_t*)    tld;                                 // thread-local data (use `mi_theap_tld` as another thread clears it on a heap delete)
   _Atomic(mi_heap_t*)   heap;                                // the heap this theap belongs to.
   _Atomic(mi_subproc_t*)subproc;                             // subproc this belongs too (always `subproc == heap->subproc` but needed for safe destruction)
   _Atomic(size_t)       refcount;                            // reference count (needed for safe heap destroy)

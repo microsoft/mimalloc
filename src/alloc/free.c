@@ -769,17 +769,19 @@ static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long
 
   // get our theap
   mi_theap_t* const theap = _mi_page_associated_theap_peek(page);
-  if (theap==NULL || theap->tld==NULL || !theap->allow_page_reclaim) return false;  // see issue #1289
+  if (theap==NULL || !theap->allow_page_reclaim) return false;
+  const mi_tld_t* const tld = mi_theap_tld(theap);  // read once (as a concurrent heap delete can detach the theap)
+  if (tld==NULL) return false;  // see issue #1289
 
   // todo: cache `is_in_threadpool` and `exclusive_arena` directly in the theap for performance?
   // set max_reclaim limit
   long max_reclaim = 0;
   if mi_likely(theap == page->theap) {  // did this page originate from the current theap? (and thus allocated from this thread)
     // originating theap
-    max_reclaim = _mi_option_get_fast(theap->tld->is_in_threadpool ? mi_option_page_cross_thread_max_reclaim : mi_option_page_max_reclaim);
+    max_reclaim = _mi_option_get_fast(tld->is_in_threadpool ? mi_option_page_cross_thread_max_reclaim : mi_option_page_max_reclaim);
   }
   else if (reclaim_on_free == 1 &&               // if cross-thread is allowed
-            !theap->tld->is_in_threadpool &&     // and we are not part of a threadpool
+            !tld->is_in_threadpool &&            // and we are not part of a threadpool
             !mi_page_is_used_at_frac(page,4) &&  // and at least 1/4th of the page is free
             _mi_arena_memid_is_suitable(page->memid, mi_theap_heap(theap)->exclusive_arena)) {   // and it fits our memory
     // across threads
@@ -956,7 +958,7 @@ static mi_decl_noinline void mi_free_block_mt_batch_init(mi_page_t* page, mi_blo
     theap = _mi_theap_main();
   }
   if mi_unlikely(!mi_theap_is_initialized(theap) || mi_theap_heap_peek(theap) != heap ||
-                 theap->tld == NULL || theap->tld->free_batch_disabled) {
+                 mi_theap_tld(theap) == NULL || mi_theap_tld(theap)->free_batch_disabled) {
     mi_free_block_mt_publish(page, block, block, true);
     return;
   }

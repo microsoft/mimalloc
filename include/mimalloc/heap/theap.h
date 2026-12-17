@@ -38,6 +38,16 @@ static inline mi_heap_t* mi_theap_heap_peek(const mi_theap_t* theap) {
   return mi_atomic_load_ptr_relaxed(mi_heap_t,&theap->heap);
 }
 
+// The owning thread reads `theap->tld` without a lock but another thread can clear it concurrently when it deletes the heap
+// (see `heap/theap.c:_mi_heap_detach_theaps`). Relaxed is enough as the `tld` itself belongs to the owning thread.
+static inline mi_tld_t* mi_theap_tld(const mi_theap_t* theap) {
+  return mi_atomic_load_ptr_relaxed(mi_tld_t,&theap->tld);
+}
+
+static inline void mi_theap_tld_set(mi_theap_t* theap, mi_tld_t* tld) {
+  mi_atomic_store_ptr_relaxed(mi_tld_t,&theap->tld,tld);
+}
+
 static inline mi_heap_t* mi_theap_heap(const mi_theap_t* theap) {
   mi_heap_t* const heap = mi_theap_heap_peek(theap);
   mi_assert_internal(heap!=NULL);
@@ -62,7 +72,7 @@ static inline mi_page_t* mi_theap_get_free_small_page(mi_theap_t* theap, size_t 
 }
 
 static inline bool mi_theap_is_detached(mi_theap_t* theap) {
-  return (theap!=NULL && theap->tld->thread_id == MI_THREAD_ID_DETACHED);
+  return (theap!=NULL && mi_theap_tld(theap)->thread_id == MI_THREAD_ID_DETACHED);
 }
 
 #endif

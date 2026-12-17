@@ -48,7 +48,7 @@ void          _mi_theap_tls_check(void);                                    // r
 
 static inline bool mi_theap_matches_thread(mi_theap_t* theap) {
   if (theap==NULL) return true;
-  const mi_tld_t* const tld = theap->tld;  // read once: a concurrent heap delete can detach the theap
+  const mi_tld_t* const tld = mi_theap_tld(theap);  // read once: a concurrent heap delete can detach the theap
   return (tld==NULL || tld->thread_id == _mi_thread_id() || tld->thread_id == MI_THREAD_ID_DETACHED);
 }
 
@@ -583,7 +583,7 @@ static inline mi_theap_t* _mi_heap_theap_peek(const mi_heap_t* heap) {
 static inline mi_theap_t* _mi_page_associated_theap_peek(const mi_page_t* page) {
   mi_heap_t* const heap = page->heap;
   mi_theap_t* const theap = (mi_theap_t*)_mi_thread_local_get(heap->theap);
-  if (theap==NULL || theap->tld==NULL /* heap destroy */) return NULL;
+  if (theap==NULL || mi_theap_tld(theap)==NULL /* heap destroy */) return NULL;
   if (theap->heap != heap) return NULL; // should never happen, but can happen for a free across subprocesses, which can happen during pthread tls storage deallocation
   mi_assert_internal(!_mi_is_empty_theap(theap) && mi_theap_matches_thread(theap));
   // note: for pages allocated by a detached theap, the returned theap may not be detached

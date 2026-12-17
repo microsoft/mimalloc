@@ -158,7 +158,7 @@ static void mi_theap_collect_ex(mi_theap_t* theap, mi_collect_t collect)
   //mi_atomic_storei64_release(&theap->tld->subproc->purge_expire, 1);
   if (collect != MI_ABANDON) {
     _mi_heap_qsbr_collect_delayed(theap->heap);  // skip on thread shutdown as QSBR polling may call into the embedder
-    _mi_arenas_collect(collect == MI_FORCE /* force purge? */, collect >= MI_FORCE /* visit all? */, theap->tld);
+    _mi_arenas_collect(collect == MI_FORCE /* force purge? */, collect >= MI_FORCE /* visit all? */, mi_theap_tld(theap));
   }
 
   // merge statistics
@@ -174,7 +174,7 @@ void _mi_theap_collect_abandon(mi_theap_t* theap) {
 // Abandon all owned pages of a valid but detached theap (`tld==NULL`) into the heap-wide registries.
 void _mi_theap_abandon_owned_pages(mi_theap_t* theap) {
   mi_assert_internal(theap!=NULL);
-  mi_assert_internal(theap->tld == NULL);  // should be detached as we may access from another thread
+  mi_assert_internal(mi_theap_tld(theap) == NULL);  // should be detached as we may access from another thread
   if (theap==NULL) return;
   theap->free_batch.enabled = false;
   _mi_theap_free_batch_collect(theap);
@@ -258,7 +258,7 @@ static void mi_theap_options_init(mi_theap_t* theap, mi_heap_t* heap) {
   theap->allow_page_reclaim = (mi_heap_reclaim_on_free(heap) >= 0);
   theap->allow_page_abandon = (mi_option_get(mi_option_page_full_retain) >= 0); // nowadays qsbr pages can be abandoned: && !mi_heap_qsbr_is_enabled(heap));
   theap->page_full_retain = mi_option_get_clamp(mi_option_page_full_retain, -1, 32);
-  theap->is_detached = (theap->tld->thread_id == MI_THREAD_ID_DETACHED);
+  theap->is_detached = (mi_theap_tld(theap)->thread_id == MI_THREAD_ID_DETACHED);
 }
 
 // If we run as part of a thread pool it is better to not arbitrarily reclaim abandoned pages into our theap
@@ -303,7 +303,7 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
   mi_memcpy_aligned(theap, &_mi_theap_empty, sizeof(mi_theap_t));
   theap->memid = memid;
   theap->cookie = mi_theap_cookie(theap);
-  theap->tld   = tld;  // avoid reading the thread-local tld during initialization
+  mi_theap_tld_set(theap, tld);  // avoid reading the thread-local tld during initialization
   theap->profile_never = false;  // only set for the empty, meta, and detached theaps (see `mi_theap_profile_never`)
   mi_atomic_store_release(&theap->refcount,1);
   mi_atomic_store_ptr_release(mi_subproc_t,&theap->subproc,heap->subproc);
@@ -312,17 +312,17 @@ bool _mi_theap_init(mi_theap_t* theap, mi_heap_t* heap, mi_tld_t* tld)
   theap->guard_front = false;
   theap->guard_end = (MI_SECURE >= 5);  // 5 = guard page at the end of each page
 
-  if (theap->tld->is_in_threadpool) {
+  if (tld->is_in_threadpool) {
     _mi_theap_set_in_threadpool(theap);
   }
 
   // push on the thread local theaps list
   mi_theap_t* head = NULL;
-  mi_lock(&theap->tld->theaps_lock) {
-    head = theap->tld->theaps;
+  mi_lock(&tld->theaps_lock) {
+    head = tld->theaps;
     theap->tprev = NULL;
     theap->tnext = head;
-    theap->tld->theaps = theap;
+    tld->theaps = theap;
     if (head!=NULL) {
       head->tprev = theap;
       // split in place so `head->random` is initialized only once per thread
@@ -460,13 +460,13 @@ void _mi_theap_decref(mi_theap_t* theap) {
 
 // Both the heap and tld list locks must be held.
 static void mi_theap_detach_from_tld(mi_theap_t* theap) {
-  mi_tld_t* const tld = theap->tld;
+  mi_tld_t* const tld = mi_theap_tld(theap);
   mi_list_unlink_check(theap, tprev, tnext, tld->theaps, NULL);
   if (theap->tnext != NULL) { theap->tnext->tprev = theap->tprev; }
   if (theap->tprev != NULL) { theap->tprev->tnext = theap->tnext; }
                       else { mi_assert_internal(tld->theaps == theap); tld->theaps = theap->tnext; }
   theap->tnext = theap->tprev = NULL;
-  theap->tld = NULL;
+  mi_theap_tld_set(theap, NULL);
 }
 
 static void mi_theap_detach_from_heap(mi_theap_t* theap) {
@@ -488,7 +488,7 @@ void _mi_heap_detach_theaps( mi_heap_t* heap ) {
       mi_theap_t* theap = heap->theaps;
       while (theap != NULL) {
         mi_theap_t* next = theap->hnext;
-        mi_tld_t* tld = theap->tld;
+        mi_tld_t* tld = mi_theap_tld(theap);
         if (tld != NULL) {
           if (mi_lock_try_acquire(&tld->theaps_lock)) {
             mi_theap_detach_from_tld(theap);
@@ -568,7 +568,7 @@ void _mi_theap_release(mi_theap_t* theap, mi_theap_t* slot_theap) {
     _mi_warning_message("cannot delete a theap on an uninitialized thread\n");
     return;
   }
-  mi_tld_t* const tld = main_theap->tld;
+  mi_tld_t* const tld = mi_theap_tld(main_theap);
   if (_mi_theap_default() == theap) {
     _mi_theap_default_set(main_theap, tld);
   }
@@ -614,15 +614,15 @@ void mi_theap_delete(mi_theap_t* theap) mi_attr_noexcept {
 
 void mi_theap_quiescent_abandon(mi_theap_t* theap) mi_attr_noexcept {
   if (theap==NULL || !mi_theap_is_initialized(theap) || !mi_theap_handle_is_valid(theap)) return;
-  mi_tld_t* const tld = theap->tld;
+  mi_tld_t* const tld = mi_theap_tld(theap);
   mi_heap_t* const heap = mi_theap_heap(theap);
   mi_lock_maybe(&tld->theaps_lock, tld!=NULL) {
     mi_lock(&heap->theaps_lock) {
       // Temporarily detach for foreign-thread page cleanup, without changing any TLS references.
       const bool batch_enabled = theap->free_batch.enabled;
-      theap->tld = NULL;
+      mi_theap_tld_set(theap, NULL);
       _mi_theap_abandon_owned_pages(theap);
-      theap->tld = tld;
+      mi_theap_tld_set(theap, tld);
       _mi_theap_merge_stats(theap);
       theap->free_batch.enabled = batch_enabled;
     }
@@ -650,7 +650,7 @@ void mi_theap_unload(mi_theap_t* theap) {
   mi_theap_free(theap, false); // but don't actually free the memory
 
   // disassociate from the current thread-local and static state
-  theap->tld = NULL;
+  mi_theap_tld_set(theap, NULL);
   return;
 }
 
@@ -661,7 +661,7 @@ bool mi_theap_reload(mi_theap_t* theap, mi_arena_id_t arena_id) {
     _mi_warning_message("cannot reload theaps that were not associated with an exclusive arena\n");
     return false;
   }
-  if (theap->tld != NULL) {
+  if (mi_theap_tld(theap) != NULL) {
     _mi_warning_message("cannot reload theaps that were not unloaded first\n");
     return false;
   }
@@ -674,7 +674,8 @@ bool mi_theap_reload(mi_theap_t* theap, mi_arena_id_t arena_id) {
   mi_assert_internal(theap->page_count==0);
 
   // re-associate with the current thread-local and static state
-  theap->tld = mi_theap_get_default()->tld;
+  mi_tld_t* const tld = mi_theap_tld(mi_theap_get_default());
+  mi_theap_tld_set(theap, tld);
   theap->cookie = mi_theap_cookie(theap);  // the process key may differ
 
   // reinit direct pages (as we may be in a different process)
@@ -684,11 +685,11 @@ bool mi_theap_reload(mi_theap_t* theap, mi_arena_id_t arena_id) {
   }
 
   // push on the thread local theaps list
-  mi_lock(&theap->tld->theaps_lock) {
+  mi_lock(&tld->theaps_lock) {
     theap->tprev = NULL;
-    theap->tnext = theap->tld->theaps;
+    theap->tnext = tld->theaps;
     if (theap->tnext != NULL) { theap->tnext->tprev = theap; }
-    theap->tld->theaps = theap;
+    tld->theaps = theap;
   }
   return true;
 }

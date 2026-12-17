@@ -124,7 +124,7 @@ static void* mi_theap_malloc_sampled_ex(mi_theap_t* theap, size_t req_size, mi_s
     return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
   }
   // never sample allocations made by a profiler `on_alloc` callback (e.g. by `backtrace`) to avoid recursion
-  if mi_unlikely(theap->tld->in_profiler) {
+  if mi_unlikely(mi_theap_tld(theap)->in_profiler) {
     return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
   }
 
@@ -309,7 +309,7 @@ static size_t mi_profiled_entry_size(const mi_profiler_t* prof) {
 
 // call `on_alloc`; allocations made by the profiler itself (e.g. by `backtrace`) are not sampled
 static size_t mi_profiler_on_alloc(mi_theap_t* theap, size_t i, mi_profiler_t* prof, mi_profiler_sample_data_t* data, void* p, size_t req_size, uint64_t requested_since_last_sample) {
-  mi_tld_t* const tld = theap->tld;
+  mi_tld_t* const tld = mi_theap_tld(theap);
   tld->in_profiler = true;
   const size_t new_sample_rate = (*prof->on_alloc)(prof, data, p, req_size, theap->profilers[i].sample_rate, requested_since_last_sample, mi_theap_heap(theap));
   tld->in_profiler = false;
@@ -439,7 +439,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
 // needs a profile header)? Requires `mi_theap_should_sample(theap,req_size)`.
 bool _mi_theap_profile_header_is_due(mi_theap_t* theap, size_t req_size) {
   mi_assert_internal(mi_theap_should_sample(theap, req_size));
-  if (theap->sample_rate==0 || theap->tld->in_profiler) return false;
+  if (theap->sample_rate==0 || mi_theap_tld(theap)->in_profiler) return false;
   const uint64_t requested = (uint64_t)(req_size - theap->sample_countdown) + theap->sample_requested;
   for (size_t i = 0; i < MI_PROFILERS_MAX; i++) {
     const mi_theap_profiler_t* const tp = &theap->profilers[i];
@@ -469,7 +469,7 @@ void _mi_theap_profile_resample(mi_theap_t* theap, mi_block_t* block, void* p, s
     if (!_mi_is_empty_theap(theap)) { theap->sample_countdown = MI_SAMPLE_COUNTDOWN_MAX; }  // as in `mi_theap_malloc_sampled_ex`
     return;
   }
-  if (theap->tld->in_profiler) return;
+  if (mi_theap_tld(theap)->in_profiler) return;
   mi_sample_due_t due;
   mi_theap_sample_count(theap, req_size, &due);
   if (due.profile_due) {

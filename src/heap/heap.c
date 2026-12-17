@@ -138,7 +138,7 @@ mi_decl_cold mi_theap_t* _mi_heap_theap_get_or_init(const mi_heap_t* heap)
   else if mi_unlikely(_mi_theap_is_unavailable(theap)) {
     return mi_theap_failed();  // released by this thread (see `mi_thread_heap_release`)
   }
-  mi_tld_t* const tld = theap->tld;
+  mi_tld_t* const tld = mi_theap_tld(theap);
   if (tld!=NULL) { _mi_theap_cached_set(theap, tld); }  // don't cache if detached by a concurrent heap delete
   return theap;
 }
@@ -268,14 +268,14 @@ static void mi_heap_free_theaps(mi_heap_t* heap) {
     heap->theaps = NULL;
     // Keep all theaps alive until their batches and owned pages have been processed.
     for (mi_theap_t* current = theap; current != NULL; current = current->hnext) {
-      mi_assert_internal(current->tld == NULL);
+      mi_assert_internal(mi_theap_tld(current) == NULL);
       _mi_theap_abandon_owned_pages(current);
     }
     while(theap != NULL) {
       mi_theap_t* next = theap->hnext;
       theap->hnext = NULL;
       theap->hprev = NULL;
-      mi_assert_internal(theap->tld==NULL);
+      mi_assert_internal(mi_theap_tld(theap)==NULL);
       // clear the heap so a stale `_mi_theap_cached` entry in another thread no longer matches
       // (a new heap can be allocated at the same address and would otherwise pick up this freed theap)
       mi_atomic_store_ptr_release(mi_heap_t, &theap->heap, NULL);

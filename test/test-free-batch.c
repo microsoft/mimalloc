@@ -377,7 +377,7 @@ static bool test_heap_end_with_pending(heap_end_t action) {
 
 static bool free_while_creation_disabled(void) {
   mi_thread_init();
-  mi_tld_t* const tld = _mi_theap_main()->tld;
+  mi_tld_t* const tld = mi_theap_tld(_mi_theap_main());
   tld->free_batch_disabled = true;
   for (size_t i = 0; i < block_count; i++) mi_free(blocks[i]);
   const bool not_created = (_mi_heap_theap_peek(disposable) == NULL);

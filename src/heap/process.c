@@ -449,10 +449,10 @@ mi_theap_t* _mi_theap_default_or_main(void) {
 mi_tld_t* _mi_thread_tld(void) {
   mi_theap_t* const theap = _mi_theap_default();
   if (theap==NULL || _mi_is_empty_theap(theap)) return NULL;
-  mi_tld_t* const tld = (mi_theap_is_initialized(theap) ? theap->tld : NULL);
+  mi_tld_t* const tld = (mi_theap_is_initialized(theap) ? mi_theap_tld(theap) : NULL);
   if (tld!=NULL) return tld;
   mi_theap_t* const theap_main = _mi_theap_main();
-  return (mi_theap_is_initialized(theap_main) ? theap_main->tld : NULL);
+  return (mi_theap_is_initialized(theap_main) ? mi_theap_tld(theap_main) : NULL);
 }
 
 static mi_tld_t* mi_tld_init(mi_tld_t* tld, size_t tseq, mi_subproc_t* subproc) {
@@ -518,7 +518,8 @@ static mi_theap_t* mi_heap_check_for_existing_theap(mi_heap_t* heap) {
   mi_theap_t* thread_theap = NULL;
   mi_lock(&heap->theaps_lock) {
     for(mi_theap_t* theap = heap->theaps; theap != NULL; theap = theap->hnext ) {
-      if (theap->tld->thread_id == tid && theap->tld->fork_epoch == _mi_fork_epoch()) {  // a dead theap in a forked child can have the same id
+      const mi_tld_t* const tld = mi_theap_tld(theap);
+      if (tld->thread_id == tid && tld->fork_epoch == _mi_fork_epoch()) {  // a dead theap in a forked child can have the same id
         thread_theap = theap;
         break;
       }
@@ -541,7 +542,7 @@ mi_theap_t* _mi_thread_init_with_heap(mi_heap_t* heap_main)
   // if the default theap is detached, restore the main theap (instead of initializing the thread again)
   theap = _mi_theap_default_or_main();
   if (mi_theap_is_initialized(theap)) {
-    _mi_theap_default_set(theap, theap->tld);
+    _mi_theap_default_set(theap, mi_theap_tld(theap));
     return theap;
   }
 
@@ -585,7 +586,7 @@ mi_theap_t* _mi_thread_init_with_heap(mi_heap_t* heap_main)
   }
 
   // now initialize the thread
-  _mi_theap_default_set(theap, theap->tld);
+  _mi_theap_default_set(theap, mi_theap_tld(theap));
   // and only then set the heap_theap field as that accesses thread locals
   _mi_heap_theap_set(heap_main, theap);  // todo: can fail!
 
@@ -651,7 +652,7 @@ static void mi_thread_theaps_done(mi_tld_t* tld)
       mi_theap_t* next = theap->tnext;
       mi_assert_internal(theap->page_count==0);
       mi_assert_internal(mi_theap_heap_peek(theap)==NULL);
-      theap->tld = NULL;
+      mi_theap_tld_set(theap, NULL);
       theap->tnext = NULL;
       theap->tprev = NULL;
       mi_assert_internal(mi_atomic_load_relaxed(&theap->refcount) >= 1);  // a theap visit may hold a reference
@@ -688,7 +689,7 @@ static void mi_process_setup_auto_thread_done(void) {
     mi_theap_t* theap = _mi_theap_default();
     mi_assert_internal(mi_theap_is_initialized(theap));
     if (mi_theap_is_initialized(theap)) {
-      _mi_theap_default_set(theap, theap->tld);
+      _mi_theap_default_set(theap, mi_theap_tld(theap));
     }
   }
 }
@@ -717,7 +718,7 @@ void mi_thread_done(void) mi_attr_noexcept {
 // default theap: another thread can delete the heap of the default theap, and the delete can free that theap.
 static void mi_theap_default_reset(mi_theap_t* theap_main) {
   if (mi_theap_is_initialized(theap_main) && _mi_theap_default()!=theap_main) {
-    _mi_theap_default_set(theap_main, theap_main->tld);
+    _mi_theap_default_set(theap_main, mi_theap_tld(theap_main));
   }
 }
 
@@ -743,7 +744,7 @@ void _mi_thread_done(mi_ptr_signed(mi_theap_t) signed_theap_main)
   }
 
   // get the tld of the theap (of the current thread, except with `FlsFree` on Windows process exit, see below)
-  mi_tld_t* const tld = theap_main->tld;
+  mi_tld_t* const tld = mi_theap_tld(theap_main);
   mi_assert_internal(tld != NULL);    // main theaps are never detached
   if (tld == NULL) return;            // paranoia
 
@@ -911,7 +912,7 @@ static void mi_process_unwind_once(void)
 {
   mi_theap_t* const theap = _mi_theap_main();
   if (mi_theap_is_initialized(theap)) {
-    _mi_tld_free_batch_collect(theap->tld, true);
+    _mi_tld_free_batch_collect(mi_theap_tld(theap), true);
   }
   // stop the profilers
   _mi_pprof_profiler_done();
@@ -919,7 +920,8 @@ static void mi_process_unwind_once(void)
 
   // decref any cached theap (through the main theap as the default theap may be deleted)
   mi_theap_t* const theap_main = _mi_theap_main();
-  if (theap_main!=NULL && theap_main->tld!=NULL) { _mi_theap_cached_set(_mi_theap_empty_get(), theap_main->tld); }
+  mi_tld_t* const tld_main = (theap_main!=NULL ? mi_theap_tld(theap_main) : NULL);
+  if (tld_main!=NULL) { _mi_theap_cached_set(_mi_theap_empty_get(), tld_main); }
 
   // reset the default theap first: the code below reads it, and the decref above can free it (if its heap was deleted)
   mi_theap_default_reset(theap_main);

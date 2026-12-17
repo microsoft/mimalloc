@@ -180,7 +180,7 @@ static bool mi_arena_try_find_abandoned_visit(mi_arena_t* arena, const void* arg
   mi_assert_internal(result != NULL);
   mi_theap_t* const theap = info->theap;
   mi_heap_t* const heap = mi_theap_heap(theap);
-  const size_t tseq = theap->tld->thread_seq;
+  const size_t tseq = mi_theap_tld(theap)->thread_seq;
   mi_arena_pages_t* const arena_pages = mi_heap_arena_pages(heap, arena);
   if (arena_pages != NULL) {
     size_t slice_index;
@@ -216,7 +216,7 @@ static bool mi_arena_try_find_abandoned_visit(mi_arena_t* arena, const void* arg
 mi_page_t* _mi_arenas_page_try_find_abandoned(mi_theap_t* theap, size_t slice_count, size_t block_size, mi_page_guards_t guards)
 {
   mi_heap_t* const heap = mi_theap_heap(theap);
-  const size_t tseq = theap->tld->thread_seq;
+  const size_t tseq = mi_theap_tld(theap)->thread_seq;
   mi_arena_t* const req_arena = heap->exclusive_arena;
 
   const size_t bin = _mi_bin(block_size);

@@ -12,6 +12,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "../prim/prim-mte.h"  // mi_ptr_memtag_meta, mi_memtag_exclude_base, MI_ZERO_ON_FREE_MAX
 #include "../prim/os.h"
 #include "../heap/heap.h"
+#include "../heap/theap.h"
 #include "../heap/page-map.h"
 #include "../prim/prim-pac.h"
 #include "../arena/arena.h"
@@ -480,7 +481,7 @@ static inline mi_theap_t* mi_page_theap_peek(mi_page_t* page) {
 static inline void mi_page_set_theap(mi_page_t* page, mi_theap_t* theap) {
   // mi_assert_internal(!mi_page_is_in_full(page));  // can happen when destroying pages on theap_destroy
   mi_page_theap_store(page, theap);
-  const mi_thread_id_t tid = (theap == NULL ? MI_THREAD_ID_ABANDONED : theap->tld->thread_id);
+  const mi_thread_id_t tid = (theap == NULL ? MI_THREAD_ID_ABANDONED : mi_theap_tld(theap)->thread_id);
   mi_assert_internal((tid & MI_PAGE_FLAG_MASK) == 0);
 
   // Preserve flags set by concurrent aligned allocations.
@@ -529,7 +530,7 @@ static inline mi_theap_t* mi_page_theap(const mi_page_t* page) {
 static inline mi_tld_t* mi_page_tld(const mi_page_t* page) {
   mi_assert_internal(!mi_page_is_abandoned(page));
   mi_assert_internal(page->theap != NULL);
-  return page->theap->tld;
+  return mi_theap_tld(page->theap);
 }
 
 

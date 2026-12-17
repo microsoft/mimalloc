@@ -92,7 +92,7 @@ static bool mi_page_is_valid_init(mi_page_t* page) {
   mi_assert_internal(page->heap!=NULL);
   mi_theap_t* const page_theap = _mi_heap_theap_peek(page->heap);
   mi_assert_internal(page_theap == NULL || mi_page_theap(page)==page_theap ||
-                     mi_page_theap(page)->tld == NULL || mi_page_theap(page)->tld->thread_id == MI_THREAD_ID_DETACHED);
+                     mi_theap_tld(mi_page_theap(page)) == NULL || mi_theap_tld(mi_page_theap(page))->thread_id == MI_THREAD_ID_DETACHED);
 
   // const size_t bsize = mi_page_block_size(page);
   // uint8_t* start = mi_page_start(page);
@@ -134,7 +134,7 @@ bool _mi_page_is_valid(mi_page_t* page) {
     mi_assert_internal(page->heap!=NULL);
     mi_theap_t* const page_theap = _mi_heap_theap_peek(page->heap);
     mi_assert_internal(page_theap == NULL || mi_page_theap(page)==page_theap ||
-                       mi_page_theap(page)->tld == NULL || mi_page_theap(page)->tld->thread_id == MI_THREAD_ID_DETACHED);
+                       mi_theap_tld(mi_page_theap(page)) == NULL || mi_theap_tld(mi_page_theap(page))->thread_id == MI_THREAD_ID_DETACHED);
     {
       mi_page_queue_t* pq = mi_page_queue_of(page);
       mi_assert_internal(mi_page_queue_contains(pq, page));
@@ -173,7 +173,7 @@ static mi_theap_t* mi_theap_of_page(mi_page_t* page) {
   if mi_unlikely(mi_page_thread_id(page) != _mi_prim_thread_id()) {
     theap = _mi_page_associated_theap_peek(page);
   }
-  return (theap != NULL && theap->tld != NULL ? theap : NULL);
+  return (theap != NULL && mi_theap_tld(theap) != NULL ? theap : NULL);
 }
 #endif
 
@@ -203,7 +203,7 @@ static void mi_theap_adjust_sample_countdown(mi_theap_t* theap, mi_page_t* page,
 static void mi_theap_page_merge_stats(mi_theap_t* theapx, const mi_page_t* page, size_t alloc_count, size_t free_count ) {
   // get heap (as the theap might be NULL)
   mi_heap_t* const heap = mi_page_heap(page);
-  mi_assert_internal(theapx == NULL || (theapx->tld != NULL && _mi_thread_id() == theapx->tld->thread_id));
+  mi_assert_internal(theapx == NULL || (mi_theap_tld(theapx) != NULL && _mi_thread_id() == mi_theap_tld(theapx)->thread_id));
   mi_theapx_stat_counter_increase(heap,theapx,pages_stat_updates,1);
   mi_theapx_stat_counter_increase(heap,theapx,pages_stat_update_count, alloc_count + free_count);
 
