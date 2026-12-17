@@ -540,36 +540,31 @@ static inline mi_heap_t* mi_page_heap(const mi_page_t* page) {
   return heap;
 }
 
-// A page visitor may free or move pages, so we remember the page map entry of a live page
-// to check later if it is still live (without accessing the page itself).
+// A page visitor may free or move pages, so we remember the theap of a live page and its page remove count
+// to check later if the page is still in the theap (without accessing the page itself). We cannot use the page map
+// as a freed page can be reused at the same address by another thread (ABA).
 typedef struct mi_page_ref_s {
-  const void* start;
-  mi_page_t*  entry;
+  mi_page_t*  page;
+  mi_theap_t* theap;          // NULL for an abandoned page (which must be claimed by the visitor so it stays live)
+  size_t      remove_count;   // `theap->page_remove_count` when the page was last known to be in the theap
+  size_t      bin;            // the queue of the page
+  size_t      bin_alt;        // and the other queue it can move to (its size class or full queue)
 } mi_page_ref_t;
 
-static inline mi_page_ref_t mi_page_ref(const mi_page_t* page) {
-  mi_page_ref_t ref = { NULL, NULL };
-  if (page != NULL) {
-    ref.start = mi_page_start(page);
-    ref.entry = _mi_safe_ptr_page(ref.start);
-  }
-  return ref;
-}
+// in page-queue.c (the theap of the page must stay alive while the reference is used)
+mi_page_ref_t _mi_page_ref(mi_page_t* page);
+bool          _mi_page_ref_is_live(mi_page_ref_t* ref);
 
-static inline bool mi_page_ref_is_live(mi_page_ref_t ref) {
-  return (ref.start == NULL || _mi_safe_ptr_page(ref.start) == ref.entry);
-}
-
-// Visit a page list where `fun` may free or move pages: we only continue at the next page if it
-// is still live (and may miss pages that are freed or moved). Returns `false` if `fun` did.
+// Visit a theap page list where `fun` may free or move pages: we only continue at the next page if it
+// is still in the theap (and may miss pages that are freed or moved). Returns `false` if `fun` did.
 typedef bool (mi_page_list_visit_fun)(mi_page_t* page, void* arg);
 
 static inline bool mi_page_list_visit(mi_page_t* page, mi_page_list_visit_fun* fun, void* arg) {
   while (page != NULL) {
     mi_page_t* const next = page->next;
-    const mi_page_ref_t next_ref = mi_page_ref(next);
+    mi_page_ref_t next_ref = _mi_page_ref(next);
     if (!fun(page, arg)) return false;
-    if (!mi_page_ref_is_live(next_ref)) break;
+    if (!_mi_page_ref_is_live(&next_ref)) break;
     page = next;
   }
   return true;

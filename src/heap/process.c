@@ -167,7 +167,7 @@ mi_decl_hidden mi_decl_cache_align const mi_theap_t _mi_theap_empty = {
   NULL,                   // profile_alloc_info
   0,                      // heartbeat
   { {0}, {0}, 0, true },  // random
-  0, 0,                   // page count, OS page count
+  0, 0, 0,                // page count, OS page count, page remove count
   MI_BIN_FULL, 0,         // page retired min/max
   0,                      // pages_full_size
   0, 0,                   // generic count

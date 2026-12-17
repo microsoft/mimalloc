@@ -13,8 +13,9 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/types.h"
 #include "mimalloc/alloc/page.h"
 
-#if (MI_DEBUG>1)
 bool mi_page_queue_contains(mi_page_queue_t* queue, const mi_page_t* page);
+
+#if (MI_DEBUG>1)
 
 static inline bool mi_theap_contains_queue(const mi_theap_t* theap, const mi_page_queue_t* pq) {
   return (pq >= &theap->pages[0] && pq <= &theap->pages[MI_BIN_FULL]);

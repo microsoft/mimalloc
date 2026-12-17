@@ -114,7 +114,6 @@ mi_decl_nodiscard mi_decl_export size_t mi_good_size(size_t size) mi_attr_noexce
   return _mi_block_size_of(size) - MI_PADDING_SIZE;
 }
 
-#if (MI_DEBUG>1)
 bool mi_page_queue_contains(mi_page_queue_t* queue, const mi_page_t* page) {
   mi_assert_internal(page != NULL);
   mi_page_t* list = queue->first;
@@ -126,8 +125,6 @@ bool mi_page_queue_contains(mi_page_queue_t* queue, const mi_page_t* page) {
   }
   return (list == page);
 }
-
-#endif
 
 bool _mi_page_queue_is_valid(mi_theap_t* theap, const mi_page_queue_t* pq) {
   MI_UNUSED_RELEASE(theap);
@@ -160,6 +157,27 @@ static size_t mi_page_bin(const mi_page_t* page) {
   const size_t bin = (mi_page_is_in_full(page) ? MI_BIN_FULL : (mi_page_is_singleton(page) ? MI_BIN_SINGLETON : mi_bin(mi_page_block_size(page))));
   mi_assert_internal(bin <= MI_BIN_FULL);
   return bin;
+}
+
+mi_page_ref_t _mi_page_ref(mi_page_t* page) {
+  mi_page_ref_t ref = { page, NULL, 0, 0, 0 };
+  if (page != NULL && !mi_page_is_abandoned(page)) {
+    ref.theap = mi_page_theap(page);
+    ref.remove_count = ref.theap->page_remove_count;
+    ref.bin = mi_page_bin(page);
+    ref.bin_alt = (ref.bin == MI_BIN_FULL ? _mi_page_stats_bin(page) : MI_BIN_FULL);
+  }
+  return ref;
+}
+
+// Usually no page was removed from the theap meanwhile; otherwise we check if the page is still in its queues.
+bool _mi_page_ref_is_live(mi_page_ref_t* ref) {
+  mi_theap_t* const theap = ref->theap;
+  if (theap == NULL || theap->page_remove_count == ref->remove_count) return true;
+  if (!mi_page_queue_contains(&theap->pages[ref->bin], ref->page) &&
+      !mi_page_queue_contains(&theap->pages[ref->bin_alt], ref->page)) return false;
+  ref->remove_count = theap->page_remove_count;
+  return true;
 }
 
 // returns the page bin without using MI_BIN_FULL for statistics
@@ -246,6 +264,7 @@ void mi_page_queue_remove(mi_page_queue_t* queue, mi_page_t* page) {
     mi_theap_queue_first_update(theap,queue);
   }
   theap->page_count--;
+  theap->page_remove_count++;
   if (page->memid.memkind != MI_MEM_ARENA) {
     mi_assert_internal(theap->page_count_os > 0);
     theap->page_count_os--;

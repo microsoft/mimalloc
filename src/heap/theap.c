@@ -804,7 +804,7 @@ static void mi_visit_free_map_build(mi_visit_free_map_t* vf) {
 // Update the free map after a visit; returns `false` if the page was freed (or reused for another heap or size).
 static bool mi_visit_free_map_update(mi_visit_free_map_t* vf) {
   mi_page_t* const page = vf->page;
-  if (!mi_page_ref_is_live(vf->ref) || mi_page_heap(page) != vf->heap || mi_page_block_size(page) != vf->bsize) return false;
+  if (!_mi_page_ref_is_live(&vf->ref) || mi_page_heap(page) != vf->heap || mi_page_block_size(page) != vf->bsize) return false;
   if (page->free == vf->free && page->local_free == vf->local_free && mi_page_thread_free(page) == vf->thread_free &&
       mi_page_used(page) == vf->used) {
     return true;
@@ -849,7 +849,7 @@ bool _mi_theap_area_visit_blocks(const mi_heap_area_t* area, mi_page_t* page, mi
 
   mi_visit_free_map_t vf;
   vf.page     = page;
-  vf.ref      = mi_page_ref(page);
+  vf.ref      = _mi_page_ref(page);
   vf.heap     = heap;
   vf.pstart   = pstart;
   vf.bsize    = bsize;
@@ -892,9 +892,9 @@ static bool mi_theap_visit_page(mi_page_t* page, void* arg) {
   _mi_page_free_collect(page, true);  // collect cross-thread free'd blocks so `area.used` is precise
   mi_heap_area_t area;
   _mi_heap_area_init(&area, page);
-  const mi_page_ref_t ref = mi_page_ref(page);
+  mi_page_ref_t ref = _mi_page_ref(page);
   if (!vinfo->visitor(mi_page_heap(page), &area, NULL, area.block_size, vinfo->arg)) return false;
-  if (vinfo->visit_blocks && mi_page_ref_is_live(ref)) {
+  if (vinfo->visit_blocks && _mi_page_ref_is_live(&ref)) {
     return _mi_theap_area_visit_blocks(&area, page, vinfo->visitor, vinfo->arg);
   }
   return true;
