@@ -38,7 +38,7 @@ mi_theap_t* mi_heap_theap(mi_heap_t* heap) {
 void mi_heap_set_numa_affinity(mi_heap_t* heap, int numa_node) {
   // if (heap==NULL) { heap = mi_heap_main(); }
   if (!mi_heap_handle_is_valid(heap)) return;
-  heap->numa_node = (numa_node < 0 ? -1 : numa_node % _mi_os_numa_node_count());
+  mi_atomic_store_relaxed(&heap->numa_node, (numa_node < 0 ? SIZE_MAX : (size_t)(numa_node % _mi_os_numa_node_count())));
 }
 
 void mi_heap_set_debug_fill_preserve(mi_heap_t* heap, size_t preserve) {
@@ -152,7 +152,7 @@ void _mi_heap_init(mi_heap_t* heap, mi_thread_local_t theap_slot, mi_subproc_t* 
   heap->subproc = subproc;
   heap->exclusive_arena = _mi_arena_from_id(exclusive_arena_id);
   heap->reclaim_on_free = mi_option_get(mi_option_page_reclaim_on_free);
-  heap->numa_node = -1; // no initial affinity
+  mi_atomic_store_relaxed(&heap->numa_node, SIZE_MAX); // no initial affinity
   heap->is_deleted = false;
   #if MI_QSBR
   heap->qsbr_enabled = use_qsbr;

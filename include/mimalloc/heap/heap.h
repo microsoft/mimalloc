@@ -73,6 +73,12 @@ static inline long mi_heap_reclaim_on_free(mi_heap_t* heap) {
   return heap->reclaim_on_free;
 }
 
+// preferred numa node of the heap, or -1 if there is no affinity (see `mi_heap_set_numa_affinity`)
+static inline int mi_heap_numa_node(mi_heap_t* heap) {
+  const size_t numa_node = mi_atomic_load_relaxed(&heap->numa_node);
+  return (numa_node == SIZE_MAX ? -1 : (int)numa_node);
+}
+
 static inline mi_heap_t* mi_heap_get_heap_main(const mi_heap_t* heap) {
   return _mi_subproc_heap_main(heap->subproc);
 }

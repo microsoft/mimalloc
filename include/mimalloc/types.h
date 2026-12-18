@@ -479,7 +479,7 @@ typedef struct mi_heap_s {
 
   mi_arena_t*           exclusive_arena;                // if the heap should only allocate from a specific arena (or NULL)
   long                  reclaim_on_free;                // reclaim policy captured at heap initialization
-  int                   numa_node;                      // if >=0, prefer this numa node for allocations
+  _Atomic(size_t)       numa_node;                      // if not SIZE_MAX, prefer this numa node for allocations (atomic as it can be set while other threads allocate)
   #if MI_QSBR
   bool                  qsbr_enabled;                   // immutable after heap initialization
   #endif

@@ -204,7 +204,8 @@ static uint8_t* mi_arenas_page_alloc_from_slices(mi_theap_t* theap, size_t slice
                                                  mi_memid_t* memid, mi_arena_pages_t** parena_pages, mi_page_t** ppage_meta) {
   mi_heap_t* const heap = mi_theap_heap(theap);
   mi_tld_t*  const tld  = mi_theap_tld(theap);
-  const int numa_node = (heap->numa_node >= 0 ? heap->numa_node : tld->numa_node);
+  const int heap_numa_node = mi_heap_numa_node(heap);
+  const int numa_node = (heap_numa_node >= 0 ? heap_numa_node : tld->numa_node);
 
   uint8_t* const start = (uint8_t*)_mi_arenas_try_alloc(heap, slice_count, alignment, align_offset, commit, allow_large, heap->exclusive_arena, tld->thread_seq, numa_node, memid);
   if (start == NULL) return NULL;
