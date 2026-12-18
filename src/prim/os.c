@@ -1111,14 +1111,9 @@ void* _mi_os_alloc_huge_os_pages(mi_subproc_t* subproc, size_t pages, int numa_n
 
     // check for timeout
     if (max_msecs > 0) {
-      mi_msecs_t elapsed = _mi_clock_end(start_t);
-      if (page >= 1) {
-        mi_msecs_t estimate = ((elapsed / (page==0 ? 1 : page)) * pages);
-        if (estimate > 2*max_msecs) { // seems like we are going to timeout, break
-          elapsed = max_msecs + 1;
-        }
-      }
-      if (elapsed > max_msecs) {
+      const mi_msecs_t elapsed  = _mi_clock_end(start_t);
+      const mi_msecs_t estimate = (elapsed / page) * pages;  // page >= 1
+      if (elapsed > max_msecs || estimate/2 > max_msecs) {   // timed out or seems like we are going to (avoid `2*max_msecs` overflow)
         _mi_warning_message("huge OS page allocation timed out (after allocating %zu page(s))\n", page);
         break;
       }
