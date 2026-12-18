@@ -47,10 +47,10 @@ typedef struct mi_page_submap_s {
 } mi_page_submap_t;
 
 typedef struct mi_page_map_s {
-  size_t               reserved_size;    // full reserved size (mi_page_map_t + submaps)
+  size_t               reserved_size;    // full reserved size (header + submaps)
   mi_memid_t           memid;            // provenance
   mi_lock_t            lock;             // used when allocating new submaps
-  _Atomic(mi_ptr_signed(mi_page_submap_t)) submaps[1];
+  _Atomic(mi_ptr_signed(mi_page_submap_t)) submaps[MI_ZU(1) << MI_PAGE_MAP_SHIFT];  // maximal bound: only the reserved count is allocated (and `sizeof` is not used)
 } mi_page_map_t;
 
 // return submap index for looking up a (user) pointer
