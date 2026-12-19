@@ -28,7 +28,7 @@ typedef struct mi_page_s mi_page_t;
 // Profiler data is stored together with each sampled allocation (unless the `on_free` field in the profiler is NULL.)
 typedef struct mi_profiler_sample_data_s {
   size_t user_data_size;        // size of the user_data (should be the `mi_profiler_t.sample_data_size`)
-  void*  user_data[1];          // default, but can be less or more (up to 1KiB), depending on `sample_data_size`
+  void*  user_data[MI_PROFILE_SAMPLE_DATA_MAX_SIZE/sizeof(void*)];  // only the first `user_data_size` bytes are available
 } mi_profiler_sample_data_t;
 
 // Profiling callback invoked on each sampled allocation.

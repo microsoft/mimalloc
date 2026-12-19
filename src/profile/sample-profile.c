@@ -304,7 +304,7 @@ typedef struct mi_profiled_entry_s {
 
 static size_t mi_profiled_entry_size(const mi_profiler_t* prof) {
   const size_t user_data_size = (prof->sample_data_size > MI_PROFILE_SAMPLE_DATA_MAX_SIZE ? MI_PROFILE_SAMPLE_DATA_MAX_SIZE : prof->sample_data_size);
-  return sizeof(mi_profiled_entry_t) + mi_align_up(user_data_size, sizeof(void*));  // one void* too many just in case
+  return offsetof(mi_profiled_entry_t, sample_data.user_data) + mi_align_up(user_data_size, sizeof(void*));
 }
 
 // call `on_alloc`; allocations made by the profiler itself (e.g. by `backtrace`) are not sampled
@@ -350,7 +350,7 @@ static void mi_theap_profiled_init(mi_theap_t* theap, mi_profiled_block_t* pbloc
       mi_assert_internal(entry!=NULL);
       entry->size = mi_profiled_entry_size(prof);
       entry->profiler_state = mi_profiler_state(prof);
-      entry->sample_data.user_data_size = entry->size - sizeof(mi_profiled_entry_t);
+      entry->sample_data.user_data_size = entry->size - offsetof(mi_profiled_entry_t, sample_data.user_data);
       sample_data = &entry->sample_data;
       entry = (mi_profiled_entry_t*)((uint8_t*)entry + entry->size);
       pblock->count++;
