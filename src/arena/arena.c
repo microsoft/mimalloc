@@ -1113,7 +1113,10 @@ int mi_reserve_huge_os_pages(size_t pages, double max_secs, size_t* pages_reserv
   MI_UNUSED(max_secs);
   _mi_warning_message("mi_reserve_huge_os_pages is deprecated: use mi_reserve_huge_os_pages_interleave/at instead\n");
   if (pages_reserved != NULL) *pages_reserved = 0;
-  int err = mi_reserve_huge_os_pages_interleave(pages, 0, (size_t)(max_secs * 1000.0));
+  // avoid float conversion overflow (UB); NaN, negative, or too large values mean no timeout
+  const double msecs = max_secs * 1000.0;
+  const size_t timeout_msecs = (msecs > 0.0 && msecs < (double)PTRDIFF_MAX ? (size_t)msecs : 0);
+  int err = mi_reserve_huge_os_pages_interleave(pages, 0, timeout_msecs);
   if (err==0 && pages_reserved!=NULL) *pages_reserved = pages;
   return err;
 }
