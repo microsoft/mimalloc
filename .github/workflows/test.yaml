@@ -579,7 +579,7 @@ jobs:
 
       - name: Release, Static
         run: |
-          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -Iinclude src/static.c test/main.c -o main.wasm
+          "$RUNNER_TEMP/wasi-sdk/bin/clang" --target=wasm32-wasi${{ matrix.target }} --sysroot="$RUNNER_TEMP/wasi-sdk/share/wasi-sysroot" -O2 -DNDEBUG -Iinclude src/static.c test/main.c -o main.wasm
           "$RUNNER_TEMP/wasmtime/wasmtime" main.wasm
 
       - name: Debug, Static

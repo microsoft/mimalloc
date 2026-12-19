@@ -33,7 +33,7 @@ int main() {
   test_heap(mi_malloc(32));
 
   p1 = mi_malloc_aligned(64, 16);
-  p2 = mi_malloc_aligned(160,24);
+  p2 = mi_malloc_aligned(160,32);
   mi_free(p2);
   mi_free(p1);
   //test_large();
