@@ -1056,10 +1056,12 @@ static bool test_free_list_cycle(bool collect, bool self_cycle) {
   void* p = (heap == NULL ? NULL : mi_heap_malloc(heap, 64));
   void* q = (heap == NULL ? NULL : mi_heap_malloc(heap, 64));
   void* live = (heap == NULL ? NULL : mi_heap_malloc(heap, 64));
+  // the first extend of a page is randomized and may leave the free list empty
+  void* extra = (live != NULL && mi_ptr_page(live)->free == NULL ? mi_heap_malloc(heap, 64) : NULL);
   bool result = (p != NULL && q != NULL && live != NULL);
   if (result) {
     mi_page_t* page = mi_ptr_page(p);
-    result = (page == mi_ptr_page(q) && page == mi_ptr_page(live) && page->free != NULL);
+    result = (page == mi_ptr_page(q) && page == mi_ptr_page(live) && (extra == NULL || page == mi_ptr_page(extra)) && page->free != NULL);
     if (result) {
       mi_free(p);
       mi_free(q);
@@ -1091,7 +1093,7 @@ static bool test_free_list_cycle(bool collect, bool self_cycle) {
       result = (errors == (collect ? 1 : 0) && result);
       _mi_page_free_collect(page, true);
       visited = 0;
-      result = (_mi_theap_area_visit_blocks(&area, page, &record_free_list_block, &visited) && visited == 1 && result);
+      result = (_mi_theap_area_visit_blocks(&area, page, &record_free_list_block, &visited) && visited == (extra == NULL ? 1 : 2) && result);
     }
   }
   mi_heap_destroy(heap);
