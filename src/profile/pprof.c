@@ -205,9 +205,9 @@ static size_t mi_cdecl on_alloc(mi_profiler_t* profiler, mi_profiler_sample_data
   }
   if (loc!=NULL) {
     // `on_alloc` for a given location only ever runs on its one owning (allocating)
-    // thread, so plain increments are safe here (no concurrent writers possible).
-    loc->alloc_bytes += (int64_t)alloc_size;
-    loc->alloc_count += 1;
+    // thread, but a snapshot can read these concurrently on any thread.
+    mi_atomic_addi64_relaxed(&loc->alloc_bytes, (int64_t)alloc_size);
+    mi_atomic_addi64_relaxed(&loc->alloc_count, (int64_t)1);
     // `inuse_count`/`inuse_bytes` can be decremented concurrently by `on_free` on any
     // thread, so these updates must be atomic.
     mi_atomic_add_relaxed(&loc->inuse_bytes, alloc_size);

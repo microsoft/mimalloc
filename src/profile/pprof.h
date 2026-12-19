@@ -58,8 +58,8 @@ struct mi_location_s {
   mi_thread_id_t     thread_id;
   mi_callstack_t    callstack;
   size_t            hash;         // hash of the thread_id and callstack
-  int64_t           alloc_count;  // only ever written by the single (allocating) owning thread: not atomic
-  int64_t           alloc_bytes;
+  _Atomic(int64_t)  alloc_count;  // only written by the owning (allocating) thread, but read concurrently by snapshots
+  _Atomic(int64_t)  alloc_bytes;
   _Atomic(size_t)   inuse_count;  // currently in-use (allocated but not yet freed) objects/bytes for this location;
   _Atomic(size_t)   inuse_bytes;  // incremented in `on_alloc` and decremented in `on_free`, both possibly on any thread
 };
