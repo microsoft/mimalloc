@@ -140,7 +140,7 @@ static bool mi_pprof_snapshot_text(mi_pprof_profiler_t* prof, const char* fname)
   uint64_t total_alloc_objects = 0;
   uint64_t total_alloc_bytes   = 0;
   for (size_t i = 0; i < locations->bucket_count; i++) {
-    for (mi_location_t* loc = mi_atomic_load_ptr_relaxed(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_relaxed(mi_location_t, &loc->next)) {
+    for (mi_location_t* loc = mi_atomic_load_ptr_acquire(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_acquire(mi_location_t, &loc->next)) {
       total_inuse_objects += (uint64_t)mi_atomic_load_relaxed(&loc->inuse_count);
       total_inuse_bytes   += (uint64_t)mi_atomic_load_relaxed(&loc->inuse_bytes);
       total_alloc_objects += (uint64_t)loc->alloc_count;
@@ -154,7 +154,7 @@ static bool mi_pprof_snapshot_text(mi_pprof_profiler_t* prof, const char* fname)
 
   // second pass: write one line per unique call location
   for (size_t i = 0; i < locations->bucket_count; i++) {
-    for (mi_location_t* loc = mi_atomic_load_ptr_relaxed(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_relaxed(mi_location_t, &loc->next)) {
+    for (mi_location_t* loc = mi_atomic_load_ptr_acquire(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_acquire(mi_location_t, &loc->next)) {
       const size_t inuse_count = mi_atomic_load_relaxed(&loc->inuse_count);
       const size_t inuse_bytes = mi_atomic_load_relaxed(&loc->inuse_bytes);
       _mi_pprof_fprintf(f, "%6l8d: %8l8d [%6l8d: %8l8d] @",
@@ -495,7 +495,7 @@ static bool mi_pprof_build_proto(mi_pprof_profiler_t* prof, mi_pb_buf_t* profile
   uint64_t next_location_id = 1;
 
   for (size_t i = 0; i < locations->bucket_count; i++) {
-    for (mi_location_t* loc = mi_atomic_load_ptr_relaxed(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_relaxed(mi_location_t, &loc->next)) {
+    for (mi_location_t* loc = mi_atomic_load_ptr_acquire(mi_location_t, &locations->buckets[i]); loc != NULL; loc = mi_atomic_load_ptr_acquire(mi_location_t, &loc->next)) {
       const size_t inuse_count = mi_atomic_load_relaxed(&loc->inuse_count);
       const size_t inuse_bytes = mi_atomic_load_relaxed(&loc->inuse_bytes);
 

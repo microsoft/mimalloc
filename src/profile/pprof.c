@@ -350,7 +350,9 @@ void mi_pprof_profiler_delete(mi_profiler_t* profiler) {
 // since the hash (and thus the location itself) is derived from the calling
 // thread's own id, a location is only ever looked up by the same thread
 // that creates it, so there is never a concurrent insert race for the
-// same location.
+// same location. Locations are published with a release CAS, so every
+// traversal (including the snapshot writers) loads the bucket heads and
+// `next` links with acquire to see the initialized fields.
 // ---------------------------------------------------------------------------
 
 // A reasonably large prime bucket count to keep collision chains short
@@ -406,7 +408,7 @@ static bool mi_location_matches(const mi_location_t* loc, size_t hash, mi_thread
 // a fresh, zero-initialized one (with `hash` and identifying fields filled in)
 // if none exists yet. Returns NULL only on allocation failure.
 // Thread-safe (see the note above): the common case (an existing location)
-// is a lock-free, read-only traversal using relaxed loads; only inserting a
+// is a lock-free, read-only traversal using acquire loads; only inserting a
 // genuinely new location uses a CAS (and even then, only ever races against
 // other threads inserting *different* locations into the same bucket).
 static mi_location_t* mi_locations_find_or_insert(mi_heap_t* heap, mi_locations_t* locations, mi_thread_id_t thread_id, const mi_callstack_t* callstack, size_t callstack_hash) {
@@ -416,8 +418,8 @@ static mi_location_t* mi_locations_find_or_insert(mi_heap_t* heap, mi_locations_
   _Atomic(mi_location_t*)* bucket = &locations->buckets[idx];
 
   // fast path: lock-free, read-only lookup in the (possibly concurrently growing) chain
-  for (mi_location_t* loc = mi_atomic_load_ptr_relaxed(mi_location_t, bucket); loc != NULL;
-       loc = mi_atomic_load_ptr_relaxed(mi_location_t, &loc->next))
+  for (mi_location_t* loc = mi_atomic_load_ptr_acquire(mi_location_t, bucket); loc != NULL;
+       loc = mi_atomic_load_ptr_acquire(mi_location_t, &loc->next))
   {
     if (mi_location_matches(loc, hash, thread_id, callstack)) return loc;
   }
