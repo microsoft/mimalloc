@@ -95,7 +95,7 @@ mi_decl_nodiscard static bool mi_page_map_ensure_committed(mi_page_map_t* pmap, 
     // commit under the lock so the committed count only increases
     bool ok = true;
     mi_lock(&pmap->lock) {
-      if (idx >= mi_atomic_load_acquire(&mi_process_get_sealed()->page_map_committed)) {
+      if (idx >= mi_page_map_committed()) {
         ok = mi_page_map_commit_entries(pmap,idx);
       }
     }

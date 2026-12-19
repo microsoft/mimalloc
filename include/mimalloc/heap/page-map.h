@@ -78,8 +78,10 @@ static inline mi_page_map_t* mi_page_map(void) {
   return (pmap==NULL ? NULL : (mi_page_map_t*)mi_meta_load(pmap));
 }
 
+// acquire: pairs with the release store in `page-map.c:mi_page_map_store_committed` so that a non-zero
+// count also makes the page map pointer visible (as used in `mi_checked_ptr_page`)
 static inline size_t mi_page_map_committed(void) {
-  return mi_atomic_load_relaxed(&mi_process_get_sealed()->page_map_committed);
+  return mi_atomic_load_acquire(&mi_process_get_sealed()->page_map_committed);
 }
 
 static inline mi_page_submap_t* mi_page_map_at(const mi_page_map_t* pmap, size_t idx) {
