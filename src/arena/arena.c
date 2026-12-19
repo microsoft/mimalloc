@@ -858,10 +858,13 @@ static void mi_debug_color(char* buf, size_t* k, mi_ansi_color_t color) {
   *k += _mi_snprintf(buf + *k, 32, "\x1B[%dm", (int)color);
 }
 
+// reads the fields directly as the page may be updated concurrently (and the page accessors assert)
 static int mi_page_commit_usage(mi_page_t* page) {
-  const size_t committed_size = mi_page_committed(page);
-  const size_t used_size = mi_page_used(page) * mi_page_block_size(page);
-  return (int)(used_size * 100 / committed_size);
+  const size_t block_size = mi_atomic_load_relaxed(&page->block_size);
+  const size_t slice_committed = mi_page_slice_committed(page);
+  const size_t committed_size = (slice_committed == 0 ? block_size * page->reserved : slice_committed - mi_page_slice_offset_of(page,0));
+  if (committed_size == 0) return 0;
+  return (int)(mi_page_used(page) * block_size * 100 / committed_size);
 }
 
 static size_t mi_debug_show_page_bfield(char* buf, size_t* k, mi_arena_t* arena, size_t slice_index, long* pbit_of_page, mi_ansi_color_t* pcolor_of_page ) {
@@ -881,7 +884,7 @@ static size_t mi_debug_show_page_bfield(char* buf, size_t* k, mi_arena_t* arena,
       color = MI_GRAY;
       if (_mi_meta_is_meta_page(arena->subproc,page))  { c = 'm'; }
       else if (mi_page_is_singleton(page)) { c = 's'; }
-      else if (mi_page_is_full(page)) { c = 'f'; }
+      else if (page->reserved == mi_page_used(page)) { c = 'f'; }  // not `mi_page_is_full` as it asserts
       if (!mi_page_is_abandoned(page)) { c = _mi_toupper(c); }
       int commit_usage = mi_page_commit_usage(page);
       if (commit_usage < 25) { color = MI_MAROON; }
@@ -1042,7 +1045,11 @@ static void mi_debug_show_arenas_ex(mi_heap_t* heap, bool show_pages, bool narro
 }
 
 void mi_debug_show_arenas(void) mi_attr_noexcept {
+  // pause all purging so the page meta data we read is not decommitted concurrently (see `mi_arena_purge_on_free`)
+  size_t expected = 0;
+  while (!mi_atomic_cas_strong_acq_rel(&_mi_process.arena_purge_guard, &expected, MI_ARENA_PURGE_PAUSED)) { expected = 0; _mi_prim_thread_yield(); }
   mi_debug_show_arenas_ex(mi_heap_main(), true /* show pages */, true /* narrow? */);
+  mi_atomic_store_release(&_mi_process.arena_purge_guard, (size_t)0);
 }
 
 void mi_arenas_print(void) mi_attr_noexcept {

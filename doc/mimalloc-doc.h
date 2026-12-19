@@ -1134,9 +1134,12 @@ bool mi_manage_memory(void* start, size_t size, bool is_committed, bool is_pinne
 
 
 /// @brief Show all current arena's.
+/// This is a debugging aid that reads the page metadata of all threads without synchronization:
+/// the output may be inconsistent if other threads use mimalloc concurrently.
 void mi_debug_show_arenas(void);
 
-/// __v3__: Print the current subprocess's arenas; equivalent to mi_debug_show_arenas().
+/// __v3__: Print the current subprocess's arenas; equivalent to mi_debug_show_arenas()
+/// (with the same caveat).
 void mi_arenas_print(void);
 
 /// __v3__: Try to purge unused memory in the main subprocess's arenas.

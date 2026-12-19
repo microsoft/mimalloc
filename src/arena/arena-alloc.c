@@ -482,6 +482,9 @@ static long mi_arena_purge_on_free(mi_arena_t* arena, size_t slice_index, size_t
 
   mi_assert_internal(mi_bbitmap_is_clearN(arena->slices_free, slice_index, slice_count));
   if (delay == 0 || _mi_size_of_slices(slice_count) >= mi_option_get_size(mi_option_arena_purge_immediate_size)) {
+    // purge now unless paused by `mi_debug_show_arenas`; the range is already unregistered from the page map and
+    // the atomic update orders that before reading the guard (pairing with the guard update in `mi_debug_show_arenas`)
+    if (mi_atomic_add_acq_rel(&_mi_process.arena_purge_guard, (size_t)0) == MI_ARENA_PURGE_PAUSED) return 1;  // purge as soon as possible
     mi_arena_purge(arena, slice_index, slice_count);
     return 0;
   }
@@ -584,7 +587,7 @@ static void mi_arenas_try_purge(bool force, bool visit_all, mi_subproc_t* subpro
 {
   // try purge can be called often so try to only run when needed
   const long delay = mi_arena_purge_delay();
-  if (_mi_preloading() || delay <= 0) return;  // nothing will be scheduled
+  if (_mi_preloading() || delay < 0) return;  // purging is disabled
 
   // check if any arena needs purging?
   const mi_msecs_t now = _mi_clock_now();
