@@ -160,6 +160,15 @@ static void mi_stats_add_clear(mi_stats_t* stats, mi_stats_t* src) {
 #undef MI_STAT_COUNT
 #undef MI_STAT_COUNTER
 
+// copy with atomic loads (by adding into zero) as `stats_from` can be updated concurrently
+static bool mi_stats_copy(mi_stats_t* stats_to, const mi_stats_t* stats_from) mi_attr_noexcept {
+  if (stats_to == NULL || stats_to->size != sizeof(mi_stats_t) || stats_to->version != MI_STAT_VERSION) return false;
+  if (stats_from == NULL || stats_from->size != stats_to->size) return false;
+  mi_stats_init(stats_to);
+  mi_stats_add_into(stats_to, (mi_stats_t*)stats_from);
+  return true;
+}
+
 /* -----------------------------------------------------------
   Display statistics
 ----------------------------------------------------------- */
@@ -369,7 +378,12 @@ mi_decl_export void mi_process_info_print_out(mi_output_fun* out, void* arg) mi_
   mi_print_newline(out, arg);
 }
 
-void _mi_stats_print(const char* name, size_t id, const mi_stats_t* stats, mi_output_fun* out0, void* arg0) mi_attr_noexcept {
+void _mi_stats_print(const char* name, size_t id, const mi_stats_t* stats_from, mi_output_fun* out0, void* arg0) mi_attr_noexcept {
+  // print from a copy as the statistics can be updated concurrently
+  mi_stats_t_decl(stats_copy);
+  if (!mi_stats_copy(&stats_copy, stats_from)) return;
+  const mi_stats_t* const stats = &stats_copy;
+
   // wrap the output function to be line buffered
   char buf[256]; _mi_memzero_var(buf);
   buffered_t buffer = { out0, arg0, NULL, 0, 255 };
@@ -634,13 +648,6 @@ size_t mi_stats_get_bin_size(size_t bin) mi_attr_noexcept {
   return _mi_bin_size(bin);
 }
 
-static bool mi_stats_copy(mi_stats_t* stats_to, const mi_stats_t* stats_from) mi_attr_noexcept {
-  if (stats_to == NULL || stats_to->size != sizeof(mi_stats_t) || stats_to->version != MI_STAT_VERSION) return false;
-  if (stats_from == NULL || stats_from->size != stats_to->size) return false;
-  mi_memcpy(stats_to, stats_from, stats_to->size);
-  return true;
-}
-
 bool mi_subproc_stats_get_exclusive(mi_subproc_id_t subproc_id, mi_stats_t* stats) mi_attr_noexcept {
   const mi_subproc_t* subproc = _mi_subproc_from_id(subproc_id);
   if (subproc==NULL) return false;
@@ -864,7 +871,9 @@ char* mi_subproc_stats_get_json(mi_subproc_id_t subproc_id, size_t buf_size, cha
 }
 
 char* mi_heap_stats_get_json(mi_heap_t* heap, size_t buf_size, char* buf) mi_attr_noexcept {
-  return mi_stats_get_json_from(mi_heap_get_stats(heap), buf_size, buf);
+  mi_stats_t_decl(stats);
+  if (!mi_heap_stats_get(heap, &stats)) return NULL;
+  return mi_stats_get_json_from(&stats, buf_size, buf);
 }
 
 char* mi_stats_get_json(size_t buf_size, char* buf) mi_attr_noexcept {
