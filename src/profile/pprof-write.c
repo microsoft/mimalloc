@@ -558,7 +558,7 @@ static bool mi_pprof_build_proto(mi_pprof_profiler_t* prof, mi_pb_buf_t* profile
   }
   mi_pb_int64_field(profile, 12, (int64_t)prof->sample_threshold);      // period
   const int64_t elapsed_nanos = (int64_t)(_mi_clock_now() - prof->start_clock) * 1000000LL;  // clock is in milli-secs
-  mi_pb_int64_field(profile, 9, prof->start_time_secs * 1000000000LL + elapsed_nanos);  // time_nanos
+  mi_pb_uint64_field(profile, 9, (uint64_t)prof->start_time_secs * 1000000000ULL + (uint64_t)elapsed_nanos);  // time_nanos (unsigned to avoid UB after the year 2262)
   mi_pb_int64_field(profile, 10, elapsed_nanos);                                       // duration_nanos
 
   // the string table (Profile.string_table = 6) can only be finalized now,
