@@ -771,7 +771,7 @@ static void mi_visit_free_map_save(mi_visit_free_map_t* vf) {
   vf->used        = mi_page_used(vf->page);
   vf->free        = vf->page->free;
   vf->local_free  = vf->page->local_free;
-  vf->thread_free = mi_page_thread_free(vf->page);
+  vf->thread_free = mi_page_thread_free_acquire(vf->page);
 }
 
 static void mi_visit_free_map_build(mi_visit_free_map_t* vf) {
@@ -805,7 +805,7 @@ static bool mi_visit_free_map_update(mi_visit_free_map_t* vf) {
   // usually the visitor only freed blocks which are pushed on the local or thread free list; otherwise we rebuild
   const size_t local_count = (page->free != vf->free ? SIZE_MAX : mi_visit_mark_free(vf, page->local_free, vf->local_free, false));
   if (local_count == SIZE_MAX || vf->used != mi_page_used(page) + local_count ||
-      mi_visit_mark_free(vf, mi_page_thread_free(page), vf->thread_free, false) == SIZE_MAX) {
+      mi_visit_mark_free(vf, mi_page_thread_free_acquire(page), vf->thread_free, false) == SIZE_MAX) {
     mi_visit_free_map_build(vf);
   }
   else {

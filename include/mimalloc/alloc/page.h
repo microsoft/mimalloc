@@ -607,6 +607,11 @@ static inline mi_block_t* mi_page_thread_free(const mi_page_t* page) {
   return mi_tf_block(mi_atomic_load_relaxed(&((mi_page_t*)page)->xthread_free));
 }
 
+// Use acquire to walk the thread free list (to synchronize with the release CAS of the pushing threads)
+static inline mi_block_t* mi_page_thread_free_acquire(const mi_page_t* page) {
+  return mi_tf_block(mi_atomic_load_acquire(&((mi_page_t*)page)->xthread_free));
+}
+
 // are there any available blocks?
 static inline bool mi_page_has_any_available(const mi_page_t* page) {
   mi_assert_internal(page != NULL && page->reserved > 0);
