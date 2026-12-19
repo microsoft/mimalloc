@@ -39,6 +39,7 @@ typedef struct mi_fork_state_s {
   size_t              epoch;                    // incremented in the child at every fork
   _Atomic(size_t)     pending;                  // set in the child until the dead theaps are abandoned
   bool                torn;                     // set in a child that may have a torn snapshot of memory (on macOS)
+  bool                suspended;                // set in the child until the pthread child handler runs (on macOS)
   mi_heap_t*          suspended_heap;           // heap with suspended abandoned reclaim (on macOS)
   size_t              suspended_count[MI_BIN_COUNT];  // and its abandoned counts
 } mi_fork_state_t;

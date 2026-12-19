@@ -438,6 +438,10 @@ bool _mi_fork_is_torn(void) {
   return _mi_process.fork.torn;
 }
 
+bool _mi_fork_is_suspended(void) {
+  return _mi_process.fork.suspended;
+}
+
 static bool mi_fork_theap_is_dead(const mi_theap_t* theap) {
   const mi_tld_t* const tld = mi_theap_tld(theap);
   return (tld != NULL && tld->thread_id != MI_THREAD_ID_DETACHED && tld->fork_epoch != _mi_process.fork.epoch);
@@ -498,6 +502,7 @@ void _mi_fork_child_try_collect(void) {
 // Called on macOS in the child from the malloc zone `reinit_lock`.
 void _mi_fork_child_zone(void) {
   _mi_process.fork.torn = true;
+  _mi_process.fork.suspended = true;
   mi_theap_t* const theap_default = _mi_theap_default_or_main();
   if (!mi_theap_is_initialized(theap_default)) return;
 
@@ -524,6 +529,7 @@ void _mi_fork_child_zone(void) {
 
 // Resume reclaiming abandoned pages (adding as the count may have changed in the meantime)
 static void mi_fork_child_resume_reclaim(void) {
+  _mi_process.fork.suspended = false;
   mi_heap_t* const heap = _mi_process.fork.suspended_heap;
   if (heap == NULL) return;
   _mi_process.fork.suspended_heap = NULL;

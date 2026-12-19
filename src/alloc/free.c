@@ -18,6 +18,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc/profile/sample-guarded.h"    // unguard
 #include "mimalloc/alloc/page.h"
 #include "mimalloc/alloc/free.h"
+#include "mimalloc/heap/subproc.h"            // _mi_fork_is_suspended
 #include "mimalloc/heap/heap.h"
 
 
@@ -814,6 +815,11 @@ static void mi_decl_noinline mi_free_try_collect_mt(mi_page_t* page, mi_block_t*
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_is_abandoned(page));
   mi_assert_internal(mt_free != NULL);
+  // in a forked child on macOS, abandoned pages may be torn until the pthread child handler (see `heap/subproc.c`)
+  if mi_unlikely(_mi_fork_is_suspended()) {
+    mi_abandoned_page_unown_from_free(page, mt_free);
+    return;
+  }
   // mi_assert_internal(!allow_reclaim || _mi_subproc() == mi_page_subproc(page));  // never reclaim across subprocesses
 
   // we own the page now, and it is safe to collect the thread atomic free list
