@@ -1016,8 +1016,8 @@ bool _mi_page_extend_free(mi_theap_t* theap, mi_page_t* page) {
   size_t max_extend = min_extend;
   if (bsize < MI_MAX_EXTEND_SIZE) {
     max_extend = MI_MAX_EXTEND_SIZE / bsize;
-    if (page->capacity == 0) {
-      // randomize the first extend per page so the repeating pattern of fresh and reused blocks in later extends
+    if (page->capacity == max_extend) {
+      // randomize the second extend per page so the repeating pattern of fresh and reused blocks in later extends
       // lands on different cache sets in each page (which matters with huge OS pages)
       max_extend = 1 + (_mi_theap_random_next(theap) % max_extend);
     }
