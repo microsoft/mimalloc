@@ -186,7 +186,7 @@ terms of the MIT license. A copy of the license can be found in the file
 // on CHERI we cannot derive the page from a (bounded) user pointer
 #if (defined(MI_OPT_FREE_SMALL) && MI_OPT_FREE_SMALL==0) || MI_SECURE || MI_GUARDED || MI_CHERI
 #define MI_PAGE_META_SMALL_IS_ALIGNED   0
-#elif (MI_OPT_FREE_SMALL || MI_PAGE_META_IS_ALIGNED)
+#elif MI_OPT_FREE_SMALL // || MI_PAGE_META_IS_ALIGNED
 #define MI_PAGE_META_SMALL_IS_ALIGNED   1
 #else
 #define MI_PAGE_META_SMALL_IS_ALIGNED   0

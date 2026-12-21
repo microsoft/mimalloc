@@ -657,9 +657,8 @@ if(NOT MI_FREE_BATCH)
   list(APPEND mi_defines MI_FREE_BATCH=0)
 endif()
 
-# deprecated
 if(MI_OPT_FREE_SMALL STREQUAL "DEFAULT")
-  # do nothing
+  # do nothing (=OFF)
 elseif(MI_OPT_FREE_SMALL)
   if(MI_GUARDED OR MI_SECURE)
     message(STATUS "Cannot enable MI_OPT_FREE_SMALL in secure or guarded mode (MI_OPT_FREE_SMALL=OFF)")
