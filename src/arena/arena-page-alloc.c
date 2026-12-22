@@ -114,7 +114,7 @@ static size_t mi_page_cache_offset_index(uint8_t* slice_start, size_t slice_coun
 static size_t mi_page_small_block_cache_offset(uint8_t* slice_start, size_t slice_count, size_t block_size, size_t block_start) {
   const size_t unit = mi_max(MI_PAGE_SMALL_CACHE_OFFSET_UNIT, mi_natural_alignment_of_size(block_size));
   if (unit > MI_PAGE_SMALL_CACHE_OFFSET_MAX) return 0;
-  const size_t min_offset = (block_start==0 ? MI_CACHE_LINE_SIZE : 0); // if there is no page meta data in front, ensure there is a gap so we avoid cache associativity contention on power-of-two aligned blocks
+  const size_t min_offset = (block_start==0 ? mi_max(MI_CACHE_LINE_SIZE, unit) : 0); // if there is no page meta data in front, ensure there is a gap so we avoid cache associativity contention on power-of-two aligned blocks
   return min_offset + (mi_page_cache_offset_index(slice_start, slice_count, 1 + MI_PAGE_SMALL_CACHE_OFFSET_MAX/unit) * unit);
 }
 
