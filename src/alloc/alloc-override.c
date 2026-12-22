@@ -470,11 +470,12 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
 
 #elif defined(__linux__)
   // forward __libc interface (needed for glibc-based and musl-based Linux distributions)
-  void* __libc_malloc(size_t size)                      MI_FORWARD1(mi_malloc,size)
-  void* __libc_calloc(size_t count, size_t size)        MI_FORWARD2(mi_calloc,count,size)
-  void* __libc_realloc(void* p, size_t size)            MI_FORWARD2(mi_realloc,p,size)
-  void  __libc_free(void* p)                            MI_FORWARD0(mi_free,p)
-  void  __libc_cfree(void* p)                           MI_FORWARD0(mi_free,p)
+  // no aliasing as musl declares these `hidden` when mimalloc is embedded in musl itself (issue #1550)
+  void* __libc_malloc(size_t size)                      { return mi_malloc(size); }
+  void* __libc_calloc(size_t count, size_t size)        { return mi_calloc(count,size); }
+  void* __libc_realloc(void* p, size_t size)            { return mi_realloc(p,size); }
+  void  __libc_free(void* p)                            { mi_free(p); }
+  void  __libc_cfree(void* p)                           { mi_free(p); }
 
   void* __libc_valloc(size_t size)                      { return mi_valloc(size); }
   void* __libc_pvalloc(size_t size)                     { return mi_pvalloc(size); }
