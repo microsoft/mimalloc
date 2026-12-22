@@ -110,7 +110,6 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('security.html'
 <li>Free list pointers use a slightly stronger encoding. With <a class="el" href="#pointer_authentication" title="pointer_authentication">PAC</a>, the encoding uses hardware keys.</li>
 <li>Pointers passed to <a class="el" href="group__malloc.html#gaf2c7b89c327d1f60f59e68b9ea644d95" title="Free previously allocated memory.">mi_free()</a> and related functions are validated. Pointers that do not originate from mimalloc are ignored, and interior pointers are adjusted to the start of their block.</li>
 <li>Free lists are initialized in random order, and allocation randomly chooses between extension and reuse within a page to make allocation order less predictable.</li>
-<li>Reuse of freed blocks is delayed until one eighth of a page is free, and a random number of recently freed blocks is held back to make reclaiming a just-freed block harder.</li>
 </ul>
 <p>With <span class="tt">ON</span>, performance and memory usage are impacted further (usually less than 25%, but can be 2 to 3x slower):</p>
 <ul>
@@ -118,6 +117,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('security.html'
 <li>Some use-after-free accesses that modify the first word of a block are detected.</li>
 <li>The first 1 KiB of a block is zeroed on free.</li>
 <li>Free lists are randomized further.</li>
+<li>Reuse of freed blocks is delayed until one eighth of a page is free, and a random number of recently freed blocks is held back to make reclaiming a just-freed block harder.</li>
 <li>The library is built as <span class="tt">mimalloc-secure</span>.</li>
 </ul>
 <p>The <span class="tt">FULL</span> mode additionally places a guard page at the end of each mimalloc page (normally 64 KiB) and checks for byte-precise heap block overflows when freeing. This mode is generally not recommended because it costs more time and memory, and large heaps can reach the maximum VMA limit on Linux.</p>

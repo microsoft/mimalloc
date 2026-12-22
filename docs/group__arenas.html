@@ -127,7 +127,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ga98cda17aa7adeda8b213382af8e7810b" id="r_ga98cda17aa7adeda8b213382af8e7810b"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga98cda17aa7adeda8b213382af8e7810b">mi_debug_show_arenas</a> (void)</td></tr>
 <tr class="memdesc:ga98cda17aa7adeda8b213382af8e7810b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Show all current arena's.  <br /></td></tr>
 <tr class="memitem:ga2150843a8548920d956a6eed1fe73ca4" id="r_ga2150843a8548920d956a6eed1fe73ca4"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga2150843a8548920d956a6eed1fe73ca4">mi_arenas_print</a> (void)</td></tr>
-<tr class="memdesc:ga2150843a8548920d956a6eed1fe73ca4"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>v3</b>: Print the current subprocess's arenas; equivalent to <a class="el" href="#ga98cda17aa7adeda8b213382af8e7810b" title="Show all current arena&#39;s.">mi_debug_show_arenas()</a>.  <br /></td></tr>
+<tr class="memdesc:ga2150843a8548920d956a6eed1fe73ca4"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>v3</b>: Print the current subprocess's arenas; equivalent to <a class="el" href="#ga98cda17aa7adeda8b213382af8e7810b" title="Show all current arena&#39;s.">mi_debug_show_arenas()</a> (with the same caveat).  <br /></td></tr>
 <tr class="memitem:ga575c77780b8de4e0b6eda65bbf1593e8" id="r_ga575c77780b8de4e0b6eda65bbf1593e8"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ga575c77780b8de4e0b6eda65bbf1593e8">mi_arenas_purge</a> (void)</td></tr>
 <tr class="memdesc:ga575c77780b8de4e0b6eda65bbf1593e8"><td class="mdescLeft">&#160;</td><td class="mdescRight"><b>v3</b>: Try to purge unused memory in the main subprocess's arenas.  <br /></td></tr>
 <tr class="memitem:ga9a25a00a22151619a0be91a10af7787f" id="r_ga9a25a00a22151619a0be91a10af7787f"><td class="memItemLeft">void *&#160;</td><td class="memItemRight"><a class="el" href="#ga9a25a00a22151619a0be91a10af7787f">mi_arena_area</a> (<a class="el" href="#ga99fe38650d0b02e0e0f89ee024db91d3">mi_arena_id_t</a> arena_id, size_t *size)</td></tr>
@@ -307,7 +307,7 @@ Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p><b>v3</b>: Print the current subprocess's arenas; equivalent to <a class="el" href="#ga98cda17aa7adeda8b213382af8e7810b" title="Show all current arena&#39;s.">mi_debug_show_arenas()</a>. </p>
+<p><b>v3</b>: Print the current subprocess's arenas; equivalent to <a class="el" href="#ga98cda17aa7adeda8b213382af8e7810b" title="Show all current arena&#39;s.">mi_debug_show_arenas()</a> (with the same caveat). </p>
 
 </div>
 </div>
@@ -347,6 +347,7 @@ Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Show all current arena's. </p>
+<p>This is a debugging aid that reads the page metadata of all threads without synchronization: the output may be inconsistent if other threads use mimalloc concurrently. </p>
 
 </div>
 </div>

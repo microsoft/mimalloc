@@ -922,6 +922,11 @@ For run-time systems and compilers (like Koka, Lean, Rust etc.), we can do sligh
   This avoids having mimalloc look up the thread local pointer all the time and skips a theap `NULL` check. Whether this is
   faster depends a bit on the OS implementation of thread local variables.
 
+- `-DMI_OPT_FREE_SMALL=ON` (or `#define MI_OPT_FREE_SMALL 1`): If a program uses a lot of small objects
+  and the runtime uses a constant sized free (`mi_free_csize`, or `mi_free_small`), then this might make it a tad faster.
+  It is not always the case though as the meta data of small pages tend to use the same cache lines in this case.
+
+
 # Guarded Mode
 
 <span id="guarded">_mimalloc_ can be build in guarded mode using the `-DMI_GUARDED=ON` flags in `cmake`.</span>

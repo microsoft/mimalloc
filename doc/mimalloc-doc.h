@@ -3075,12 +3075,19 @@ In source code:
   Use mi_free_small() for pointers returned by mi_malloc_small(), and
   mi_free_small_nonnull() when the pointer is known to be non-NULL.
 
-For runtimes and compilers, such as Koka, Lean, or Rust, prefer the constant-size
-or small-allocation APIs when sizes are known. If a runtime already carries
-thread-local state, it can cache mi_theap_get_default() for each thread and pass
-that thread's theap directly to mi_theap_malloc() or mi_theap_malloc_small().
-This avoids repeatedly looking up the thread-local pointer and skips a NULL
-theap check. The benefit depends on the OS implementation of thread-local storage.
+For runtimes and compilers, such as Koka, Lean, or Rust, we can do slightly better still:
+
+- If the allocation size is statically known, use mi_malloc_csize() and mi_free_csize()
+  (or directly mi_malloc_small() and mi_free_small()).
+- If the runtime already carries thread-local state, it can get the default theap for
+  each thread up-front (mi_theap_get_default(), or mi_heap_get_theap() for a specific heap)
+  and pass it directly to the bestest mi_theap_malloc() or mi_theap_malloc_small().
+  This avoids repeatedly looking up the thread-local pointer and skips a NULL theap check.
+  The benefit depends on the OS implementation of thread-local storage.
+- `-DMI_OPT_FREE_SMALL=ON` (or `#define MI_OPT_FREE_SMALL 1`) may make it a bit faster
+  if a program uses many small objects and frees them with a constant size
+  (mi_free_csize() or mi_free_small()). This is not always the case, as the metadata
+  of small pages then tends to use the same cache lines.
 
 */
 
