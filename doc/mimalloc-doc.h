@@ -2475,12 +2475,12 @@ vec.push_back(some_struct());
 
 ## Rust
 
-The [`contrib/rust`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust) crate builds mimalloc
+The [`mimalloc`](https://crates.io/crates/mimalloc) crate on crates.io builds mimalloc
 from the sources and can be used as the global allocator:
 
 ```
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
+mimalloc = "3"
 ```
 ```
 #[global_allocator]
@@ -2490,6 +2490,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 Build options are enabled as features (e.g. `features = ["secure_basic"]`), or passed as C defines
 in the `MIMALLOC_DEFINES` environment variable. The crate also provides first-class heaps and arenas.
 See [`contrib/rust/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust/README.md) for details.
+To use the latest sources from the repository instead, use a git dependency, e.g.
+`mimalloc = { git = "https://github.com/microsoft/mimalloc", branch = "dev3" }`.
 
 ## Swift
 

@@ -390,11 +390,12 @@ interface.
 
 ## Rust
 
-The [`contrib/rust`](contrib/rust) crate builds mimalloc from the sources and can be used as the global allocator:
+The [`mimalloc`](https://crates.io/crates/mimalloc) crate on crates.io builds mimalloc from the sources
+and can be used as the global allocator:
 
 ```toml
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
+mimalloc = "3"
 ```
 ```rust
 #[global_allocator]
@@ -404,6 +405,12 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 Build options are enabled as features (e.g. `features = ["secure_basic"]`), or passed as C defines
 in the `MIMALLOC_DEFINES` environment variable. The crate also provides first-class heaps and arenas.
 See [`contrib/rust/README.md`](contrib/rust/README.md) for details.
+
+To use the latest sources from this repository instead, use a git dependency, e.g.
+`mimalloc = { git = "https://github.com/microsoft/mimalloc", branch = "dev3" }`.
+
+The original mimalloc crate was created and maintained from 2019 to 2026 by
+[Octavian](https://github.com/octavonce) at [purpleprotocol](https://github.com/purpleprotocol/mimalloc_rust) -- thank you so much!
 
 
 ## Swift
