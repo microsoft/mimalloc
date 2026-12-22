@@ -746,17 +746,18 @@ int main(void) {
     mi_arena_id_t arena_id = NULL;
     result = (0 == mi_reserve_os_memory_ex(4*chunk, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
     mi_heap_t* const heap = (result ? mi_heap_new_in_arena(arena_id) : NULL);
-    uint8_t* const huge = (heap != NULL ? (uint8_t*)mi_heap_malloc(heap, huge_size) : NULL);
+    void* const huge = (heap != NULL ? mi_heap_malloc(heap, huge_size) : NULL);
     result = (huge != NULL);
     if (result) {
       size_t arena_size = 0;
-      uint8_t* const arena_start = (uint8_t*)mi_arena_area(arena_id, &arena_size);
-      uint8_t* const tail_end = arena_start + ((size_t)(huge - arena_start)/chunk + 2)*chunk;
+      const mi_addr_t arena_start = mi_addr(mi_arena_area(arena_id, &arena_size));
+      const mi_addr_t tail_start = mi_addr(huge) + huge_size;
+      const mi_addr_t tail_end = arena_start + ((tail_start - arena_start)/chunk + 1)*chunk;
       bool in_tail = false;
-      for (size_t i = 0; !in_tail && i < 4*chunk/MI_KiB; i++) {  // fill the arena until we allocate in the tail
-        uint8_t* const p = (uint8_t*)mi_heap_malloc(heap, MI_KiB);
+      for (size_t i = 0; !in_tail && i < 4*chunk/MI_KiB; i++) {  // fill the arena until we allocate in the tail (comparing addresses without memory tags)
+        void* const p = mi_heap_malloc(heap, MI_KiB);
         if (p == NULL) break;
-        in_tail = (p >= huge + huge_size && p < tail_end);
+        in_tail = (mi_addr(p) >= tail_start && mi_addr(p) < tail_end);
       }
       result = in_tail;
     }
