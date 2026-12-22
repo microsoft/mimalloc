@@ -342,7 +342,7 @@ and another option is to [override](#overriding-standard-malloc) the standard ma
 
 If you use `cmake`, you can simply use:
 ```
-find_package(mimalloc 1.8 REQUIRED)
+find_package(mimalloc CONFIG REQUIRED)
 ```
 in your `CMakeLists.txt` to find a locally installed mimalloc. Then use either:
 ```
