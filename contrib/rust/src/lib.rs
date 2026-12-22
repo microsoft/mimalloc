@@ -94,6 +94,7 @@ pub(crate) unsafe fn realloc_aligned(ptr: *mut u8, align: usize, new_size: usize
     .cast()
 }
 
+#[cfg(any(feature = "nightly", allocator_api_stable))]
 #[inline(always)]
 pub(crate) unsafe fn rezalloc_aligned(
     ptr: *mut u8,
