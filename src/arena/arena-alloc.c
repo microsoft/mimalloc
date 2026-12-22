@@ -53,10 +53,11 @@ static size_t mi_arena_align_extra_slices(size_t alignment) {
 
 // Claim `slice_count` free slices such that the start plus `align_offset` is `alignment` aligned.
 // For a large alignment, we claim extra slices and release the unaligned front and back again.
-static bool mi_arena_try_claim(mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, size_t tseq, size_t* pslice_index) {
+// If `any_bin` is set, the size bins of the chunks are ignored (used as a last resort).
+static bool mi_arena_try_claim(mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, size_t tseq, bool any_bin, size_t* pslice_index) {
   const size_t extra = mi_arena_align_extra_slices(alignment);
   size_t slice_index;
-  if (!mi_bbitmap_try_find_and_clearN(arena->slices_free, tseq, slice_count + extra, &slice_index)) return false;
+  if (!mi_bbitmap_try_find_and_clearN_ex(arena->slices_free, tseq, slice_count + extra, any_bin, &slice_index)) return false;
   if (extra > 0) {
     mi_assert_internal(mi_is_power_of_two(alignment) && align_offset % MI_ARENA_SLICE_SIZE == 0);
     const size_t start = mi_addr(mi_arena_slice_start(arena, slice_index)) + align_offset;
@@ -171,10 +172,10 @@ static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_
 }
 
 static mi_decl_noinline void* mi_arena_try_alloc_at(
-  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, mi_memid_t* memid)
+  mi_arena_t* arena, size_t slice_count, size_t alignment, size_t align_offset, bool commit, size_t tseq, bool any_bin, mi_memid_t* memid)
 {
   size_t slice_index;
-  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, &slice_index)) return NULL;
+  if (!mi_arena_try_claim(arena, slice_count, alignment, align_offset, tseq, any_bin, &slice_index)) return NULL;
   return mi_arena_alloc_claimed(arena, slice_index, slice_count, commit, memid);
 }
 
@@ -219,13 +220,14 @@ typedef struct mi_arena_alloc_visit_info_s {
   size_t      align_offset;
   bool        commit;
   size_t      tseq;
+  bool        any_bin;
   mi_memid_t* memid;
 } mi_arena_alloc_visit_info_t;
 
 static bool mi_arena_try_alloc_visit(mi_arena_t* arena, const void* arg, void** result) {
   const mi_arena_alloc_visit_info_t* info = (const mi_arena_alloc_visit_info_t*)arg;
   mi_assert_internal(result != NULL);
-  *result = mi_arena_try_alloc_at(arena, info->slice_count, info->alignment, info->align_offset, info->commit, info->tseq, info->memid);
+  *result = mi_arena_try_alloc_at(arena, info->slice_count, info->alignment, info->align_offset, info->commit, info->tseq, info->any_bin, info->memid);
   if (*result != NULL) return false; // break
   return true; // continue
 }
@@ -233,11 +235,11 @@ static bool mi_arena_try_alloc_visit(mi_arena_t* arena, const void* arg, void** 
 // allocate slices from the arenas
 static mi_decl_noinline void* mi_arenas_try_find_free(
   mi_heap_t* heap, size_t slice_count, size_t alignment, size_t align_offset,
-  bool commit, bool allow_large, mi_arena_t* req_arena, size_t tseq, int numa_node, mi_memid_t* memid)
+  bool commit, bool allow_large, mi_arena_t* req_arena, size_t tseq, int numa_node, bool any_bin, mi_memid_t* memid)
 {
   // mi_assert_internal(slice_count <= _mi_slice_count_of_size(MI_ARENA_MAX_CHUNK_OBJ_SIZE));
   // search arena's
-  const mi_arena_alloc_visit_info_t info = { slice_count, alignment, align_offset, commit, tseq, memid };
+  const mi_arena_alloc_visit_info_t info = { slice_count, alignment, align_offset, commit, tseq, any_bin, memid };
   void* p = NULL;
   if (!mi_forall_suitable_arenas(heap, req_arena, tseq, true /* only numa matching */, numa_node, allow_large, &mi_arena_try_alloc_visit, &info, &p)) {
     return p;
@@ -249,11 +251,13 @@ static mi_decl_noinline void* mi_arenas_try_find_free(
   return p;
 }
 
-// Allocate slices from the arena's -- potentially allocating a fresh arena
+// Allocate slices from the arena's -- potentially allocating a fresh arena.
+// If that fails, and `allow_any_bin` is set or we cannot fall back to the OS, search once more while
+// ignoring the size bins of the chunks (as a last resort).
 mi_decl_noinline void* _mi_arenas_try_alloc(
   mi_heap_t* heap,
   size_t slice_count, size_t alignment, size_t align_offset,
-  bool commit, bool allow_large,
+  bool commit, bool allow_large, bool allow_any_bin,
   mi_arena_t* req_arena, size_t tseq, int numa_node, mi_memid_t* memid)
 {
   // mi_assert(slice_count <= MI_ARENA_MAX_CHUNK_OBJ_SLICES);
@@ -265,34 +269,35 @@ mi_decl_noinline void* _mi_arenas_try_alloc(
   if (claim_count * MI_ARENA_SLICE_SIZE > MI_ARENA_MAX_SIZE) return NULL;
 
   // try to find free slices in the arena's
-  p = mi_arenas_try_find_free(heap, slice_count, alignment, align_offset, commit, allow_large, req_arena, tseq, numa_node, memid);
+  p = mi_arenas_try_find_free(heap, slice_count, alignment, align_offset, commit, allow_large, req_arena, tseq, numa_node, false, memid);
   if (p != NULL) return p;
 
-  // did we need a specific arena?
-  if (req_arena != NULL) return NULL;
-
-  // don't create arena's if OS allocation is disallowed
-  if (mi_option_is_enabled(mi_option_disallow_os_alloc)) return NULL;
-
-  // otherwise, try to reserve a new arena -- but one thread at a time.. (todo: allow 2 or 4 to reduce contention?)
-  mi_subproc_t* const subproc = heap->subproc;
-  const size_t arena_count = mi_arenas_get_count(subproc);
-  mi_lock(&subproc->arena_reserve_lock) {
-    if (arena_count == mi_arenas_get_count(subproc)) {
-      // we are the first to enter the lock, reserve a fresh arena
-      mi_arena_id_t arena_id = _mi_arena_id_none();
-      _mi_arena_reserve(subproc, _mi_size_of_slices(claim_count), allow_large, &arena_id);
+  // only reserve a new arena if no specific arena is required and OS allocation is allowed
+  const bool os_allowed = (req_arena == NULL && !mi_option_is_enabled(mi_option_disallow_os_alloc));
+  if (os_allowed) {
+    // try to reserve a new arena -- but one thread at a time.. (todo: allow 2 or 4 to reduce contention?)
+    mi_subproc_t* const subproc = heap->subproc;
+    const size_t arena_count = mi_arenas_get_count(subproc);
+    mi_lock(&subproc->arena_reserve_lock) {
+      if (arena_count == mi_arenas_get_count(subproc)) {
+        // we are the first to enter the lock, reserve a fresh arena
+        mi_arena_id_t arena_id = _mi_arena_id_none();
+        _mi_arena_reserve(subproc, _mi_size_of_slices(claim_count), allow_large, &arena_id);
+      }
+      else {
+        // another thread already reserved a new arena
+      }
     }
-    else {
-      // another thread already reserved a new arena
-    }
+    // try once more to allocate in the new arena
+    p = mi_arenas_try_find_free(heap, slice_count, alignment, align_offset, commit, allow_large, req_arena, tseq, numa_node, false, memid);
+    if (p != NULL) return p;
   }
-  // try once more to allocate in the new arena
-  mi_assert_internal(req_arena == NULL);
-  p = mi_arenas_try_find_free(heap, slice_count, alignment, align_offset, commit, allow_large, req_arena, tseq, numa_node, memid);
-  if (p != NULL) return p;
 
-  return NULL;
+  // last resort: ignore the size bins
+  if (allow_any_bin || !os_allowed) {
+    p = mi_arenas_try_find_free(heap, slice_count, alignment, align_offset, commit, allow_large, req_arena, tseq, numa_node, true, memid);
+  }
+  return p;
 }
 
 // Allocate from the OS (if allowed)
@@ -332,7 +337,7 @@ void* _mi_arenas_alloc_aligned( mi_heap_t* heap,
       alignment <= MI_ARENA_SLICE_ALIGN && align_offset == 0)                 // and good alignment
   {
     const size_t slice_count = _mi_slice_count_of_size(size);
-    void* p = _mi_arenas_try_alloc(heap, slice_count, alignment, 0, commit, allow_large, req_arena, tseq, numa_node, memid);
+    void* p = _mi_arenas_try_alloc(heap, slice_count, alignment, 0, commit, allow_large, false /* allow any bin */, req_arena, tseq, numa_node, memid);
     if (p != NULL) return p;
   }
 

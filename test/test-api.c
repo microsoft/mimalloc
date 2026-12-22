@@ -739,6 +739,31 @@ int main(void) {
     }
   };
 
+  #if (MI_SIZE_SIZE > 4)
+  CHECK_BODY("arena-exclusive-any-bin") {  // small pages can use the free tail of a huge object in an exclusive arena as a last resort
+    const size_t chunk = MI_ARENA_CHUNK_SIZE;
+    const size_t huge_size = chunk + chunk/4;  // spans two chunks with a mostly free tail chunk
+    mi_arena_id_t arena_id = NULL;
+    result = (0 == mi_reserve_os_memory_ex(4*chunk, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    mi_heap_t* const heap = (result ? mi_heap_new_in_arena(arena_id) : NULL);
+    uint8_t* const huge = (heap != NULL ? (uint8_t*)mi_heap_malloc(heap, huge_size) : NULL);
+    result = (huge != NULL);
+    if (result) {
+      size_t arena_size = 0;
+      uint8_t* const arena_start = (uint8_t*)mi_arena_area(arena_id, &arena_size);
+      uint8_t* const tail_end = arena_start + ((size_t)(huge - arena_start)/chunk + 2)*chunk;
+      bool in_tail = false;
+      for (size_t i = 0; !in_tail && i < 4*chunk/MI_KiB; i++) {  // fill the arena until we allocate in the tail
+        uint8_t* const p = (uint8_t*)mi_heap_malloc(heap, MI_KiB);
+        if (p == NULL) break;
+        in_tail = (p >= huge + huge_size && p < tail_end);
+      }
+      result = in_tail;
+    }
+    if (heap != NULL) { mi_heap_destroy(heap); }
+  };
+  #endif
+
   CHECK_BODY("expand-in-place") {  // expand succeeds whenever a realloc stays in place (and keeps `mi_free_sized` valid)
     uint8_t* const p = (uint8_t*)mi_malloc_reserve(1000, 16*MI_MiB);
     result = (p != NULL);

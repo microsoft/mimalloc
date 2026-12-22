@@ -749,8 +749,9 @@ typedef bool (mi_bchunk_try_find_and_clear_fun_t)(mi_bchunk_t* chunk, size_t n, 
 // If it returns `true` stop the search.
 //
 // This is used for finding free blocks and it is important to be efficient (with 2-level bitscan)
-// but also reduce fragmentation (through size bins).
-static bool mi_bbitmap_try_find_and_clear_generic(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx, mi_bchunk_try_find_and_clear_fun_t* on_find)
+// but also reduce fragmentation (through size bins). If `any_bin` is set, we ignore the size bins
+// and consider all chunks (used as a last resort).
+static bool mi_bbitmap_try_find_and_clear_generic(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx, mi_bchunk_try_find_and_clear_fun_t* on_find)
 {
   // we space out threads to reduce contention
   const size_t cmap_max_count  = mi_divide_up(mi_bbitmap_chunk_count(bbitmap),MI_BFIELD_BITS);
@@ -782,12 +783,15 @@ static bool mi_bbitmap_try_find_and_clear_generic(mi_bbitmap_t* bbitmap, size_t 
       cmap_bins[ibin] = cmap_bin & cmap_entry;
       cmap_bins[MI_CBIN_NONE] &= ~cmap_bin;      // clear bits that are in an assigned size bin
     }
+    if (any_bin) {
+      cmap_bins[MI_CBIN_NONE] = cmap_entry;      // consider all chunks at once
+    }
 
     // consider only chunks for a particular size bin at a time
     // this picks the best bin only within a cmap entry (~ 1GiB address space), but avoids multiple
     // iterations through all entries.
     mi_assert_internal(bbin < MI_CBIN_NONE);
-    for (mi_chunkbin_t ibin = MI_CBIN_SMALL; ibin <= MI_CBIN_NONE;
+    for (mi_chunkbin_t ibin = (any_bin ? MI_CBIN_NONE : MI_CBIN_SMALL); ibin <= MI_CBIN_NONE;
           // skip from bbin to NONE (so, say, a SMALL will never be placed in a OTHER, MEDIUM, or LARGE chunk to reduce fragmentation)
           ibin = (ibin == bbin ? MI_CBIN_NONE : mi_chunkbin_inc(ibin)))
     {
@@ -811,7 +815,7 @@ static bool mi_bbitmap_try_find_and_clear_generic(mi_bbitmap_t* bbitmap, size_t 
           mi_bbitmap_chunkmap_set(bbitmap, chunk_idx, false);
         }
         if (found) {
-          if (cidx==0 && ibin == MI_CBIN_NONE) { // only the first block determines the size bin
+          if (cidx==0 && ibin == MI_CBIN_NONE && !any_bin) { // only the first block determines the size bin
             // this chunk is now reserved for the `bbin` size class
             mi_bbitmap_set_chunk_bin(bbitmap, chunk_idx, bbin);
           }
@@ -841,26 +845,26 @@ static bool mi_bbitmap_try_find_and_clear_generic(mi_bbitmap_t* bbitmap, size_t 
   note: the compiler can inline the indirect function calls in combined-source builds
 -------------------------------------------------------------------------------- */
 
-bool mi_bbitmap_try_find_and_clear(mi_bbitmap_t* bbitmap, size_t tseq, size_t* pidx) {
-  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, 1, pidx, &mi_bchunk_try_find_and_clear_1);
+bool mi_bbitmap_try_find_and_clear(mi_bbitmap_t* bbitmap, size_t tseq, bool any_bin, size_t* pidx) {
+  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, 1, any_bin, pidx, &mi_bchunk_try_find_and_clear_1);
 }
 
-bool mi_bbitmap_try_find_and_clear8(mi_bbitmap_t* bbitmap, size_t tseq, size_t* pidx) {
-  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, 8, pidx, &mi_bchunk_try_find_and_clear_8);
+bool mi_bbitmap_try_find_and_clear8(mi_bbitmap_t* bbitmap, size_t tseq, bool any_bin, size_t* pidx) {
+  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, 8, any_bin, pidx, &mi_bchunk_try_find_and_clear_8);
 }
 
-// bool mi_bbitmap_try_find_and_clearX(mi_bbitmap_t* bbitmap, size_t tseq, size_t* pidx) {
-//   return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, MI_BFIELD_BITS, pidx, &mi_bchunk_try_find_and_clear_X);
+// bool mi_bbitmap_try_find_and_clearX(mi_bbitmap_t* bbitmap, size_t tseq, bool any_bin, size_t* pidx) {
+//   return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, MI_BFIELD_BITS, any_bin, pidx, &mi_bchunk_try_find_and_clear_X);
 // }
 
-bool mi_bbitmap_try_find_and_clearNX(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx) {
+bool mi_bbitmap_try_find_and_clearNX(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx) {
   mi_assert_internal(n<=MI_BFIELD_BITS);
-  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, n, pidx, &mi_bchunk_try_find_and_clearNX);
+  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, n, any_bin, pidx, &mi_bchunk_try_find_and_clearNX);
 }
 
-bool mi_bbitmap_try_find_and_clearNC(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx) {
+bool mi_bbitmap_try_find_and_clearNC(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx) {
   mi_assert_internal(n<=MI_BCHUNK_BITS);
-  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, n, pidx, &mi_bchunk_try_find_and_clearNC);
+  return mi_bbitmap_try_find_and_clear_generic(bbitmap, tseq, n, any_bin, pidx, &mi_bchunk_try_find_and_clearNC);
 }
 
 

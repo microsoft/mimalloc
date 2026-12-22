@@ -201,14 +201,14 @@ static bool mi_arena_page_meta_ensure_committed(mi_arena_t* arena, uint8_t* slic
 #endif
 
 // Try to allocate slices from free space in the arena's, and return the separate page meta data (if available) in `*ppage_meta`.
-static uint8_t* mi_arenas_page_alloc_from_slices(mi_theap_t* theap, size_t slice_count, size_t alignment, size_t align_offset, bool commit, bool allow_large,
+static uint8_t* mi_arenas_page_alloc_from_slices(mi_theap_t* theap, size_t slice_count, size_t alignment, size_t align_offset, bool commit, bool allow_large, bool allow_any_bin,
                                                  mi_memid_t* memid, mi_arena_pages_t** parena_pages, mi_page_t** ppage_meta) {
   mi_heap_t* const heap = mi_theap_heap(theap);
   mi_tld_t*  const tld  = mi_theap_tld(theap);
   const int heap_numa_node = mi_heap_numa_node(heap);
   const int numa_node = (heap_numa_node >= 0 ? heap_numa_node : tld->numa_node);
 
-  uint8_t* const start = (uint8_t*)_mi_arenas_try_alloc(heap, slice_count, alignment, align_offset, commit, allow_large, heap->exclusive_arena, tld->thread_seq, numa_node, memid);
+  uint8_t* const start = (uint8_t*)_mi_arenas_try_alloc(heap, slice_count, alignment, align_offset, commit, allow_large, allow_any_bin, heap->exclusive_arena, tld->thread_seq, numa_node, memid);
   if (start == NULL) return NULL;
   mi_arena_t* const arena = mi_memid_arena(*memid);
 
@@ -365,7 +365,7 @@ static bool mi_arena_reserve_allowed(void) {
 // Allocate the slices for a fresh page and return its separate page meta data (if available) in `*ppage_meta`.
 // If `reserve_size` is larger than the page area, first try to reserve that much OS memory (or committed arena
 // slices if that fails and allowed) so the page can grow in place.
-static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_count, size_t max_page_meta_count, size_t alignment, size_t slice_align_offset, size_t reserve_size, bool commit, bool allow_large,
+static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_count, size_t max_page_meta_count, size_t alignment, size_t slice_align_offset, size_t reserve_size, bool commit, bool allow_large, bool allow_any_bin,
                                                 mi_memid_t* memid, mi_arena_pages_t** parena_pages, mi_page_t** ppage_meta ) {
   mi_assert_internal(parena_pages!=NULL && ppage_meta!=NULL);
   *parena_pages = NULL;
@@ -393,13 +393,13 @@ static uint8_t* mi_arenas_page_alloc_fresh_area(mi_theap_t* theap, size_t slice_
       from_os = (slice_start != NULL);
     }
     if (slice_start == NULL && reserve_count <= arena_slices && mi_arena_reserve_allowed()) {
-      slice_start = mi_arenas_page_alloc_from_slices(theap, reserve_count, alignment, arena_align_offset, true /* commit all */, allow_large, memid, parena_pages, ppage_meta);
+      slice_start = mi_arenas_page_alloc_from_slices(theap, reserve_count, alignment, arena_align_offset, true /* commit all */, allow_large, false /* allow any bin */, memid, parena_pages, ppage_meta);
     }
   }
 
-  // otherwise try to allocate from free space in arena's
+  // otherwise try to allocate from free space in arena's (ignoring the chunk size bins as a last resort if `allow_any_bin` is set)
   if (slice_start == NULL && slice_count <= arena_slices) {
-    slice_start = mi_arenas_page_alloc_from_slices(theap, slice_count, alignment, arena_align_offset, commit, allow_large, memid, parena_pages, ppage_meta);
+    slice_start = mi_arenas_page_alloc_from_slices(theap, slice_count, alignment, arena_align_offset, commit, allow_large, allow_any_bin, memid, parena_pages, ppage_meta);
   }
 
   // otherwise fall back to the OS
@@ -613,7 +613,7 @@ static mi_page_t* mi_arenas_page_alloc_fresh_ex(mi_theap_t* theap, size_t slice_
   mi_page_t* page_meta          = NULL;
   const size_t slice_alignment  = (os_align ? block_alignment : MI_ARENA_SLICE_ALIGN);
   const size_t slice_align_offset = (block_align_offset == 0 ? 0 : MI_PAGE_ALIGN);
-  uint8_t* const slice_start    = mi_arenas_page_alloc_fresh_area(theap,slice_count,max_page_meta_count,slice_alignment,slice_align_offset,reserve_size,commit || guards.front > 0,allow_large,&memid,&arena_pages,&page_meta);
+  uint8_t* const slice_start    = mi_arenas_page_alloc_fresh_area(theap,slice_count,max_page_meta_count,slice_alignment,slice_align_offset,reserve_size,commit || guards.front > 0,allow_large,!singleton /* allow any bin */,&memid,&arena_pages,&page_meta);
   if (!slice_start) return NULL;
   // in a torn forked child, the free slices may still have a guard page of a page (or guarded block) that was freed
   // during the fork (as the fork may not copy the memory protection atomically with the memory contents)

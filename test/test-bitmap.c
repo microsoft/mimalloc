@@ -166,9 +166,10 @@ static bool test_bbitmap_find_tail(void) {
     const size_t n = sizes[i];
     result = mi_bbitmap_try_find_and_clearN(bitmap, 0, MI_BCHUNK_BITS + 1, &huge_idx) && huge_idx == 0;
     if (n == 1) {
-      // but once the multi-chunk allocation is freed, the chunks are NONE again
+      // but as a last resort we can ignore the bins, and once the multi-chunk allocation is freed, the chunks are NONE again
       result = result && !mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) &&
-               mi_bbitmap_setN(bitmap, huge_idx, MI_BCHUNK_BITS + 1) &&
+               mi_bbitmap_try_find_and_clearN_ex(bitmap, 0, n, true /* any bin */, &idx) && idx > MI_BCHUNK_BITS &&
+               mi_bbitmap_setN(bitmap, idx, n) && mi_bbitmap_setN(bitmap, huge_idx, MI_BCHUNK_BITS + 1) &&
                mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx);
     }
     else {
