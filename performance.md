@@ -1,12 +1,13 @@
 # Performance
 
-Last update: 2026-10-01.
+Last update: 2026-10-01.\
+(note: this is essentially the evaluation section of an
+upcoming report on mimalloc v3, coming soon)
 
 We tested _mimalloc_ with 11 other allocators over a diverse set of 28 benchmarks, ranging
 from various real world programs to synthetic benchmarks that see how the allocator behaves
 under more extreme circumstances. The benchmark suite, called [_mimalloc-bench_](https://github.com/daanx/mimalloc-bench), is open
 source and available on GitHub (we used commit `ce2df0bc`, Sep 2026).
-
 We show the performance and memory usage of the different allocators across the benchmarks on an 8-channel 512 GiB (170 GiB/s),
 2-socket, 36-core Intel Xeon Gold 6140X system, and also on an [Apple M5 Max](#apple-m5-max).
 
