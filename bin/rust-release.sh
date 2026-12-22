@@ -7,7 +7,8 @@
 # -----------------------------------------------------------------------------
 # Prepare the `libmimalloc-sys` and `mimalloc` crates for publishing on crates.io:
 # stage `contrib/rust` with vendored C sources, package, test the packaged crates and try them
-# in a small program, run `cargo semver-checks`, and show the commands to publish.
+# in a small program (checking that constant size allocations inline to the fast paths),
+# run `cargo semver-checks`, and show the commands to publish.
 #
 #   bin/rust-release.sh                 # from HEAD (which should be tagged as the release)
 #   bin/rust-release.sh -r v3.7.4       # from a tag
@@ -93,9 +94,11 @@ tar -xzf "target/package/mimalloc-$ver.crate" -C "$out/package"
 
 export CARGO_TARGET_DIR="$out/target"
 if [ -n "$test" ]; then
-  step "testing the packaged crates"
-  (cd "$out/package/libmimalloc-sys-$ver" && cargo test -q --features profile)
-  (cd "$out/package/mimalloc-$ver" && cargo test -q --features profile --config "$sys_patch")
+  for features in profile profile,secure; do
+    step "testing the packaged crates (--features $features)"
+    (cd "$out/package/libmimalloc-sys-$ver" && cargo test -q --features "$features")
+    (cd "$out/package/mimalloc-$ver" && cargo test -q --features "$features" --config "$sys_patch")
+  done
 fi
 
 # a program that uses the packaged crates as if they came from crates.io
@@ -122,15 +125,38 @@ cat > "$out/try/src/main.rs" <<'EOF'
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+#[inline(never)]
+#[no_mangle]
+pub fn try_box_new() -> Box<[usize; 4]> {
+    Box::new([1, 2, 3, 4])
+}
+
+#[inline(never)]
+#[no_mangle]
+pub fn try_box_drop(b: Box<[usize; 4]>) {
+    drop(b)
+}
+
 fn main() {
     let v: Vec<String> = (0..10_000).map(|i| i.to_string()).collect();
     assert_eq!(v.iter().map(|s| s.len()).sum::<usize>(), 38_890);
+    try_box_drop(try_box_new());
     let ver = unsafe { mimalloc::sys::mi_version() };
     println!("using mimalloc {}.{}.{}", ver / 10000, ver / 100 % 100, ver % 100);
 }
 EOF
 (cd "$out/try" && cargo run -q --release) | tee "$out/try/output.txt"
 grep -q "using mimalloc $ver\$" "$out/try/output.txt" || die "the packaged crates do not use mimalloc $ver"
+
+# a constant size `Box` should inline to a direct call of the small fast paths
+(cd "$out/try" && cargo rustc -q --release -- -C codegen-units=1 --emit=llvm-ir="$out/try/try.ll")
+check_ir() {  # <function> <callee regex>
+  sed -n "/^define .*@$1(/,/^}/p" "$out/try/try.ll" | grep -qE "call .*@$2" \
+    || die "$1 does not directly call $2 (see $out/try/try.ll)"
+}
+check_ir try_box_new  'mi_wmalloc_small\(i(32|64) [a-z ]*4\)'
+check_ir try_box_drop 'mi_free_small_nonnull\('
+echo "constant size allocations inline to mi_wmalloc_small and mi_free_small_nonnull"
 
 # the latest published version of each crate (and the semver check against it)
 step "checking crates.io"

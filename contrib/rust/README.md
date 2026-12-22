@@ -205,6 +205,10 @@ Using `MiMalloc` as the global allocator works as before. Other changes:
     (or count) of the block as an extra argument after the pointer.
   - The callback types (like `mi_output_fun`) are plain function types, and the functions take
     an `Option` of them.
+
+
+
+<!--
   - `mi_is_in_heap_region` is deprecated in favor of `mi_any_heap_contains`.
   - Other deprecated functions are not bound: use `mi_any_heap_contains` instead of
     `mi_check_owned`, `mi_stats_print_out` (or `mi_heap_stats_print_out`) instead of
@@ -212,8 +216,6 @@ Using `MiMalloc` as the global allocator works as before. Other changes:
     `mi_option_disallow_os_alloc` options instead of `mi_option_large_os_pages` and
     `mi_option_limit_os_alloc`.
 
-
-<!--
 ## Building and publishing
 
 The C sources are found by `libmimalloc-sys` in the following order:
