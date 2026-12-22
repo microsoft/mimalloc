@@ -22,6 +22,7 @@ void          _mi_fork_child(void);
 void          _mi_fork_child_zone(void);
 void          _mi_fork_child_try_collect(void);
 size_t        _mi_fork_epoch(void);
+bool          _mi_fork_theap_abandon_dead(mi_heap_t* heap, mi_theap_t* theap);
 bool          _mi_fork_is_torn(void);
 bool          _mi_fork_is_suspended(void);
 

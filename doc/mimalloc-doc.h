@@ -2639,6 +2639,12 @@ Use caution when using `fork` in combination with either large or huge OS pages:
 for all pages in the original process including the huge OS pages. When any memory is now written in that area, the
 OS will copy the entire 1GiB huge page (or 2MiB large page) which can cause the memory usage to grow in large increments.
 
+In a multi-threaded program, POSIX only allows a child created by `fork` to call async-signal-safe functions.
+mimalloc still supports a child that keeps allocating (and creating threads): it holds its locks across a fork, and the pages
+of the threads that do not exist in the child are abandoned (where memory that such threads were updating at the fork may leak).
+However, the child should not delete or destroy a heap (`mi_heap_delete`, `mi_heap_destroy`) that other threads were
+using at the time of the fork, as that may wait forever on a page that such a thread was freeing into.
+
 See \ref options for the full list of environment options.
 
 [linux-thp]: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/7/html/performance_tuning_guide/sect-red_hat_enterprise_linux-performance_tuning_guide-configuring_transparent_huge_pages

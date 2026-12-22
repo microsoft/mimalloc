@@ -414,9 +414,12 @@ mi_subproc_t* _mi_subproc_main_init(void) {
   other threads may have been inside mimalloc at the time of the fork, leaving their
   data structures inconsistent; a child that only calls `exec` or `_exit` (as POSIX
   requires for multi-threaded programs) then never touches them.
-  If a child keeps allocating, it should only fork when all other threads are
-  quiesced at a safe point outside mimalloc (as is done for example by CPython's
-  stop-the-world). If a dead thread held a lock at the fork, its pages are leaked.
+  The fork handlers hold all process locks across the fork, and the thread local locks of
+  dead threads are never taken in the child, so a child can keep allocating (and creating
+  threads) without deadlocking on a lock held by a dead thread (issue #1556). The pages
+  owned by dead threads are abandoned in the child (and memory they were updating may leak).
+  However, a page that a dead thread had claimed (e.g. while freeing into an abandoned page)
+  stays claimed, so deleting or destroying such a heap in the child may wait forever on it.
 
   On macOS, the child can see a torn snapshot of memory that other threads wrote
   concurrently with the fork (across separate mappings). In particular, the thread
@@ -447,27 +450,33 @@ static bool mi_fork_theap_is_dead(const mi_theap_t* theap) {
   return (tld != NULL && tld->thread_id != MI_THREAD_ID_DETACHED && tld->fork_epoch != _mi_process.fork.epoch);
 }
 
+// If `theap` belongs to a dead thread (in a forked child), remove it from the `heap` and abandon its pages.
+// The theap and tld memory itself is not freed (nor its tld lock taken) as the (dead) thread lists may be inconsistent.
+// The heap `theaps_lock` must be held.
+bool _mi_fork_theap_abandon_dead(mi_heap_t* heap, mi_theap_t* theap) {
+  if (!mi_fork_theap_is_dead(theap)) return false;
+  theap->free_batch.enabled = false;
+  _mi_theap_free_batch_collect(theap);
+  mi_list_unlink_check(theap, hprev, hnext, heap->theaps, NULL);
+  if (theap->hnext != NULL) { theap->hnext->hprev = theap->hprev; }
+  if (theap->hprev != NULL) { theap->hprev->hnext = theap->hnext; }
+                       else { heap->theaps = theap->hnext; }
+  theap->hnext = NULL;
+  theap->hprev = NULL;
+  mi_theap_tld_set(theap, NULL);
+  _mi_theap_abandon_owned_pages(theap);
+  _mi_stats_merge_into(&heap->stats, &theap->stats);
+  mi_atomic_store_ptr_release(mi_heap_t, &theap->heap, NULL);
+  return true;
+}
+
 // Abandon the pages of dead theaps in a heap.
-// The theap and tld memory itself is not freed as the (dead) thread lists may be inconsistent.
 static bool mi_fork_heap_abandon_dead(mi_heap_t* heap) {
   if (!mi_lock_try_acquire(&heap->theaps_lock)) return false;
   mi_theap_t* theap = heap->theaps;
   while (theap != NULL) {
     mi_theap_t* const next = theap->hnext;
-    if (mi_fork_theap_is_dead(theap)) {
-      theap->free_batch.enabled = false;
-      _mi_theap_free_batch_collect(theap);
-      mi_list_unlink_check(theap, hprev, hnext, heap->theaps, NULL);
-      if (theap->hnext != NULL) { theap->hnext->hprev = theap->hprev; }
-      if (theap->hprev != NULL) { theap->hprev->hnext = theap->hnext; }
-                           else { heap->theaps = theap->hnext; }
-      theap->hnext = NULL;
-      theap->hprev = NULL;
-      mi_theap_tld_set(theap, NULL);
-      _mi_theap_abandon_owned_pages(theap);
-      _mi_stats_merge_into(&heap->stats, &theap->stats);
-      mi_atomic_store_ptr_release(mi_heap_t, &theap->heap, NULL);
-    }
+    _mi_fork_theap_abandon_dead(heap, theap);
     theap = next;
   }
   mi_lock_release(&heap->theaps_lock);
@@ -539,8 +548,74 @@ static void mi_fork_child_resume_reclaim(void) {
 }
 #endif
 
+/* -----------------------------------------------------------
+  Lock order (outer to inner); the reverse direction only uses a try-lock:
+  - `_mi_process.subprocs_lock` -> `subproc->heaps_lock` -> `heap->theaps_lock`  (heap visits and subproc destroy)
+  - `tld->theaps_lock` -> `heap->theaps_lock`  (thread exit, theap release, and quiescent abandon)
+  - `heap->theaps_lock` -> `subproc->theap_detached_lock` -> `subproc->theap_meta_lock`
+      -> `subproc->arena_reserve_lock` -> page map lock  (allocation, also from heap visitor callbacks)
+  - `_mi_process.thread_locals_lock` -> main `theap_meta_lock`  (expanding the thread local slots)
+  - leaf locks: `heap->os_abandoned_pages_lock`, `heap->qsbr_delayed_lock`, the page map lock,
+    and the sealed lock (taken under the subprocs and thread locals locks).
+----------------------------------------------------------- */
+
+#if MI_USE_PTHREADS && !defined(__wasi__) && !defined(__EMSCRIPTEN__) && !MI_NO_PTHREAD_ATFORK
+#define MI_FORK_HANDLERS  1
+#else
+#define MI_FORK_HANDLERS  0
+#endif
+
+#if MI_FORK_HANDLERS
+#define mi_forall_subprocs(s)  for (mi_subproc_t* s = (mi_subproc_t*)mi_meta_load_maybe(mi_process_get_sealed()->subprocs); s != NULL; s = s->next)
+
+static void mi_fork_lock(mi_lock_t* lock, bool acquire) {
+  if (acquire) { mi_lock_acquire(lock); } else { mi_lock_release(lock); }
+}
+
+// Hold all process locks across a fork so a child never inherits a lock held by a dead thread (issue #1556).
+// (the thread local `tld->theaps_lock` of dead threads is avoided in the child instead, see `_mi_fork_theap_abandon_dead`)
+// The subprocs and heaps list locks are acquired first and released last; the others follow the lock order
+// (where the thread locals lock is independent of the heap locks).
+static bool mi_fork_locked;  // false after process done (as the locks may be destroyed)
+
+static void mi_fork_locks(bool acquire) {
+  if (acquire) {
+    if (mi_atomic_load_relaxed(&_mi_process.process_done_is_called) != 0) return;
+    mi_lock_acquire(&_mi_process.subprocs_lock);
+    mi_forall_subprocs(subproc) { mi_lock_acquire(&subproc->heaps_lock); }
+  }
+  else if (!mi_fork_locked) return;
+  mi_forall_subprocs(subproc) {
+    for (mi_heap_t* heap = subproc->heaps; heap != NULL; heap = heap->next) {
+      mi_fork_lock(&heap->theaps_lock, acquire);
+      mi_fork_lock(&heap->os_abandoned_pages_lock, acquire);
+      #if MI_QSBR
+      mi_fork_lock(&heap->qsbr_delayed_lock, acquire);
+      #endif
+    }
+  }
+  mi_fork_lock(&_mi_process.thread_locals_lock, acquire);
+  mi_forall_subprocs(subproc) { mi_fork_lock(&subproc->theap_detached_lock, acquire); }
+  mi_forall_subprocs(subproc) { mi_fork_lock(&subproc->theap_meta_lock, acquire); }
+  mi_forall_subprocs(subproc) { mi_fork_lock(&subproc->arena_reserve_lock, acquire); }
+  mi_fork_lock(&mi_page_map()->lock, acquire);
+  mi_fork_lock(_mi_process_get_sealed_lock(), acquire);
+  mi_fork_locked = acquire;
+  if (!acquire) {
+    mi_forall_subprocs(subproc) { mi_lock_release(&subproc->heaps_lock); }
+    mi_lock_release(&_mi_process.subprocs_lock);
+  }
+}
+
+static void mi_fork_prepare(void) { mi_fork_locks(true); }
+static void mi_fork_release(void) { mi_fork_locks(false); }
+#endif
+
 // Called in the child process right after a fork.
 void _mi_fork_child(void) {
+  #if MI_FORK_HANDLERS
+  mi_fork_release();
+  #endif
   #if defined(__APPLE__)
   mi_fork_child_resume_reclaim();
   #endif
@@ -552,8 +627,8 @@ void _mi_fork_child(void) {
 
 // Called at process initialization.
 void _mi_fork_init(void) {
-  #if MI_USE_PTHREADS && !defined(__wasi__) && !defined(__EMSCRIPTEN__) && !MI_NO_PTHREAD_ATFORK
-  if (pthread_atfork(NULL, NULL, &_mi_fork_child) != 0) {
+  #if MI_FORK_HANDLERS
+  if (pthread_atfork(&mi_fork_prepare, &mi_fork_release, &_mi_fork_child) != 0) {
     _mi_warning_message("unable to register the pthread fork handler\n");
   }
   #endif

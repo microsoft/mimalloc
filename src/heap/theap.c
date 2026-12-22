@@ -489,7 +489,7 @@ void _mi_heap_detach_theaps( mi_heap_t* heap ) {
       while (theap != NULL) {
         mi_theap_t* next = theap->hnext;
         mi_tld_t* tld = mi_theap_tld(theap);
-        if (tld != NULL) {
+        if (tld != NULL && !_mi_fork_theap_abandon_dead(heap, theap)) {  // a dead thread in a forked child may hold its tld lock
           if (mi_lock_try_acquire(&tld->theaps_lock)) {
             mi_theap_detach_from_tld(theap);
             mi_lock_release(&tld->theaps_lock);

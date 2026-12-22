@@ -271,6 +271,7 @@ static inline bool _mi_theap_is_unavailable(const mi_theap_t* theap) {
 // Make the sealed process data writable (and take a lock); must be followed by `_mi_process_seal`.
 mi_process_sealed_t* _mi_process_unseal(void);
 void                 _mi_process_seal(void);
+mi_lock_t*           _mi_process_get_sealed_lock(void);  // held across a fork
 
 // Set or get a callback function and argument pair in the sealed process data (as a consistent pair).
 void  _mi_process_set_callback(_Atomic(void*) const* pfun, _Atomic(void*) const* parg, void* fun, void* arg);
