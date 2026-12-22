@@ -155,6 +155,7 @@ static bool test_bbitmap_find_tail(void) {
   const size_t bits = 2 * MI_BCHUNK_BITS;
   mi_bbitmap_t* bitmap = (mi_bbitmap_t*)mi_malloc_aligned(mi_bbitmap_size(bits, NULL), MI_BCHUNK_SIZE);
   if (bitmap == NULL) return false;
+  // the tail of a multi-chunk allocation can be used by any size except small pages (as it is an OTHER chunk)
   const size_t sizes[] = { 1, 8, MI_BFIELD_BITS, MI_BCHUNK_BITS - 1 };
   bool result = true;
   for (size_t i = 0; result && i < sizeof(sizes)/sizeof(sizes[0]); i++) {
@@ -163,9 +164,17 @@ static bool test_bbitmap_find_tail(void) {
     size_t huge_idx;
     size_t idx;
     const size_t n = sizes[i];
-    result = mi_bbitmap_try_find_and_clearN(bitmap, 0, MI_BCHUNK_BITS + 1, &huge_idx) && huge_idx == 0 &&
-             mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) && idx > MI_BCHUNK_BITS &&
-             mi_bbitmap_is_xsetN(MI_BIT_CLEAR, bitmap, idx, n);
+    result = mi_bbitmap_try_find_and_clearN(bitmap, 0, MI_BCHUNK_BITS + 1, &huge_idx) && huge_idx == 0;
+    if (n == 1) {
+      // but once the multi-chunk allocation is freed, the chunks are NONE again
+      result = result && !mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) &&
+               mi_bbitmap_setN(bitmap, huge_idx, MI_BCHUNK_BITS + 1) &&
+               mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx);
+    }
+    else {
+      result = result && mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) && idx > MI_BCHUNK_BITS &&
+               mi_bbitmap_is_xsetN(MI_BIT_CLEAR, bitmap, idx, n);
+    }
   }
   mi_free(bitmap);
   return result;
