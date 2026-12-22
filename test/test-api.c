@@ -1742,6 +1742,7 @@ static bool test_collect_fresh_thread(void) {
 // destroying the sub-process must not read the sub-arenas after the parent is freed.
 // ---------------------------------------------------------------------------
 
+#if SIZE_MAX > UINT32_MAX
 static mi_subproc_id_t subarenas_subproc;
 
 static bool subproc_subarenas_fun(void) {
@@ -1750,14 +1751,15 @@ static bool subproc_subarenas_fun(void) {
 }
 
 static bool test_subproc_destroy_subarenas(void) {
-  #if SIZE_MAX > UINT32_MAX
   subarenas_subproc = mi_subproc_new();
   const bool reserved = mi_run_on_thread(&subproc_subarenas_fun);
   mi_subproc_destroy(subarenas_subproc);
   if (!reserved) { fprintf(stderr, "(unable to reserve 17 GiB, inconclusive) "); }
-  #endif
   return true;
 }
+#else
+static bool test_subproc_destroy_subarenas(void) { return true; }  // needs a 64-bit address space
+#endif
 
 
 // ---------------------------------------------------------------------------
