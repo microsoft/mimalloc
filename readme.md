@@ -15,9 +15,9 @@ is a general purpose allocator with excellent [performance](#performance) charac
 Initially developed by Daan Leijen for the runtime systems of the
 [Koka](https://koka-lang.github.io) and [Lean](https://github.com/leanprover/lean) languages.
 
-Latest release   : `v3.7.2`  (2026-11-30) recommended -- now with [MTE](#memory-tagging-mte) support.\
-Latest v2 release: `v2.5.5`  (2026-11-30) stable, legacy.\
-Latest v1 release: `v1.15.5` (2026-11-30) legacy.
+Latest release   : `v3.7.3`  (2026-12-22) recommended (~7% faster on the benchmark suite than v3.5.4)\
+Latest v2 release: `v2.5.6`  (2026-12-22) stable, legacy.\
+Latest v1 release: `v1.15.6` (2026-12-22) legacy.
 
 mimalloc is a drop-in replacement for `malloc` and can be used in other programs
 without code changes, for example, on dynamically linked ELF-based systems (Linux, BSD, etc.) you can use it as:
@@ -89,6 +89,12 @@ New development is mostly on v3, while v1 and v2 are maintained with security an
         __Send PR's against this version if possible (and otherwise `dev3`).__
 
 ### Releases
+
+* 2026-11-22, `v3.7.3`, `v2.5.6`, `v1.15.6`:
+  Now also releasing on the `mimalloc` and `libmimalloc-sys` Rust crates.
+  The original crate was created and maintained from 2019 to 2026 by [Octavian](https://github.com/octavonce) at
+  [purpleprotocol](https://github.com/purpleprotocol/mimalloc_rust) -- thank you so much!
+
 
 * 2026-11-30, `v3.7.2`, `v2.5.5`, `v1.15.5`:
   (v3) Initial [Swift](contrib/swift) support (#1527, by @vsarunas) (following the [Rust](contrib/rust) package),
@@ -390,8 +396,8 @@ interface.
 
 ## Rust
 
-The [`mimalloc`](https://crates.io/crates/mimalloc) crate on crates.io builds mimalloc from the sources
-and can be used as the global allocator:
+The official [`mimalloc`](https://crates.io/crates/mimalloc) crate on crates.io is published from
+the mimalloc github releases, and can be used as the global allocator:
 
 ```toml
 [dependencies]
