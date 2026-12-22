@@ -15,7 +15,7 @@ is a general purpose allocator with excellent [performance](performance.md) char
 Initially developed by Daan Leijen for the runtime systems of the
 [Koka](https://koka-lang.github.io) and [Lean](https://github.com/leanprover/lean) languages.
 
-Latest release   : `v3.7.3`  (2026-12-22) recommended (~7% faster on the benchmark suite than v3.5.4)\
+Latest release   : `v3.7.3`  (2026-12-22) recommended -- now with [MTE](#memory-tagging-mte) support.\
 Latest v2 release: `v2.5.6`  (2026-12-22) stable, legacy.\
 Latest v1 release: `v1.15.6` (2026-12-22) legacy.
 
