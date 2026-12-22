@@ -90,17 +90,28 @@ New development is mostly on v3, while v1 and v2 are maintained with security an
 
 ### Releases
 
-* 2026-11-22, `v3.7.3`, `v2.5.6`, `v1.15.6`:
-  Now also releasing on the [`mimalloc`](https://crates.io/crates/mimalloc) (and `libmimalloc-sys`) Rust crates.
+* 2026-12-22, `v3.7.3`, `v2.5.6`, `v1.15.6`:
+  Now also releasing on the [`mimalloc`](https://crates.io/crates/mimalloc) (and `libmimalloc-sys`) Rust crates (#1526).
   The original crate was created and maintained from 2019 to 2026 by [Octavian](https://github.com/octavonce) at
   [purpleprotocol](https://github.com/purpleprotocol/mimalloc_rust) -- thank you so much!
-  Upgrade by using version 3:
+  [Upgrade](contrib/rust/README.md) by using version 3:
   ```toml
   [dependencies]
   mimalloc = "3"
   ```
 
-
+  (v1,v2,v3): various bug fixes, detect the virtual address bits on Apple (#1547), use a smaller arena
+  reserve on iOS and 32-bit systems.
+  (v3): allow in-place expansion of large reallocations (using `mremap` if available). Also add `mi_malloc_reserve`
+  to allow upfront reservation of address space to reallocate in-place (works also on systems without mremap).
+  (v3): various bug and security fixes (by Swarm), improved `fork` support, improve cache associativity contention,
+  enable batched cross-thread free-ing, by default never put page meta-data in front of a page, fix issue where
+  a slice would never be purged, improve MUSL support (#1550), allow size suffix form guarded_min/max/sample_rate (#1548),
+  use page-map by default on 32-bit systems, fix Windows 11 mimalloc-redirect issue (#1544),
+  support for USDT bpf profiling, support latest Visual Studio (#1539), faster thread creation with less lock
+  contention and reduced theap size, add `on_page` event to the profiler API to track total commit (by @pfuchs),
+  fix WASI preview 2+ support, allow multiple profilers to be active,
+  use light-weight guard regions on Linux (#1533 by @GregBowyer), improve RSS stat tracking.
 
 * 2026-11-30, `v3.7.2`, `v2.5.5`, `v1.15.5`:
   (v3) Initial [Swift](contrib/swift) support (#1527, by @vsarunas) (following the [Rust](contrib/rust) package),
