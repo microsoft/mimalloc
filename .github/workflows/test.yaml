@@ -16,6 +16,7 @@ permissions:
 
 env:
   MIMALLOC_SHOW_ERRORS: 1
+  RUSTFLAGS: -D warnings   # fail the Rust crate tests (`test-rust`) on warnings
 
 defaults:
   run:
