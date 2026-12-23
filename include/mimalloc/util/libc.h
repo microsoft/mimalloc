@@ -181,20 +181,20 @@ static inline void* mi_memcpy(void* dst, const void* src, size_t n) {
   return memcpy(dst, src, n);
 }
 
-static inline void* mi_memset(void* dst, int val, size_t n) {
+static mi_decl_forceinline void* mi_memset(void* dst, int val, size_t n) {
   return memset(dst, val, n);
 }
 
-static inline void* mi_memset_backward(void* dst, int val, size_t n) {
+static mi_decl_forceinline void* mi_memset_backward(void* dst, int val, size_t n) {
   memset((uint8_t*)dst - n, val, n);
   return dst;
 }
 
-static inline void* mi_memzero(void* dst, size_t n) {
+static mi_decl_forceinline void* mi_memzero(void* dst, size_t n) {
   return mi_memset(dst, 0, n);
 }
 
-static inline void* mi_memzero_backward(void* dst, size_t n) {
+static mi_decl_forceinline void* mi_memzero_backward(void* dst, size_t n) {
   return mi_memset_backward(dst, 0, n);
 }
 
@@ -216,6 +216,20 @@ static inline void* mi_memzero_aligned(void* dst, size_t n) {
   return mi_memset_aligned(dst, 0, n);
 }
 
+
+// Zero 8 machine words (64 (32) bytes) with constant sized vector writes.
+// note: do not use a single 8 word memset as gcc can use a (slow) `rep stos` for those in code it considers cold.
+static mi_decl_forceinline void mi_memzero_8w(uint8_t* dst) {
+  #if defined(__AVX__)
+  mi_memzero(dst,                  4*MI_SIZE_SIZE);
+  mi_memzero(dst + 4*MI_SIZE_SIZE, 4*MI_SIZE_SIZE);
+  #else
+  mi_memzero(dst,                  2*MI_SIZE_SIZE);
+  mi_memzero(dst + 2*MI_SIZE_SIZE, 2*MI_SIZE_SIZE);
+  mi_memzero(dst + 4*MI_SIZE_SIZE, 2*MI_SIZE_SIZE);
+  mi_memzero(dst + 6*MI_SIZE_SIZE, 2*MI_SIZE_SIZE);
+  #endif
+}
 
 // Zero a block: blocks are always aligned with a positive bsize in machine-word bytes.
 static mi_decl_forceinline void* mi_memzero_block(mi_block_t* dst, size_t bsize) {
@@ -244,9 +258,9 @@ static mi_decl_forceinline void* mi_memzero_block(mi_block_t* dst, size_t bsize)
       mi_memzero_backward(end,     2*MI_SIZE_SIZE);
       return dst;
     }
-    if mi_likely(bsize <= 16*MI_SIZE_SIZE) {  // bsize < 128 (64)
-      mi_memzero(start,        8*MI_SIZE_SIZE);
-      mi_memzero_backward(end, 8*MI_SIZE_SIZE);
+    if mi_likely(bsize <= 16*MI_SIZE_SIZE) {  // bsize <= 128 (64)
+      mi_memzero_8w(start);
+      mi_memzero_8w(end - 8*MI_SIZE_SIZE);
       return dst;
     }
   #endif
