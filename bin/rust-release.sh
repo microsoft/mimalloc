@@ -201,4 +201,12 @@ To publish (after \`cargo login --registry crates-io\`):
   cd $out/rust
   cargo publish -p libmimalloc-sys --registry crates-io
   cargo publish -p mimalloc --registry crates-io
+
+If a crates.io mirror (source replacement) does not have libmimalloc-sys $ver yet, publish
+mimalloc outside the home directory with an empty CARGO_HOME (and use --no-verify if
+static.crates.io is blocked, as the packaged crates are already tested):
+
+  cp -R $out/rust /tmp/rust-$ver && cd /tmp/rust-$ver
+  mkdir -p /tmp/cargo-home && ln -sf ~/.cargo/credentials.toml /tmp/cargo-home/
+  CARGO_HOME=/tmp/cargo-home cargo publish -p mimalloc --no-verify
 EOF
