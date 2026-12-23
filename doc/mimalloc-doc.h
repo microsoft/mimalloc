@@ -13,7 +13,7 @@ terms of the MIT license. A copy of the license can be found in the file
 This is the API documentation of the
 [mimalloc](https://github.com/microsoft/mimalloc) allocator
 (pronounced "me-malloc") -- a
-general purpose allocator with excellent [performance](https://github.com/microsoft/mimalloc/blob/dev3/readme.md#performance)
+general purpose allocator with excellent [performance](https://github.com/microsoft/mimalloc/blob/dev3/performance.md)
 characteristics. Initially
 developed by Daan Leijen for the run-time systems of the
 [Koka](https://koka-lang.github.io) and [Lean](https://github.com/leanprover/lean) languages.
@@ -61,10 +61,10 @@ Notable aspects of the design include:
   A heap can be destroyed at once instead of deallocating each object separately.
   v3 has true first-class heaps where one can allocate in a heap from any thread.
 - __bounded__: it does not suffer from _blowup_
-  (see the [references](https://github.com/microsoft/mimalloc/blob/dev3/readme.md#references)), has bounded worst-case allocation
+  (see the [references](https://github.com/microsoft/mimalloc/blob/dev3/performance.md#ref-11)), has bounded worst-case allocation
   times (_wcat_) (upto OS primitives), bounded space overhead (~0.2% meta-data, with low
   internal fragmentation), and has no internal points of contention using only atomic operations.
-- __fast__: In our benchmarks (see [Performance](https://github.com/microsoft/mimalloc/blob/dev3/readme.md#performance)),
+- __fast__: In our benchmarks (see [Performance](https://github.com/microsoft/mimalloc/blob/dev3/performance.md)),
   _mimalloc_ outperforms other leading allocators (_jemalloc_, _tcmalloc_, _Hoard_, etc),
   and often uses less memory. A nice property is that it does consistently well over a wide range
   of benchmarks. There is also good huge OS page support for larger server programs.
@@ -102,7 +102,7 @@ To learn more about the internal implementation of mimalloc, see
 - \ref guarded
 - \ref profiling_guide
 - \ref tools
-- [Performance](https://github.com/microsoft/mimalloc/blob/dev3/readme.md#performance)
+- [Performance](https://github.com/microsoft/mimalloc/blob/dev3/performance.md)
 - \ref deprecated
 
 &nbsp;
@@ -174,6 +174,7 @@ void* mi_zalloc(size_t size);
 void* mi_calloc(size_t count, size_t size);
 
 /// Re-allocate memory to \a newsize bytes.
+/// In __v3__, a non-NULL \a p must belong to the current default heap; otherwise this returns NULL with errno set to EINVAL.
 /// @param p  pointer to previously allocated memory (or \a NULL).
 /// @param newsize  the new required size in bytes.
 /// @returns pointer to the re-allocated memory
@@ -723,7 +724,7 @@ mi_heap_t* mi_heap_new();
 /// Delete a heap, releasing its internal resources but keeping live blocks intact.
 /// @param heap The heap to delete.
 ///
-/// Other threads that allocated in the heap should first call
+/// Other threads that allocated in the heap (or obtained its theap with mi_heap_get_theap()) should first call
 /// mi_thread_heap_release() (or no longer allocate or free in the heap at all).
 /// In debug mode, a warning is given for threads that did not release the heap.
 ///
@@ -746,8 +747,9 @@ void mi_heap_delete(mi_heap_t* heap);
 /// After this call, allocation in the heap from this thread returns `NULL`.
 /// If using mi_heap_delete() it is recommended to first release the heap in all threads that allocated in it.
 /// In particular, for mi_heap_delete() it is not safe if any thread is concurrently freeing (or allocating)
-/// in that heap while it is being deleted. However, if each other thread that allocated in the heap first
-/// calls mi_thread_heap_release(), it is safe to delete the heap even with concurrent freeing.
+/// in that heap while it is being deleted. However, if each other thread that allocated in the heap
+/// (or obtained its theap with mi_heap_get_theap()) first calls mi_thread_heap_release(),
+/// it is safe to delete the heap even with concurrent freeing.
 /// Using mi_thread_heap_release() is not needed for mi_heap_destroy() (where all blocks are freed) but
 /// it is still good practice. Calling this multiple times is allowed.
 /// If the theap of \a heap is the default theap of the calling thread, the theap of the main heap
@@ -858,6 +860,9 @@ bool mi_heap_contains_block(mi_heap_t* heap, const void* p);
 bool mi_heap_check_owned(mi_heap_t* heap, const void* p);
 
 /// Release outstanding resources in a specific heap.
+/// This collects the theap of \a heap in the calling thread. If the calling thread does not use \a heap,
+/// it only collects heap-wide resources (as in mi_collect()) without creating a theap,
+/// so no mi_thread_heap_release() is needed before a mi_heap_delete().
 void mi_heap_collect(mi_heap_t* heap, bool force);
 
 /// Allocate in a specific heap.
@@ -898,6 +903,7 @@ char* mi_heap_strndup(mi_heap_t* heap, const char* s, size_t n);
 /// @see mi_realpath()
 char* mi_heap_realpath(mi_heap_t* heap, const char* fname, char* resolved_name);
 
+/// Like mi_realloc(), but a non-NULL \a p must belong to \a heap.
 void* mi_heap_realloc(mi_heap_t* heap, void* p, size_t newsize);
 void* mi_heap_reallocn(mi_heap_t* heap, void* p, size_t count, size_t size);
 void* mi_heap_reallocf(mi_heap_t* heap, void* p, size_t newsize);
@@ -1128,9 +1134,12 @@ bool mi_manage_memory(void* start, size_t size, bool is_committed, bool is_pinne
 
 
 /// @brief Show all current arena's.
+/// This is a debugging aid that reads the page metadata of all threads without synchronization:
+/// the output may be inconsistent if other threads use mimalloc concurrently.
 void mi_debug_show_arenas(void);
 
-/// __v3__: Print the current subprocess's arenas; equivalent to mi_debug_show_arenas().
+/// __v3__: Print the current subprocess's arenas; equivalent to mi_debug_show_arenas()
+/// (with the same caveat).
 void mi_arenas_print(void);
 
 /// __v3__: Try to purge unused memory in the main subprocess's arenas.
@@ -1596,7 +1605,6 @@ void mi_stats_merge(void);
 ///   if (prof == NULL) return 1;
 ///
 ///   if (!mi_profile(prof)) {
-///     mi_profile(NULL);
 ///     mi_pprof_profiler_delete(prof);
 ///     return 1;
 ///   }
@@ -1606,7 +1614,7 @@ void mi_stats_merge(void);
 ///
 ///   mi_profiler_stop(prof);
 ///   mi_profiler_snapshot(prof);
-///   mi_profile(NULL);                 // detach before deleting
+///   mi_profile_detach(prof);          // detach before deleting
 ///   mi_pprof_profiler_delete(prof);
 ///   return 0;
 /// }
@@ -1616,6 +1624,26 @@ void mi_stats_merge(void);
 /// be invoked for sampled allocations. Before deleting a profiler, detach it from
 /// all associated heaps and subprocesses, and ensure no other thread can still
 /// invoke its callbacks.
+///
+/// **Page accounting**
+///
+/// A profiler with an `on_page` callback is notified whenever a page is acquired for,
+/// or released from, a heap it is attached to, even while sampling is stopped. This can
+/// be used to track or limit the memory of a heap. This has little overhead.
+/// A fresh page is first reserved (`MI_ON_PAGE_RESERVE` with a `NULL` page and the requested size)
+/// before it is allocated, and then acquired (`MI_ON_PAGE_ACQUIRE` with the page and its full size);
+/// a release (`MI_ON_PAGE_RELEASE`) passes the same page and size as its acquisition. To balance,
+/// only count acquisitions and releases and ignore reservations.
+/// Returning `false` for a reservation or acquisition vetoes the page, and the allocation fails like
+/// out-of-memory; other page profilers that acquired the page are released again. The
+/// return value is ignored for releases and for pages that move to another heap
+/// (as on mi_heap_delete()). Attach a page profiler with mi_heap_profile() before the
+/// heap allocates, and keep it attached until the heap is deleted or destroyed;
+/// otherwise acquisitions and releases do not balance. All releases are reported before
+/// mi_heap_delete() or mi_heap_destroy() returns. The `on_page` callback must not allocate
+/// from or free to the profiled heap on the calling thread (as it can be called during internal
+/// page queue traversals); using other heaps is fine. Note: when profiling mi_heap_main() this
+/// includes `malloc` and `free`.
 ///
 /// **Environment-based profiling**
 ///
@@ -1656,25 +1684,85 @@ mi_profiler_t* mi_pprof_profiler_new(size_t initial_threshold, const char* base_
 /// **experimental**: Delete a built-in profiler created by mi_pprof_profiler_new().
 /// First detach the profiler and ensure no other thread can still invoke its callbacks.
 /// Deleting a profiler does not take a final snapshot; use mi_profiler_snapshot() explicitly.
+/// Other profilers are not deleted (and a warning is emitted).
 void mi_pprof_profiler_delete(mi_profiler_t* profiler);
+
+/// **experimental**: Create a new USDT profiler (on Linux x64 and arm64).
+/// It fires the `mimalloc:sample_alloc(ptr,size,weight)` and `mimalloc:sample_free(ptr,size,weight)`
+/// USDT probes on sampled allocations. Sampling starts automatically when a tracer attaches
+/// to one of the probes (and stops when it detaches), except in secure mode or elevated processes.
+/// Calling this function disables automatic activation (ending an automatically started session) such that
+/// the profiler can be attached to the process (or a specific heap using mi_heap_profile()) and started explicitly:
+/// ```c
+/// #include <mimalloc.h>
+/// #include <mimalloc-profile.h>
+///
+/// int main(void) {
+///   mi_profiler_t* prof = mi_usdt_profiler_new(0);  // 0: use `MIMALLOC_PROFILE_SAMPLE_RATE` (512 KiB by default)
+///   if (prof == NULL) return 1;                     // USDT probes are not supported
+///   if (!mi_profile(prof)) {                        // fails if no more profilers can be attached
+///     mi_usdt_profiler_delete(prof);
+///     return 1;
+///   }
+///   mi_profiler_start(prof);
+///
+///   // Run your workload here; join worker threads before cleanup.
+///
+///   mi_profiler_stop(prof);
+///   mi_profile_detach(prof);                        // detach before deleting
+///   mi_usdt_profiler_delete(prof);
+///   return 0;
+/// }
+/// ```
+/// @param sample_rate The mean sample rate in bytes, or 0 to use the `MIMALLOC_PROFILE_SAMPLE_RATE` option (512 KiB by default).
+/// @return The USDT profiler, or \a NULL if USDT probes are not supported (or out of memory).
+/// @see \ref profiling_guide
+mi_profiler_t* mi_usdt_profiler_new(size_t sample_rate);
+
+/// **experimental**: Delete a USDT profiler.
+/// @param profiler The profiler returned by mi_usdt_profiler_new() (or \a NULL).
+/// Detach the profiler first (using mi_profile_detach() or mi_heap_profile_detach()),
+/// and ensure no other threads are still allocating with it.
+/// Other profilers are not deleted (and a warning is emitted).
+void mi_usdt_profiler_delete(mi_profiler_t* profiler);
 
 /// **experimental**: Attach a profiler to the current and future heaps of the main subprocess.
 /// Heaps excluded by mi_heap_profile_disable() remain excluded.
-/// Pass \a NULL to detach. Attaching stops sampling; use mi_profiler_start() to start it.
-/// @return \a true on success.
+/// Pass \a NULL to detach all profilers. Attaching stops sampling; use mi_profiler_start() to start it.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
+/// @see mi_heap_profile()
 bool mi_profile(mi_profiler_t* profiler);
+
+/// **experimental**: Detach a profiler from the main subprocess and its heaps.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_profile_detach(mi_profiler_t* profiler);
 
 /// **experimental**: Attach a profiler to the current and future heaps of a particular subprocess.
 /// Heaps excluded by mi_heap_profile_disable() remain excluded.
-/// Pass \a NULL as the profiler to detach. Attaching stops sampling.
-/// @return \a true on success.
+/// Pass \a NULL as the profiler to detach all profilers. Attaching stops sampling.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
 bool mi_subproc_profile(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
 
-/// **experimental**: Attach a profiler to a particular heap, or pass \a NULL as the profiler to detach.
+/// **experimental**: Detach a profiler from a particular subprocess and its heaps.
+/// @param subproc_id The subprocess.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_subproc_profile_detach(mi_subproc_id_t subproc_id, mi_profiler_t* profiler);
+
+/// **experimental**: Attach a profiler to a particular heap, or pass \a NULL as the profiler to detach all profilers.
+/// Multiple profilers (up to 4 by default, see `MI_PROFILERS_MAX`) can be attached at the same time,
+/// where each profiler samples at its own rate (and an allocation can be sampled by multiple profilers).
 /// Attaching stops sampling. The `on_free` callback is only invoked for allocations
 /// sampled by this profiler since it was last attached.
-/// @return \a true on success.
+/// @return \a true on success; fails if the profiler is already attached, or if no more profilers can be attached.
 bool mi_heap_profile(mi_heap_t* heap, mi_profiler_t* profiler);
+
+/// **experimental**: Detach a profiler from a particular heap.
+/// @param heap The heap.
+/// @param profiler The profiler to detach, or \a NULL to detach all profilers.
+/// @return \a true if the profiler was attached (or if \a profiler is \a NULL).
+bool mi_heap_profile_detach(mi_heap_t* heap, mi_profiler_t* profiler);
 
 /// **experimental**: Exclude a heap from profiling, even when a profiler is subsequently attached to its subprocess.
 /// Useful for a heap used by a custom profiler to allocate its own metadata.
@@ -1912,6 +2000,7 @@ typedef struct mi_theap_s mi_theap_t;
 /// This can be used by runtime systems to request the thread-local theap
 /// once and then use it in its allocation functions (like mi_theap_malloc() or mi_theap_malloc_small() ) to avoid re-looking up
 /// the theap at each allocation call.
+/// This creates the theap of \a heap for the calling thread if needed (see mi_thread_heap_release() before a mi_heap_delete()).
 ///
 /// This is never NULL: if the theap could not be created, or if the current
 /// thread has already terminated (after mi_thread_done()), a special empty theap is
@@ -2150,6 +2239,10 @@ void mi_free_size_aligned(void* p, size_t size, size_t alignment);
 ///        for convenience for library writers that need to interface with
 ///        mimalloc from C++.
 ///
+///  Note: these functions are declared `extern "C"`. With MSVC, code that calls them
+///        directly and catches `std::bad_alloc` must be compiled with `/EHs` instead
+///        of the default `/EHsc`, as `/EHsc` assumes `extern "C"` functions never throw.
+///
 /// \{
 
 /// like mi_malloc(), but when out of memory, use `std::get_new_handler` and raise `std::bad_alloc` exception on failure.
@@ -2332,7 +2425,7 @@ completely and redirect all calls to the _mimalloc_ library instead.
 
 If you use `cmake`, you can simply use:
 ```
-find_package(mimalloc 1.8 REQUIRED)
+find_package(mimalloc CONFIG REQUIRED)
 ```
 in your `CMakeLists.txt` to find a locally installed mimalloc. Then use either:
 ```
@@ -2382,12 +2475,12 @@ vec.push_back(some_struct());
 
 ## Rust
 
-The [`contrib/rust`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust) crate builds mimalloc
+The [`mimalloc`](https://crates.io/crates/mimalloc) crate on crates.io builds mimalloc
 from the sources and can be used as the global allocator:
 
 ```
 [dependencies]
-mimalloc = { git = "https://github.com/microsoft/mimalloc", tag = "v3.7.2" }
+mimalloc = "3"
 ```
 ```
 #[global_allocator]
@@ -2397,6 +2490,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 Build options are enabled as features (e.g. `features = ["secure_basic"]`), or passed as C defines
 in the `MIMALLOC_DEFINES` environment variable. The crate also provides first-class heaps and arenas.
 See [`contrib/rust/README.md`](https://github.com/microsoft/mimalloc/tree/dev3/contrib/rust/README.md) for details.
+To use the latest sources from the repository instead, use a git dependency, e.g.
+`mimalloc = { git = "https://github.com/microsoft/mimalloc", branch = "dev3" }`.
 
 ## Swift
 
@@ -2545,6 +2640,12 @@ Further options for large workloads and services:
 Use caution when using `fork` in combination with either large or huge OS pages: on a fork, the OS uses copy-on-write
 for all pages in the original process including the huge OS pages. When any memory is now written in that area, the
 OS will copy the entire 1GiB huge page (or 2MiB large page) which can cause the memory usage to grow in large increments.
+
+In a multi-threaded program, POSIX only allows a child created by `fork` to call async-signal-safe functions.
+mimalloc still supports a child that keeps allocating (and creating threads): it holds its locks across a fork, and the pages
+of the threads that do not exist in the child are abandoned (where memory that such threads were updating at the fork may leak).
+However, the child should not delete or destroy a heap (`mi_heap_delete`, `mi_heap_destroy`) that other threads were
+using at the time of the fork, as that may wait forever on a page that such a thread was freeing into.
 
 See \ref options for the full list of environment options.
 
@@ -2793,8 +2894,6 @@ memory impact is still relatively small (usually less than 10%, but can be 2x sl
   the start of their block.
 - Free lists are initialized in random order, and allocation randomly chooses between
   extension and reuse within a page to make allocation order less predictable.
-- Reuse of freed blocks is delayed until one eighth of a page is free, and a random
-  number of recently freed blocks is held back to make reclaiming a just-freed block harder.
 
 With `ON`, performance and memory usage are impacted further
 (usually less than 25%, but can be 2 to 3x slower):
@@ -2804,6 +2903,8 @@ With `ON`, performance and memory usage are impacted further
 - Some use-after-free accesses that modify the first word of a block are detected.
 - The first 1 KiB of a block is zeroed on free.
 - Free lists are randomized further.
+- Reuse of freed blocks is delayed until one eighth of a page is free, and a random
+  number of recently freed blocks is held back to make reclaiming a just-freed block harder.
 - The library is built as `mimalloc-secure`.
 
 The `FULL` mode additionally places a guard page at the end of each mimalloc page
@@ -2976,12 +3077,19 @@ In source code:
   Use mi_free_small() for pointers returned by mi_malloc_small(), and
   mi_free_small_nonnull() when the pointer is known to be non-NULL.
 
-For runtimes and compilers, such as Koka, Lean, or Rust, prefer the constant-size
-or small-allocation APIs when sizes are known. If a runtime already carries
-thread-local state, it can cache mi_theap_get_default() for each thread and pass
-that thread's theap directly to mi_theap_malloc() or mi_theap_malloc_small().
-This avoids repeatedly looking up the thread-local pointer and skips a NULL
-theap check. The benefit depends on the OS implementation of thread-local storage.
+For runtimes and compilers, such as Koka, Lean, or Rust, we can do slightly better still:
+
+- If the allocation size is statically known, use mi_malloc_csize() and mi_free_csize()
+  (or directly mi_malloc_small() and mi_free_small()).
+- If the runtime already carries thread-local state, it can get the default theap for
+  each thread up-front (mi_theap_get_default(), or mi_heap_get_theap() for a specific heap)
+  and pass it directly to the bestest mi_theap_malloc() or mi_theap_malloc_small().
+  This avoids repeatedly looking up the thread-local pointer and skips a NULL theap check.
+  The benefit depends on the OS implementation of thread-local storage.
+- `-DMI_OPT_FREE_SMALL=ON` (or `#define MI_OPT_FREE_SMALL 1`) may make it a bit faster
+  if a program uses many small objects and frees them with a constant size
+  (mi_free_csize() or mi_free_small()). This is not always the case, as the metadata
+  of small pages then tends to use the same cache lines.
 
 */
 
@@ -3018,7 +3126,7 @@ When environment options are restricted (see \ref security_environment "Secure E
 Profiling support is experimental and may still change. It is enabled by default,
 including in release builds, and adds overhead only when activated.
 The \ref profiling "profiling API" in `<mimalloc-profile.h>` supports both custom
-profiling hooks and the built-in pprof-compatible profiler.
+profiling hooks, the built-in pprof-compatible profiler, and USDT probes for tracers like `bpftrace`.
 
 ## Programmatic Profiling
 
@@ -3038,7 +3146,6 @@ int main(void) {
   if (prof == NULL) return 1;
 
   if (!mi_profile(prof)) {
-    mi_profile(NULL);
     mi_pprof_profiler_delete(prof);
     return 1;
   }
@@ -3048,7 +3155,7 @@ int main(void) {
 
   mi_profiler_stop(prof);
   mi_profiler_snapshot(prof);
-  mi_profile(NULL);                 // detach before deleting
+  mi_profile_detach(prof);          // detach before deleting
   mi_pprof_profiler_delete(prof);
   return 0;
 }
@@ -3078,6 +3185,25 @@ it can also be activated through the environment:
   checked on allocation events (default: `0`, disabled).
 - `MIMALLOC_PROFILE_SAMPLE_RATE=N` sets the average number of allocated bytes between
   samples, using a Poisson distribution (default: `512KiB`).
+
+## USDT Profiling
+
+On Linux (x64 and arm64), mimalloc also has USDT (user statically-defined tracing) probes on
+sampled allocations. Sampling starts automatically once a tracer attaches to one of the probes
+(and stops when it detaches), except in secure mode or in elevated (setuid/setgid) processes.
+This allows external tools, like `bpftrace` or eBPF based profilers, to capture stack traces of
+a running program with little overhead. There are two probes, where `weight` is the number of
+bytes allocated since the previous sample (using the `MIMALLOC_PROFILE_SAMPLE_RATE`):
+
+- `mimalloc:sample_alloc(ptr, size, weight)`: a sampled allocation.
+- `mimalloc:sample_free(ptr, size, weight)`: a sampled allocation is freed.
+
+For example (where `arg2` is the weight):
+```
+> sudo bpftrace -p <pid> -e 'usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }'
+```
+
+The USDT profiler can also be attached (to the process or a specific heap) and started programmatically using mi_usdt_profiler_new(), which disables automatic activation.
 
 */
 

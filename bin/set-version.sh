@@ -62,7 +62,7 @@ if [ $# -eq 1 ]; then
   edit "$vcpkg"     -e "s/^(  \"version\": )\"[^\"]*\"/\1\"$ver\"/" \
                     -e "s/^(  \"port-version\": )[0-9]+/\10/"
   edit "$cargo"     -e "s/^version = \"[^\"]*\"/version = \"$ver\"/" \
-                    -e "s/^(mimalloc-sys = \{ version = )\"=[^\"]*\"/\1\"=$ver\"/"
+                    -e "s/^(libmimalloc-sys = \{ version = )\"=[^\"]*\"/\1\"=$ver\"/"
   edit "$cargo_sys" -e "s/^version = \"[^\"]*\"/version = \"$ver\"/"
   edit "$rust_sys"  -e "s/^(pub const MI_MALLOC_VERSION: c_int = )[0-9]+;/\1$num;/"
   for doc in $docs; do
@@ -74,7 +74,7 @@ fi
 # show and check the version in each file
 versions=""
 show() {
-  printf "%-40s %s\n" "$1" "$2"
+  printf "%-42s %s\n" "$1" "$2"
   versions="$versions$2
 "
 }
@@ -82,7 +82,7 @@ show "$header" "$(semver "$(get "$header" '^#define MI_MALLOC_VERSION[[:space:]]
 show "$cmake" "$(get "$cmake" '^set\(mi_version_major ([0-9]+)\)').$(get "$cmake" '^set\(mi_version_minor ([0-9]+)\)').$(get "$cmake" '^set\(mi_version_patch ([0-9]+)\)')"
 show "$vcpkg" "$(get "$vcpkg" '^  "version": "([^"]*)".*')"
 show "$cargo" "$(get "$cargo" '^version = "([^"]*)".*')"
-show "$cargo (mimalloc-sys)" "$(get "$cargo" '^mimalloc-sys = \{ version = "=([^"]*)".*')"
+show "$cargo (libmimalloc-sys)" "$(get "$cargo" '^libmimalloc-sys = \{ version = "=([^"]*)".*')"
 show "$cargo_sys" "$(get "$cargo_sys" '^version = "([^"]*)".*')"
 show "$rust_sys" "$(semver "$(get "$rust_sys" '^pub const MI_MALLOC_VERSION: c_int = ([0-9]+);.*')")"
 for doc in $docs; do

@@ -14,6 +14,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include <stdbool.h>
 #include <string.h>
 #include <mimalloc.h>
+#include "mimalloc/types.h"   // MI_FREE_BATCH
 
 #if defined(_WIN32) || defined(__wasi__) || defined(__EMSCRIPTEN__)
 int main(void) {
@@ -35,9 +36,11 @@ int main(void) {
 #define FORKS    100
 #endif
 #define LIVE     1000
+#define REMOTE   64
 
 static volatile int stop = 0;
 static void* live[LIVE];  // allocated by a thread that is blocked during the forks
+static void* remote[REMOTE];
 static mi_theap_t* live_theap;
 static pthread_mutex_t live_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t  live_cond = PTHREAD_COND_INITIALIZER;
@@ -107,6 +110,7 @@ static void* holder(void* arg) {
     memset(live[i], (int)(i & 0xFF), live_size(i));
   }
   mi_free(mi_malloc(4096)); // leave an empty retired page for child cleanup
+  for (size_t i = 0; i < REMOTE; i++) mi_free(remote[i]);
   pthread_mutex_lock(&live_lock);
   live_ready = 1;
   pthread_cond_broadcast(&live_cond);
@@ -115,7 +119,30 @@ static void* holder(void* arg) {
   return NULL;
 }
 
+// remote frees that are still batched by a dead thread are published in the child
+// (on macOS, unbatched pending remote frees of the forking thread are dropped in the child, see `subproc.c`)
+#if defined(__APPLE__) && !MI_FREE_BATCH
+#define CHECK_REMOTE_FREED  0
+#else
+#define CHECK_REMOTE_FREED  1
+#endif
+#if CHECK_REMOTE_FREED
+static bool check_remote_freed(const mi_heap_t* heap, const mi_heap_area_t* area,
+                              void* block, size_t size, void* arg) {
+  (void)heap; (void)area; (void)size;
+  for (size_t i = 0; block != NULL && i < REMOTE; i++) {
+    if (block == remote[i]) *(bool*)arg = false;
+  }
+  return true;
+}
+#endif
+
 static bool child_check(void) {
+  #if CHECK_REMOTE_FREED
+  bool remote_freed = true;
+  mi_collect(true);
+  if (!mi_heap_visit_blocks(mi_heap_main(), true, check_remote_freed, &remote_freed) || !remote_freed) return false;
+  #endif
   mi_theap_quiescent_abandon(live_theap); // dead threads are otherwise only abandoned lazily
   // free blocks of a thread that does not exist in the child
   for (size_t i = 0; i < LIVE; i++) {
@@ -229,6 +256,7 @@ static int unquiesced_forks(void) {
 
 int main(void) {
   mi_thread_init(); // retain a different theap for the same heap in the surviving thread
+  for (size_t i = 0; i < REMOTE; i++) remote[i] = mi_malloc(64);
   pthread_t hold;
   pthread_create(&hold, NULL, &holder, NULL);
   pthread_mutex_lock(&live_lock);

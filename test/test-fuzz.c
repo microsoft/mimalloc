@@ -150,7 +150,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t len) {
           break;
         case OP_REALLOCF: p = (uint8_t*)mi_heap_reallocf(heap, slot->p, size); check_block(p, size, 1); break;
         case OP_REALLOC_ALIGNED: p = (uint8_t*)mi_heap_realloc_aligned(heap, slot->p, size, align); check_block(p, size, align); break;
-        case OP_EXPAND:  // can fail even if it fits (e.g. with padding)
+        case OP_EXPAND:  // can fail even if it fits (e.g. for a profiled block)
           p = (uint8_t*)mi_expand(slot->p, size);
           if (p != NULL) { CHECK(p == slot->p); check_block(p, size, 1); }
           break;

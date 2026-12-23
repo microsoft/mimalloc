@@ -9,12 +9,15 @@ terms of the MIT license. A copy of the license can be found in the file
 //!
 //! See the C header for the documentation of each function. This crate builds and
 //! links the mimalloc C library; see the `mimalloc` crate for the global allocator.
+//! The experimental profiling API (`mimalloc-profile.h`) is in [`profile`] (with the `profile` feature).
 #![no_std]
 #![allow(non_camel_case_types, non_upper_case_globals)]
 
 use core::ffi::{c_char, c_int, c_long, c_ulonglong, c_void};
 
-pub const MI_MALLOC_VERSION: c_int = 30702;
+pub const MI_MALLOC_VERSION: c_int = 30703;
+/// The version of the statistics (as `"stat_version"` in the JSON output).
+pub const MI_STAT_VERSION: c_int = 7;
 pub const MI_SMALL_WSIZE_MAX: usize = 128;
 pub const MI_SMALL_SIZE_MAX: usize = MI_SMALL_WSIZE_MAX * core::mem::size_of::<usize>();
 
@@ -118,7 +121,12 @@ pub const mi_option_stats_merge_threshold: mi_option_t = 52;
 pub const mi_option_arena_purge_immediate_size: mi_option_t = 53;
 /// Use memory tagging (MTE) if available (with the `mte` feature): 0=off, 1=on (default), and on Linux 2=sync, 3=async, 4=preferred tag check mode.
 pub const mi_option_mte: mi_option_t = 54;
-pub const _mi_option_last: mi_option_t = 55;
+pub const mi_option_remap_threshold: mi_option_t = 55;
+pub const mi_option_os_extend: mi_option_t = 56;
+pub const _mi_option_last: mi_option_t = 57;
+
+#[cfg(feature = "profile")]
+pub mod profile;
 
 extern "C" {
     // standard malloc interface
@@ -242,6 +250,8 @@ extern "C" {
     pub fn mi_heap_of(p: *const c_void) -> *mut mi_heap_t;
     pub fn mi_heap_contains(heap: *const mi_heap_t, p: *const c_void) -> bool;
     pub fn mi_any_heap_contains(p: *const c_void) -> bool;
+    #[deprecated(note = "use `mi_any_heap_contains`")]
+    pub fn mi_is_in_heap_region(p: *const c_void) -> bool;
 
     pub fn mi_heap_malloc(heap: *mut mi_heap_t, size: usize) -> *mut c_void;
     pub fn mi_heap_zalloc(heap: *mut mi_heap_t, size: usize) -> *mut c_void;

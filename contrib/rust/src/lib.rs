@@ -30,7 +30,7 @@ mod arena;
 #[cfg(any(feature = "nightly", allocator_api_stable))]
 pub use allocator::MiMallocExcess;
 mod heap;
-pub use mimalloc_sys as sys;
+pub use libmimalloc_sys as sys;
 
 pub use arena::{Arena, ExternalMemory, ReserveOptions};
 pub use heap::Heap;
@@ -94,6 +94,7 @@ pub(crate) unsafe fn realloc_aligned(ptr: *mut u8, align: usize, new_size: usize
     .cast()
 }
 
+#[cfg(any(feature = "nightly", allocator_api_stable))]
 #[inline(always)]
 pub(crate) unsafe fn rezalloc_aligned(
     ptr: *mut u8,

@@ -437,6 +437,33 @@ bool test_pprof_snapshot_interval(void) {
   return true;
 }
 
+// A huge `time_interval_secs` must not overflow the deadline (which made `on_alloc` loop forever or snapshot on every sample)
+bool test_pprof_huge_time_interval(void) {
+  CHECK_BODY("pprof: huge time_interval_secs never snapshots") {
+    const size_t secs[2] = { SIZE_MAX/1000 + 1, SIZE_MAX };
+    for (int i = 0; i < 2 && result; i++) {
+      pprof_remove_snapshot_files(PROFILE_INTERVAL_BASE_NAME, 1);
+      mi_profiler_t* prof = mi_pprof_profiler_new(TEST_THRESHOLD, PROFILE_INTERVAL_BASE_NAME ".heap", 0, 0, secs[i]);
+      result = (prof != NULL);
+      if (result) {
+        mi_profile(prof);
+        mi_profiler_start(prof);
+        allocate_and_free(TEST_ALLOC_COUNT, 64);
+        mi_profiler_stop(prof);
+        mi_profile(NULL);
+        mi_pprof_profiler_delete(prof);
+        char fname[1024];
+        pprof_snapshot_file_name(fname, sizeof(fname), PROFILE_INTERVAL_BASE_NAME, 1);
+        char* contents = read_file(fname);
+        result = (contents == NULL);
+        mi_free(contents);
+      }
+    }
+    pprof_remove_snapshot_files(PROFILE_INTERVAL_BASE_NAME, 1);
+  }
+  return true;
+}
+
 bool test_pprof_snapshot_records_samples(void) {
   CHECK_BODY("pprof: snapshot records samples from multiple distinct call sites") {
     // `allocate_and_free_multi_site` itself snapshots once, halfway through its
@@ -664,6 +691,84 @@ bool test_pprof_concurrent_threads(void) {
   return true;
 }
 
+// Snapshots on one thread while other threads keep sampling at new call stacks (and thus
+// keep publishing new locations). Meaningful under ThreadSanitizer (`-DMI_DEBUG_TSAN=ON`).
+#define PROFILE_RACE_BASE_NAME        "profile/test-pprof-profile-race"
+#define MI_TEST_PPROF_RACE_THREADS    4
+#define MI_TEST_PPROF_RACE_SNAPSHOTS  8
+
+static int    race_stop;
+static size_t race_progress;
+static void*  race_sink_a;
+static void*  race_sink_b;
+
+// the bits of `n` select the call path, so each `n` gives a new call stack (and thus a new location);
+// varying sizes take the (sampling) generic path often
+static void* race_alloc_rec(size_t n, size_t depth, size_t size);
+static mi_test_noinline void* race_alloc_a(size_t n, size_t depth, size_t size) {
+  void* p = race_alloc_rec(n, depth, size);
+  __atomic_store_n(&race_sink_a, p, __ATOMIC_RELAXED);  // prevent a tail call
+  return p;
+}
+static mi_test_noinline void* race_alloc_b(size_t n, size_t depth, size_t size) {
+  void* p = race_alloc_rec(n, depth, size);
+  __atomic_store_n(&race_sink_b, p, __ATOMIC_RELAXED);
+  return p;
+}
+static mi_test_noinline void* race_alloc_rec(size_t n, size_t depth, size_t size) {
+  if (depth == 0) return mi_malloc(size);
+  return ((n & 1) != 0 ? race_alloc_a(n >> 1, depth - 1, size) : race_alloc_b(n >> 1, depth - 1, size));
+}
+
+static void* thread_race_fun(void* arg) {
+  (void)arg;
+  for (size_t i = 0; !__atomic_load_n(&race_stop, __ATOMIC_RELAXED); i++) {
+    void* blocks[8];
+    for (size_t j = 0; j < 8; j++) { blocks[j] = race_alloc_rec((i * 8 + j) % 256, 8, 1 + ((i + j) % 4096) * 64); }
+    for (size_t j = 0; j < 8; j++) { mi_free(blocks[j]); }
+    __atomic_fetch_add(&race_progress, 1, __ATOMIC_RELAXED);
+  }
+  return NULL;
+}
+
+bool test_pprof_snapshot_race(void) {
+  CHECK_BODY("pprof: snapshots do not race with threads that sample new call stacks") {
+    for (int fmt = 0; fmt < 2 && result; fmt++) {
+      const char* ext = (fmt == 0 ? "heap" : "pb");
+      char fname[1024];
+      snprintf(fname, sizeof(fname), "%s.%s", PROFILE_RACE_BASE_NAME, ext);
+      mi_profiler_t* prof = mi_pprof_profiler_new(1, fname, 0, 0, 0);
+      result = (prof != NULL);
+      if (!result) break;
+      mi_profile(prof);
+      mi_profiler_start(prof);
+      __atomic_store_n(&race_stop, 0, __ATOMIC_RELAXED);
+      __atomic_store_n(&race_progress, 0, __ATOMIC_RELAXED);
+      pthread_t threads[MI_TEST_PPROF_RACE_THREADS];
+      int started = 0;
+      for (; started < MI_TEST_PPROF_RACE_THREADS; started++) {
+        if (pthread_create(&threads[started], NULL, &thread_race_fun, NULL) != 0) { result = false; break; }
+      }
+      for (int s = 0; s < MI_TEST_PPROF_RACE_SNAPSHOTS; s++) {
+        // snapshot while the threads sample (a thread starts sampling after about 1000 generic allocations)
+        const size_t target = (s == 0 ? 600 : __atomic_load_n(&race_progress, __ATOMIC_RELAXED) + 4);
+        while (started > 0 && __atomic_load_n(&race_progress, __ATOMIC_RELAXED) < target) { usleep(100); }
+        mi_profiler_snapshot(prof);
+      }
+      __atomic_store_n(&race_stop, 1, __ATOMIC_RELAXED);
+      for (int t = 0; t < started; t++) { pthread_join(threads[t], NULL); }
+      mi_profiler_stop(prof);
+      mi_profile(NULL);
+      mi_pprof_profiler_delete(prof);
+      for (unsigned seq = 1; seq <= MI_TEST_PPROF_RACE_SNAPSHOTS; seq++) {
+        snprintf(fname, sizeof(fname), "%s.%04u.%s", PROFILE_RACE_BASE_NAME, seq, ext);
+        remove(fname);
+      }
+    }
+  }
+  return true;
+}
+
 #endif // !defined(_WIN32)
 
 // ---------------------------------------------------------------------------
@@ -789,12 +894,14 @@ int main(void) {
   test_pprof_snapshot_format();
   test_pprof_snapshot_proto_format();
   test_pprof_snapshot_interval();
+  test_pprof_huge_time_interval();
   test_pprof_snapshot_increments_sequence();
   // last test leaves the pprof files
   test_pprof_snapshot_records_samples();
 #if !defined(_WIN32)
   // this test also leaves its pprof files
   test_pprof_concurrent_threads();
+  test_pprof_snapshot_race();
 #endif
 #if defined(__linux__)
   // last: this one deliberately exhausts the allocator before restoring it

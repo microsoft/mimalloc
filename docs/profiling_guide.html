@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
   <div class="headertitle"><div class="title">Profiling </div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><p>Profiling support is experimental and may still change. It is enabled by default, including in release builds, and adds overhead only when activated. The <a class="el" href="group__profiling.html" title="Heap Profiling">profiling API</a> in <span class="tt">&lt;mimalloc-profile.h&gt;</span> supports both custom profiling hooks and the built-in pprof-compatible profiler.</p>
+<div class="textblock"><p>Profiling support is experimental and may still change. It is enabled by default, including in release builds, and adds overhead only when activated. The <a class="el" href="group__profiling.html" title="Heap Profiling">profiling API</a> in <span class="tt">&lt;mimalloc-profile.h&gt;</span> supports both custom profiling hooks, the built-in pprof-compatible profiler, and USDT probes for tracers like <span class="tt">bpftrace</span>.</p>
 <h2>Programmatic Profiling</h2>
 <p>Explicit profiler APIs remain available in secure builds and when environment activation is disabled. Build with profiling support (<span class="tt">-DMI_PROFILE=ON</span>), then create a profiler, attach it, and start sampling:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;mimalloc.h&gt;</span></div>
@@ -102,7 +102,6 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
 <div class="line">  <span class="keywordflow">if</span> (prof == NULL) <span class="keywordflow">return</span> 1;</div>
 <div class="line"> </div>
 <div class="line">  <span class="keywordflow">if</span> (!<a class="code hl_function" href="group__profiling.html#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(prof)) {</div>
-<div class="line">    <a class="code hl_function" href="group__profiling.html#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);</div>
 <div class="line">    <a class="code hl_function" href="group__profiling.html#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a>(prof);</div>
 <div class="line">    <span class="keywordflow">return</span> 1;</div>
 <div class="line">  }</div>
@@ -112,16 +111,17 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
 <div class="line"> </div>
 <div class="line">  <a class="code hl_function" href="group__profiling.html#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a>(prof);</div>
 <div class="line">  <a class="code hl_function" href="group__profiling.html#gaa3be0ee40c382b0633b10284857f4b1c">mi_profiler_snapshot</a>(prof);</div>
-<div class="line">  <a class="code hl_function" href="group__profiling.html#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a>(NULL);                 <span class="comment">// detach before deleting</span></div>
+<div class="line">  <a class="code hl_function" href="group__profiling.html#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a>(prof);          <span class="comment">// detach before deleting</span></div>
 <div class="line">  <a class="code hl_function" href="group__profiling.html#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a>(prof);</div>
 <div class="line">  <span class="keywordflow">return</span> 0;</div>
 <div class="line">}</div>
 <div class="ttc" id="agroup__profiling_html_ga22e300c5e486531efc88fd31ac08e9f9"><div class="ttname"><a href="group__profiling.html#ga22e300c5e486531efc88fd31ac08e9f9">mi_pprof_profiler_new</a></div><div class="ttdeci">mi_profiler_t * mi_pprof_profiler_new(size_t initial_threshold, const char *base_file_name, size_t alloc_interval_size, size_t inuse_interval_size, size_t time_interval_secs)</div><div class="ttdoc">experimental: Create the built-in pprof-compatible profiler.</div></div>
 <div class="ttc" id="agroup__profiling_html_ga36e950fb134eb95fd4669c3a3b85e212"><div class="ttname"><a href="group__profiling.html#ga36e950fb134eb95fd4669c3a3b85e212">mi_profile</a></div><div class="ttdeci">bool mi_profile(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Attach a profiler to the current and future heaps of the main subprocess.</div></div>
 <div class="ttc" id="agroup__profiling_html_ga759a5cad55bd9014bf7bde946ca2fa38"><div class="ttname"><a href="group__profiling.html#ga759a5cad55bd9014bf7bde946ca2fa38">mi_profiler_start</a></div><div class="ttdeci">bool mi_profiler_start(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Start sampling with an attached profiler.</div></div>
-<div class="ttc" id="agroup__profiling_html_ga9783ebac45ef297ce1358cfd1f8e4080"><div class="ttname"><a href="group__profiling.html#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a></div><div class="ttdeci">struct mi_profiler_s mi_profiler_t</div><div class="ttdoc">Profiler type. Custom profiler fields and callback types are defined in &lt;mimalloc-profile....</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1641</div></div>
+<div class="ttc" id="agroup__profiling_html_ga9783ebac45ef297ce1358cfd1f8e4080"><div class="ttname"><a href="group__profiling.html#ga9783ebac45ef297ce1358cfd1f8e4080">mi_profiler_t</a></div><div class="ttdeci">struct mi_profiler_s mi_profiler_t</div><div class="ttdoc">Profiler type. Custom profiler fields and callback types are defined in &lt;mimalloc-profile....</div><div class="ttdef"><b>Definition</b> mimalloc-doc.h:1669</div></div>
 <div class="ttc" id="agroup__profiling_html_gaa3be0ee40c382b0633b10284857f4b1c"><div class="ttname"><a href="group__profiling.html#gaa3be0ee40c382b0633b10284857f4b1c">mi_profiler_snapshot</a></div><div class="ttdeci">void mi_profiler_snapshot(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Take a snapshot of the current profile.</div></div>
 <div class="ttc" id="agroup__profiling_html_gaa7e0a272b9157783b0b63bbe44070a5b"><div class="ttname"><a href="group__profiling.html#gaa7e0a272b9157783b0b63bbe44070a5b">mi_profiler_stop</a></div><div class="ttdeci">bool mi_profiler_stop(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Stop sampling.</div></div>
+<div class="ttc" id="agroup__profiling_html_gaee6ac303caccf8c314c19bfca750952e"><div class="ttname"><a href="group__profiling.html#gaee6ac303caccf8c314c19bfca750952e">mi_profile_detach</a></div><div class="ttdeci">bool mi_profile_detach(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Detach a profiler from the main subprocess and its heaps.</div></div>
 <div class="ttc" id="agroup__profiling_html_gaef24d75e08cedc0018925908b51d7fb1"><div class="ttname"><a href="group__profiling.html#gaef24d75e08cedc0018925908b51d7fb1">mi_pprof_profiler_delete</a></div><div class="ttdeci">void mi_pprof_profiler_delete(mi_profiler_t *profiler)</div><div class="ttdoc">experimental: Delete a built-in profiler created by mi_pprof_profiler_new().</div></div>
 </div><!-- fragment --><p>Stopping sampling does not detach the profiler: its <span class="tt">on_free</span> callback can still run for sampled allocations. Detach it from all associated heaps and subprocesses, and ensure no other thread can still invoke its callbacks before deleting it. See <a class="el" href="group__profiling.html" title="Heap Profiling">Heap Profiling</a> for the complete API.</p>
 <h2>Environment-based Profiling</h2>
@@ -131,8 +131,16 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('profiling_guid
 <li><span class="tt">MIMALLOC_PROFILE_ALLOC_INTERVAL=N</span> sets the approximate number of allocated bytes between automatic snapshots (default: <span class="tt">1GiB</span>; <span class="tt">0</span> disables).</li>
 <li><span class="tt">MIMALLOC_PROFILE_INUSE_INTERVAL=N</span> takes a snapshot when in-use bytes grow by that amount (default: <span class="tt">0</span>, disabled).</li>
 <li><span class="tt">MIMALLOC_PROFILE_TIME_INTERVAL=N</span> sets seconds between automatic snapshots, checked on allocation events (default: <span class="tt">0</span>, disabled).</li>
-<li><span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE=N</span> sets the average number of allocated bytes between samples, using a Poisson distribution (default: <span class="tt">512KiB</span>). </li>
+<li><span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE=N</span> sets the average number of allocated bytes between samples, using a Poisson distribution (default: <span class="tt">512KiB</span>).</li>
 </ul>
+<h2>USDT Profiling</h2>
+<p>On Linux (x64 and arm64), mimalloc also has USDT (user statically-defined tracing) probes on sampled allocations. Sampling starts automatically once a tracer attaches to one of the probes (and stops when it detaches), except in secure mode or in elevated (setuid/setgid) processes. This allows external tools, like <span class="tt">bpftrace</span> or eBPF based profilers, to capture stack traces of a running program with little overhead. There are two probes, where <span class="tt">weight</span> is the number of bytes allocated since the previous sample (using the <span class="tt">MIMALLOC_PROFILE_SAMPLE_RATE</span>):</p>
+<ul>
+<li><span class="tt">mimalloc:sample_alloc(ptr, size, weight)</span>: a sampled allocation.</li>
+<li><span class="tt">mimalloc:sample_free(ptr, size, weight)</span>: a sampled allocation is freed.</li>
+</ul>
+<p>For example (where <span class="tt">arg2</span> is the weight): </p><div class="fragment"><div class="line">&gt; sudo bpftrace -p &lt;pid&gt; -e <span class="stringliteral">&#39;usdt:/usr/lib/libmimalloc.so:mimalloc:sample_alloc { @[ustack] = sum(arg2); }&#39;</span></div>
+</div><!-- fragment --><p>The USDT profiler can also be attached (to the process or a specific heap) and started programmatically using <a class="el" href="group__profiling.html#gad7b84706fa72c9ce53b4e57ca4736158" title="experimental: Create a new USDT profiler (on Linux x64 and arm64).">mi_usdt_profiler_new()</a>, which disables automatic activation. </p>
 </div></div><!-- contents -->
 </div><!-- PageDoc -->
 </div><!-- doc-content -->

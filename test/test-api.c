@@ -65,6 +65,26 @@ static bool test_heap_destroy_xthread_free(void);
 static bool test_heap_destroy_stale_theap(void);
 static bool test_thread_done_no_reinit(void);
 static bool test_collect_fresh_thread(void);
+static bool test_subproc_destroy_subarenas(void);
+static uint8_t* fresh_realloc_block;
+static bool realloc_first_on_thread(void) {
+  uint8_t* q = (uint8_t*)mi_realloc(fresh_realloc_block, 256);
+  if (q == NULL) return false;
+  fresh_realloc_block = q;
+  return (q[0] == 42);
+}
+static mi_heap_t* realloc_reserve_heap;
+static bool realloc_reserve_on_thread(void) {  // a non-huge cross-thread realloc of a reserved block does not reserve OS memory
+  mi_free(mi_heap_malloc(realloc_reserve_heap, 8));  // initialize the theap
+  mi_stats_t_decl(stats0);
+  mi_stats_get(&stats0);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(realloc_reserve_heap, fresh_realloc_block, 48*1024);
+  mi_stats_t_decl(stats1);
+  mi_stats_get(&stats1);
+  if (q == NULL) return false;
+  fresh_realloc_block = q;
+  return (q[0] == 42 && stats1.mmap_calls.total == stats0.mmap_calls.total);
+}
 static bool test_thread_heap_release(void);
 static bool test_heap_delete_concurrent_free(void);
 #ifdef __cplusplus
@@ -84,6 +104,18 @@ static bool mem_has_vals(const uint8_t* p, size_t size, uint8_t val) {
 }
 static bool mem_is_zero(const void* p, size_t size) {
   return mem_has_vals((const uint8_t*)p,size,0);
+}
+
+// Fill (or check) `p[from,to)` with a different non-zero value per 4 KiB chunk (to detect misplaced OS pages).
+static bool mem_chunks(uint8_t* p, size_t from, size_t to, uint8_t seed, bool fill) {
+  for (size_t ofs = from, end; ofs < to; ofs = end) {
+    end = (ofs/4096 + 1)*4096;
+    if (end > to) { end = to; }
+    const uint8_t val = (uint8_t)(1 + (seed + ofs/4096) % 251);
+    if (fill) { memset(p + ofs, val, end - ofs); }
+    else if (!mem_has_vals(p + ofs, end - ofs, val)) return false;
+  }
+  return true;
 }
 
 // size sweeps use a larger odd multiple of the step beyond the smallest sizes (so all residues
@@ -574,6 +606,229 @@ int main(void) {
     mi_free(r);
   };
 
+  CHECK_BODY("realloc-shrink-os") {  // an OS singleton has no reservation from rounding up its OS size, so it copies when shrinking much
+    const size_t size = mi_arena_max_object_size() + MI_MiB + 1;
+    uint8_t* p = (uint8_t*)mi_malloc(size);
+    result = (p != NULL);
+    if (result) { p[0] = 1; }
+    uint8_t* q = (result ? (uint8_t*)mi_realloc(p, MI_MiB) : NULL);
+    result = result && (q != NULL && q != p && q[0] == 1);
+    mi_free(q != NULL ? q : p);
+  };
+
+  CHECK_BODY("realloc-grow-huge") {  // huge blocks may grow in place
+    size_t size = 8*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_aligned(size, 64);
+    result = (p != NULL);
+    if (result) { memset(p, 1, size); }  // stay within the requested size (for FORTIFY_SOURCE)
+    for (int i = 0; i < 8 && result; i++) {
+      const size_t newsize = size + size/4 + 1;
+      uint8_t* q = (uint8_t*)(i%2==0 ? mi_rezalloc(p, size, newsize) : mi_rezalloc_aligned(p, size, newsize, 64));
+      result = (q != NULL && mi_usable_size(q) >= newsize && ((uintptr_t)q % 64) == 0 &&
+                mem_has_vals(q, size, 1) && mem_is_zero(q + size, newsize - size));
+      if (q != NULL) { memset(q, 1, newsize); p = q; size = newsize; }
+    }
+    mi_free(p);
+  };
+
+  CHECK_BODY("realloc-grow-overaligned") {  // small over-aligned blocks are in a singleton page and may grow in place
+    const size_t align = 4*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_aligned(100, align);
+    result = (p != NULL);
+    if (result) { memset(p, 1, 100); }
+    for (size_t newsize = 1000; newsize <= 1000*1000 && result; newsize *= 10) {
+      uint8_t* q = (uint8_t*)mi_rezalloc_aligned(p, 100, newsize, align);
+      result = (q != NULL && mi_usable_size(q) >= newsize && ((uintptr_t)q % align) == 0 &&
+                mem_has_vals(q, 100, 1) && mem_is_zero(q + 100, mi_usable_size(q) - 100));
+      if (q != NULL) { p = q; }
+    }
+    mi_free(p);
+  };
+
+  CHECK_BODY("realloc-grow-reserve") {  // reserved blocks grow in place (and in secure mode move their end guard page)
+    const size_t size = 8*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_reserve(size, 8*size);
+    result = (p != NULL);
+    if (result) { memset(p, 1, size); }
+    for (size_t newsize = 2*size; newsize <= 8*size && result; newsize *= 2) {
+      uint8_t* q = (uint8_t*)mi_realloc(p, newsize);
+      result = (q != NULL && mem_has_vals(q, newsize/2, 1));
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p);
+      #endif
+      if (q != NULL) { memset(q, 1, newsize); p = q; }  // also writes where the previous end guard page was
+    }
+    mi_free(p);
+  };
+
+  #if !MI_CHERI && !MI_TRACK_ENABLED && MI_DEBUG < 3 && !defined(__wasi__) && !defined(__EMSCRIPTEN__)  // (full debug checks the zero part)
+  CHECK_BODY("rezalloc-grow-reserve-untouched") {  // growing in place does not touch the already zero extended part
+    const size_t size = 128*MI_MiB;
+    uint8_t* p = (uint8_t*)mi_malloc_reserve(MI_MiB, size);
+    result = (p != NULL);
+    if (result) { memset(p, 1, MI_MiB); }
+    size_t rss_before = 0, rss_after = 0;
+    mi_process_info(NULL, NULL, NULL, &rss_before, NULL, NULL, NULL, NULL);
+    uint8_t* q = (uint8_t*)mi_rezalloc(p, MI_MiB, size);
+    mi_process_info(NULL, NULL, NULL, &rss_after, NULL, NULL, NULL, NULL);
+    result = result && (q != NULL && mi_addr(q) == mi_addr(p) &&
+                        mem_has_vals(q, MI_MiB, 1) && q[MI_MiB] == 0 && q[size/2] == 0 && q[size-1] == 0);
+    #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)  // (elsewhere the rss is the committed size)
+    result = result && (rss_after < rss_before + size/2);
+    #endif
+    mi_free(q);
+  };
+  #endif
+
+  CHECK_BODY("realloc-reserve-small") {  // small blocks in a reserved singleton grow and shrink in place (keeping the reservation)
+    static const size_t sizes[] = { 1000, 4*MI_MiB, 1, 32*MI_MiB, 100, 48*MI_MiB, 8 };
+    const size_t nsizes = sizeof(sizes)/sizeof(sizes[0]);
+    for (size_t start = 0; start <= MI_MiB && result; start += MI_MiB) {  // from a small and a huge initial size
+      size_t size = (start == 0 ? 8 : start);
+      uint8_t* p = (uint8_t*)mi_malloc_reserve(size, 64*MI_MiB);
+      result = (p != NULL && mi_usable_size(p) >= size);
+      if (result) { memset(p, 1, size); }
+      for (size_t i = 0; i < nsizes && result; i++) {
+        const size_t newsize = sizes[i];
+        uint8_t* q = (uint8_t*)mi_realloc(p, newsize);
+        result = (q != NULL && mi_usable_size(q) >= newsize && mem_has_vals(q, (size < newsize ? size : newsize), 1));
+        #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+        result = result && (mi_addr(q) == mi_addr(p));  // (a tagged block is untagged once it grows huge)
+        #endif
+        if (q != NULL) { memset(q, 1, newsize); p = q; size = newsize; }
+      }
+      mi_free_sized(p, size);  // can be freed as a small block
+    }
+  };
+
+  CHECK_BODY("realloc-reserve-free-small") {  // a reserved block shrunk to a small size can be freed with `mi_free_small`
+    for (size_t start = 0; start <= MI_MiB && result; start += MI_MiB) {
+      uint8_t* p = (uint8_t*)mi_malloc_reserve(start, MI_GiB);
+      result = (p != NULL);
+      if (result) { memset(p, 1, start); }
+      uint8_t* q = (uint8_t*)mi_realloc(p, 100);
+      result = result && (q != NULL && mi_usable_size(q) >= 100 && mem_has_vals(q, (start < 100 ? start : 100), 1));
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p);
+      #endif
+      mi_free_small(q);
+    }
+  };
+
+  CHECK_BODY("realloc-reserve-memtag") {  // a reserved block in OS memory or arena slices grows in place, keeping its memory tag until it is huge
+    const size_t reserve = (mi_arena_max_object_size()/2 < 16*MI_MiB ? mi_arena_max_object_size()/2 : 16*MI_MiB);  // fits in an arena
+    const size_t huge = reserve/2;
+    mi_arena_id_t arena_id = NULL;
+    result = (0 == mi_reserve_os_memory_ex(64*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    for (int i = 0; i < 2 && result; i++) {
+      mi_heap_t* const heap = (i == 0 ? mi_heap_new() : mi_heap_new_in_arena(arena_id));  // the OS is not allowed in an exclusive arena
+      uint8_t* const p = (heap != NULL ? (uint8_t*)mi_heap_malloc_reserve(heap, 1000, reserve) : NULL);
+      result = (p != NULL);
+      if (result) { memset(p, 1, 1000); }
+      uint8_t* const q = (result ? (uint8_t*)mi_heap_realloc(heap, p, 32*MI_KiB) : NULL);   // stays tagged
+      result = result && (q != NULL && mem_has_vals(q, 1000, 1));
+      if (result) { memset(q, 2, 32*MI_KiB); }
+      uint8_t* const r = (result ? (uint8_t*)mi_heap_realloc(heap, q, huge) : NULL);   // huge and untagged
+      result = result && (r != NULL && mem_has_vals(r, 32*MI_KiB, 2) && mi_ptr_memtag(r) == 0);
+      if (result) { memset(r, 3, huge); }
+      #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+      result = result && (q == p && mi_addr(r) == mi_addr(p));
+      #endif
+      mi_free(r != NULL ? r : (q != NULL ? q : p));
+      if (heap != NULL) { mi_heap_delete(heap); }
+    }
+  };
+
+  #if (MI_SIZE_SIZE > 4)
+  CHECK_BODY("arena-exclusive-any-bin") {  // small pages can use the free tail of a huge object in an exclusive arena as a last resort
+    const size_t chunk = MI_ARENA_CHUNK_SIZE;
+    const size_t huge_size = chunk + chunk/4;  // spans two chunks with a mostly free tail chunk
+    mi_arena_id_t arena_id = NULL;
+    result = (0 == mi_reserve_os_memory_ex(4*chunk, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    mi_heap_t* const heap = (result ? mi_heap_new_in_arena(arena_id) : NULL);
+    void* const huge = (heap != NULL ? mi_heap_malloc(heap, huge_size) : NULL);
+    result = (huge != NULL);
+    if (result) {
+      size_t arena_size = 0;
+      const mi_addr_t arena_start = mi_addr(mi_arena_area(arena_id, &arena_size));
+      const mi_addr_t tail_start = mi_addr(huge) + huge_size;
+      const mi_addr_t tail_end = arena_start + ((tail_start - arena_start)/chunk + 1)*chunk;
+      bool in_tail = false;
+      for (size_t i = 0; !in_tail && i < 4*chunk/MI_KiB; i++) {  // fill the arena until we allocate in the tail (comparing addresses without memory tags)
+        void* const p = mi_heap_malloc(heap, MI_KiB);
+        if (p == NULL) break;
+        in_tail = (mi_addr(p) >= tail_start && mi_addr(p) < tail_end);
+      }
+      result = in_tail;
+    }
+    if (heap != NULL) { mi_heap_destroy(heap); }
+  };
+  #endif
+
+  CHECK_BODY("expand-in-place") {  // expand succeeds whenever a realloc stays in place (and keeps `mi_free_sized` valid)
+    uint8_t* const p = (uint8_t*)mi_malloc_reserve(1000, 16*MI_MiB);
+    result = (p != NULL);
+    if (result) { memset(p, 1, 1000); }
+    #if !MI_CHERI && !MI_TRACK_ASAN && !MI_TRACK_VALGRIND && !MI_TRACK_ETW && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+    uint8_t* const e = (result ? (uint8_t*)mi_expand(p, 32*MI_KiB) : NULL);  // (write through `e` as `p` has size 1000 for fortify)
+    result = result && (e == p && mi_usable_size(e) >= 32*MI_KiB && mem_has_vals(e, 1000, 1));
+    if (result) { memset(e, 2, 32*MI_KiB); }
+    uint8_t* const q = (result ? (uint8_t*)mi_expand(e, 8*MI_MiB) : NULL);  // fails if tagged (as the block is untagged once huge)
+    result = result && (q == NULL ? mi_ptr_memtag(p) != 0 : q == p && mi_usable_size(q) >= 8*MI_MiB && mem_has_vals(q, 32*MI_KiB, 2));
+    #endif
+    result = result && (mi_expand(p, 8) == p);  // a reserved block can be freed by `mi_free_small`
+    if (p != NULL) { mi_free_sized(p, 8); }
+    uint8_t* const r = (uint8_t*)mi_malloc(32*MI_KiB);  // not in a small page
+    result = result && (r != NULL && mi_expand(r, 8) == NULL && mi_expand(r, 16*MI_KiB) == r);
+    mi_free(r);
+  };
+
+  CHECK_BODY("realloc-grow-shrink") {  // interleaved blocks grow and shrink between small, arena, OS reserved, extended, and remapped memory
+    const long threshold = mi_option_get(mi_option_remap_threshold);
+    const long os_extend = mi_option_get(mi_option_os_extend);
+    mi_option_set(mi_option_remap_threshold, 1024);  // 1 MiB (in KiB) to move to OS memory early
+    static const struct { size_t size; size_t align; bool zero; } steps[] = {
+      { 8, 0, false }, { 1000, 0, true }, { 100*1024, 4096, false },                     // small, medium (aligned)
+      { 600*1024, 0, false }, { 900*1024, 0, true },                                     // arena singleton grows in place
+      { 3*MI_MiB/2, 0, false }, { 5*MI_MiB/2, 0, true }, { 5*MI_MiB, 0, false },          // to OS memory reserving twice the size, grow within it, and past it (extend or remap)
+      { 8*MI_MiB, 0, false }, { 6*MI_MiB, 0, false }, { 19*MI_MiB/2, 0, true },          // shrink in place (resetting the tail) and grow back
+      { 20*MI_MiB, 4096, false },                                                        // extend or remap (aligned)
+      { 8*MI_MiB, 4096, false }, { 12*MI_MiB, 0, true },                                 // shrink to the arena (aligned), and move to OS memory again
+      { 64, 0, false }, { 3*MI_MiB/2, 0, true }, { 100*1024, 0, false }, { 100, 4096, true }, { 48, 0, false }  // from huge to small and back
+    };
+    const size_t count = sizeof(steps)/sizeof(steps[0]);
+    for (long extend = 1; extend >= 0 && result; extend--) {  // without extending OS memory, growing past a reservation moves (and remaps)
+      mi_option_set(mi_option_os_extend, extend);
+      struct { uint8_t* p; size_t size; size_t align; } blocks[3] = { { NULL, 0, 0 } };
+      const size_t n = sizeof(blocks)/sizeof(blocks[0]);
+      for (size_t step = 0; step < count + n - 1 && result; step++) {
+        for (size_t i = 0; i < n && result; i++) {
+          if (step < i || step - i >= count) continue;  // staggered so neighbouring blocks have different sizes
+          uint8_t* const p = blocks[i].p;
+          const size_t size = blocks[i].size;
+          const size_t newsize = steps[step - i].size;
+          const size_t align = steps[step - i].align;
+          const bool zero = steps[step - i].zero;
+          uint8_t* const q = (uint8_t*)(align == 0 ? (zero ? mi_rezalloc_sized(p, size, newsize) : mi_realloc(p, newsize))
+                                                   : (zero ? mi_rezalloc_aligned_sized(p, size, newsize, align) : mi_realloc_aligned(p, newsize, align)));
+          const size_t keep = (size < newsize ? size : newsize);
+          result = (q != NULL && mi_usable_size(q) >= newsize && (align == 0 || (uintptr_t)q % align == 0) &&
+                    mem_chunks(q, 0, keep, (uint8_t)i, false) && (!zero || mem_is_zero(q + keep, newsize - keep)));
+          if (q != NULL) {
+            mem_chunks(q, keep, newsize, (uint8_t)i, true);
+            blocks[i].p = q; blocks[i].size = newsize; blocks[i].align = align;
+          }
+        }
+      }
+      for (size_t i = 0; i < n; i++) {  // a block shrunk to a small size must be freeable as a small block (in a small page or a reserved singleton)
+        if (blocks[i].align == 0) { mi_free_sized(blocks[i].p, blocks[i].size); }
+                             else { mi_free_sized_aligned(blocks[i].p, blocks[i].size, blocks[i].align); }
+      }
+    }
+    mi_option_set(mi_option_os_extend, os_extend);
+    mi_option_set(mi_option_remap_threshold, threshold);
+  };
+
   CHECK_BODY("reallocarray-null-sizezero") {
     void* p = mi_reallocarray(NULL,0,16);  // issue #574
     result = (p != NULL && errno == 0);
@@ -623,13 +878,16 @@ int main(void) {
     }
   };
 
-  CHECK_BODY("realloc-aligned-other-heap") {
+  CHECK_BODY("realloc-other-heap") {
     mi_heap_t* heap = mi_heap_new();
-    void* p = mi_heap_malloc_aligned(heap, 100, 64);
-    void* q = mi_realloc_aligned(p, 100, 64);  // fits in place but must move to the default heap
-    result = (q != NULL && mi_heap_of(q) != heap);
-    mi_free(q);
-    mi_heap_delete(heap);
+    uint8_t* p = (heap == NULL ? NULL : (uint8_t*)mi_heap_realloc_aligned(heap, NULL, 100, 64));
+    result = (p != NULL);
+    if (result) {
+      p[0] = 42;
+      result = (mi_realloc_aligned(p, 100, 64) == NULL && errno == EINVAL &&
+                mi_realloc(p, 4096) == NULL && errno == EINVAL && p[0] == 42);
+    }
+    if (heap != NULL) { mi_heap_destroy(heap); }
   };
 
   CHECK_BODY("reallocarr-overflow") {
@@ -979,6 +1237,9 @@ int main(void) {
   CHECK_THREADS_BODY("collect-fresh-thread") {       // `mi_collect` on a thread without a theap still purges the arenas
     result = test_collect_fresh_thread();
   }
+  CHECK_THREADS_BODY("subproc-destroy-subarenas") {  // destroying a sub-process with an OS area > 16 GiB (split in sub-arenas)
+    result = test_subproc_destroy_subarenas();
+  }
   CHECK_THREADS_BODY("thread-heap-release") {        // after `mi_thread_heap_release` a thread can still free but no longer allocate in the heap
     result = test_thread_heap_release();
   }
@@ -997,6 +1258,31 @@ int main(void) {
   // ---------------------------------------------------
   CHECK_THREADS_BODY("thread_zero_aligned_first") {
     result = mi_run_on_thread(&test_zero_aligned_first);
+  }
+
+  CHECK_THREADS_BODY("realloc-first-on-thread") {
+    fresh_realloc_block = (uint8_t*)mi_heap_malloc(mi_heap_main(), 64);
+    result = (fresh_realloc_block != NULL);
+    if (result) {
+      fresh_realloc_block[0] = 42;
+      result = mi_run_on_thread(&realloc_first_on_thread);
+      mi_free(fresh_realloc_block);
+    }
+  }
+
+  CHECK_THREADS_BODY("realloc-reserve-on-thread") {  // the singleton stays owned (and cannot grow on another thread)
+    const long retain = mi_option_get(mi_option_page_full_retain);
+    mi_option_set(mi_option_page_full_retain, -1);
+    realloc_reserve_heap = mi_heap_new();
+    fresh_realloc_block = (uint8_t*)mi_heap_malloc_reserve(realloc_reserve_heap, 1000, 16*MI_MiB);
+    result = (fresh_realloc_block != NULL);
+    if (result) {
+      fresh_realloc_block[0] = 42;
+      result = mi_run_on_thread(&realloc_reserve_on_thread);
+      mi_free(fresh_realloc_block);
+    }
+    mi_option_set(mi_option_page_full_retain, retain);
+    mi_heap_delete(realloc_reserve_heap);
   }
 
   #ifdef __cplusplus
@@ -1447,6 +1733,29 @@ static bool test_collect_fresh_thread(void) {
   mi_collect(true);  // nothing was purged: fail only if there was something to purge
   if (current_arena_purges() > purges) return false;
   fprintf(stderr, "(nothing to purge, inconclusive) ");
+  return true;
+}
+
+
+// ---------------------------------------------------------------------------
+// An OS area over 16 GiB is split in sub-arenas that live in the OS memory of the parent arena;
+// destroying the sub-process must not read the sub-arenas after the parent is freed.
+// ---------------------------------------------------------------------------
+
+static mi_subproc_id_t subarenas_subproc;
+
+static bool subproc_subarenas_fun(void) {
+  mi_subproc_add_current_thread(subarenas_subproc);
+  return (mi_reserve_os_memory((size_t)17*MI_GiB, false /* commit */, false /* allow large */) == 0);
+}
+
+static bool test_subproc_destroy_subarenas(void) {
+  #if SIZE_MAX > UINT32_MAX
+  subarenas_subproc = mi_subproc_new();
+  const bool reserved = mi_run_on_thread(&subproc_subarenas_fun);
+  mi_subproc_destroy(subarenas_subproc);
+  if (!reserved) { fprintf(stderr, "(unable to reserve 17 GiB, inconclusive) "); }
+  #endif
   return true;
 }
 

@@ -18,7 +18,7 @@ bool check_zero_init(uint8_t* p, size_t size);
 bool check_debug_fill_uninit(uint8_t* p, size_t size);
 bool check_debug_fill_freed(uint8_t* p, size_t size);
 #endif
-#if (MI_DEBUG >= 2) && !MI_TSAN && !(MI_TRACK_VALGRIND || MI_TRACK_ASAN || MI_GUARDED)
+#if (MI_DEBUG >= 2) && !MI_TSAN && !(MI_TRACK_VALGRIND || MI_TRACK_ASAN || MI_GUARDED || MI_MTE)
 static void* fill_xthread_block;
 static bool fill_free_xthread_block(void) {
   mi_free(fill_xthread_block);
@@ -312,7 +312,7 @@ int main(void) {
     mi_free(p);
   };
 
-  #if !(MI_TRACK_VALGRIND || MI_TRACK_ASAN || MI_GUARDED)
+  #if !(MI_TRACK_VALGRIND || MI_TRACK_ASAN || MI_GUARDED || MI_MTE)  // reading a freed block faults with memory tagging
   CHECK_BODY("fill-freed-small") {
     size_t malloc_size = MI_SMALL_SIZE_MAX / 2;
     uint8_t* p = (uint8_t*)mi_malloc(malloc_size);

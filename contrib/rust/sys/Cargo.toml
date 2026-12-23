@@ -5,8 +5,8 @@
 # "LICENSE" at the root of this distribution.
 # -----------------------------------------------------------------------------
 [package]
-name = "mimalloc-sys"
-version = "3.7.2"
+name = "libmimalloc-sys"
+version = "3.7.3"
 edition = "2021"
 rust-version = "1.65"
 license = "MIT"
@@ -16,7 +16,7 @@ keywords = ["mimalloc", "allocator", "malloc", "ffi"]
 categories = ["memory-management", "external-ffi-bindings", "no-std"]
 links = "mimalloc"
 # a published crate should vendor the C sources in `mimalloc/` (see the readme)
-include = ["/src", "/build.rs", "/README.md", "/mimalloc/LICENSE", "/mimalloc/include", "/mimalloc/src"]
+include = ["/src", "/tests", "/build.rs", "/README.md", "/mimalloc/LICENSE", "/mimalloc/include", "/mimalloc/src"]
 
 [features]
 default = []
@@ -45,6 +45,8 @@ opt_arch = []
 mte = []
 # sign internal pointers with pointer authentication (PAC) and require it at runtime (aarch64 Linux, Android, and macOS only; as cmake `-DMI_PAC=ON`)
 pac = []
+# expose the experimental profiling API as `libmimalloc_sys::profile` (may change in minor releases; does not change the build)
+profile = []
 
 [build-dependencies]
 cc = "1.2"

@@ -102,6 +102,24 @@ static bool adjacent_differ(void) {
   return ok;
 }
 
+// a reserved block (in OS memory or arena slices) is tagged and keeps its tag when it grows in place up to the large size
+static bool reserve_grow_tagged(mi_heap_t* heap) {
+  uint8_t* p = (uint8_t*)mi_heap_malloc_reserve(heap, 1000, 16*1024*1024);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(heap, p, 32*1024);
+  volatile uint8_t* v = q;
+  for (size_t i = 0; i < 32*1024; i++) { v[i] = 1; }
+  const bool ok = (ptr_tag(p) != 0 && q == p);
+  mi_free(q);
+  return ok;
+}
+
+// once a reserved block grows huge it is untagged and the old tagged pointer faults
+static void reserve_grow_stale(void) {
+  volatile uint8_t* p = (uint8_t*)mi_malloc_reserve(1000, 16*1024*1024);
+  p[0] = 1;
+  if (mi_realloc((void*)p, 8*1024*1024) != NULL) { p[0] = 2; }
+}
+
 int main(void) {
   void* p = mi_malloc(64);
   const bool active = (ptr_tag(p) != 0);
@@ -116,6 +134,13 @@ int main(void) {
   CHECK("use-after-free", faults(&use_after_free));
   CHECK("overflow", faults(&overflow));
   CHECK("thread-use-after-free", faults(&thread_fault));
+  CHECK_BODY("reserve-grow-tagged") {
+    mi_arena_id_t arena_id = NULL;
+    mi_heap_t* const heap = (mi_reserve_os_memory_ex(64*1024*1024, false, false, true /* exclusive */, &arena_id) == 0 ? mi_heap_new_in_arena(arena_id) : NULL);
+    result = (heap != NULL && reserve_grow_tagged(mi_heap_main()) && reserve_grow_tagged(heap));
+    if (heap != NULL) { mi_heap_delete(heap); }
+  };
+  CHECK("reserve-grow-stale", faults(&reserve_grow_stale));
   return print_test_summary();
 }
 #endif

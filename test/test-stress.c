@@ -435,17 +435,17 @@ int main(int argc, char** argv) {
   if (argc >= 2) {
     char* end;
     long n = strtol(argv[1], &end, 10);
-    if (n > 0) THREADS = n;
+    if (n > 0) THREADS = (int)n;
   }
   if (argc >= 3) {
     char* end;
     long n = (strtol(argv[2], &end, 10));
-    if (n > 0) SCALE = n;
+    if (n > 0) SCALE = (int)n;
   }
   if (argc >= 4) {
     char* end;
     long n = (strtol(argv[3], &end, 10));
-    if (n > 0) ITER = n;
+    if (n > 0) ITER = (int)n;
   }
   if (SCALE > 100) {
     allow_large_objects = true;

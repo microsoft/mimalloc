@@ -127,7 +127,8 @@ Functions</h2></td></tr>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p><span class="tt">mi_</span> prefixed implementations of various C++ allocation functions. </p>
 <p>These use C++ semantics on out-of-memory, generally calling <span class="tt">std::get_new_handler</span> and raising a <span class="tt">std::bad_alloc</span> exception on failure.</p>
-<p>Note: use the <span class="tt">mimalloc-new-delete.h</span> header to override the <em class="arg">new</em> and <em class="arg">delete</em> operators globally. The wrappers here are mostly for convenience for library writers that need to interface with mimalloc from C++. </p>
+<p>Note: use the <span class="tt">mimalloc-new-delete.h</span> header to override the <em class="arg">new</em> and <em class="arg">delete</em> operators globally. The wrappers here are mostly for convenience for library writers that need to interface with mimalloc from C++.</p>
+<p>Note: these functions are declared <span class="tt">extern "C"</span>. With MSVC, code that calls them directly and catches <span class="tt">std::bad_alloc</span> must be compiled with <span class="tt">/EHs</span> instead of the default <span class="tt">/EHsc</span>, as <span class="tt">/EHsc</span> assumes <span class="tt">extern "C"</span> functions never throw. </p>
 </div><hr/><h2 id="header-inline_5Fclasses" class="groupheader">Data Structure Documentation</h2>
 <a name="structmi__stl__allocator" id="structmi__stl__allocator"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#structmi__stl__allocator">&#9670;&#160;</a></span>mi_stl_allocator</h2>
