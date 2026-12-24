@@ -979,7 +979,7 @@ However, mimalloc also has a default built-in profiler that can be used with Goo
   This will write _pprof_ compatible `<basename>.<seq>.pb` files.
   (If you add the extension `.text` it writes old-style heap profiles as readable text).
   You can later analyze the information information using _pprof_ tools, for example,
-  with a basename of `profile`, we can invoke _pprof_ in the browsers as `pprof -http=:8080 ./myprogram  profile.*`
+  with a basename of `profile`, we can invoke _pprof_ in the browser as `pprof -http=:8080 ./myprogram  profile.*`
 - `MIMALLOC_PROFILE_ALLOC_INTERVAL=N`: set the (approximate) number of allocated bytes between saving profile snapshots
    of the heap profiler. By default `N` is specified as `1GiB`.
 - `MIMALLOC_PROFILE_INUSE_INTERVAL=N`: when the in-use bytes grow by this amount, take a snapshot. By default disabled (`0`).
