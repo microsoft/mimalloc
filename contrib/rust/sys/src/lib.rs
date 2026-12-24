@@ -15,7 +15,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 use core::ffi::{c_char, c_int, c_long, c_ulonglong, c_void};
 
-pub const MI_MALLOC_VERSION: c_int = 30703;
+pub const MI_MALLOC_VERSION: c_int = 30704;
 /// The version of the statistics (as `"stat_version"` in the JSON output).
 pub const MI_STAT_VERSION: c_int = 7;
 pub const MI_SMALL_WSIZE_MAX: usize = 128;
