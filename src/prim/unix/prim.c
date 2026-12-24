@@ -1028,6 +1028,7 @@ size_t _mi_prim_numa_node(void) {
 }
 
 size_t _mi_prim_numa_node_count(void) {
+  const int saved_errno = errno;  // don't set errno on a successful allocation
   char buf[128];
   unsigned last_found = 0;
   for(unsigned node = 1; node < 256; node++) {
@@ -1038,6 +1039,7 @@ size_t _mi_prim_numa_node_count(void) {
     }
     else { last_found = node; }         // highest found node
   }
+  errno = saved_errno;
   return last_found + 1;
 }
 
@@ -1253,7 +1255,11 @@ void _mi_prim_out_stderr( const char* msg ) {
 #define MI_UNIX_HAS_CRT_EXTERNS_H  1
 #endif
 #endif
-#if MI_UNIX_HAS_CRT_EXTERNS_H
+#if defined(MI_ENVIRON)
+static char** mi_get_environ(void) {  // custom environment access (e.g. when embedded in a libc)
+  return MI_ENVIRON;
+}
+#elif MI_UNIX_HAS_CRT_EXTERNS_H
 static char** mi_get_environ(void) {
   return (*_NSGetEnviron());
 }
@@ -1392,7 +1398,8 @@ bool _mi_prim_random_buf(void* buf, size_t buf_len) {
 // Thread init/done
 //----------------------------------------------------------------
 
-#if MI_USE_PTHREADS
+// with `MI_NO_PTHREAD_AUTO_KEY` the host calls `mi_thread_done()` at thread exit instead (e.g. glibc)
+#if MI_USE_PTHREADS && !MI_NO_PTHREAD_AUTO_KEY
 
 // use pthread local storage keys to detect thread ending
 // (and used with MI_TLS_PTHREADS for the default theap)
