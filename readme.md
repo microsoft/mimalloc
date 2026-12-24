@@ -720,7 +720,10 @@ With `BASIC` only security mitigations are added that have a small impact on per
   Heap block overflows that overflow into a free block are also detected with the same mechanism.
 - The start address of OS allocated memory is randomized
   (if possible), and mimalloc aborts on corrupted meta data detection.
-- Larger blocks (> 80 KiB) are followed by a guard page.
+- Huge blocks (by default 4 MiB and larger) are followed by a guard page.
+  Define `-DMI_SECURE_GUARD_MIN_SIZE=N`
+  to set a custom minimal size. With [MTE](#memory-tagging-mte) and with `MI_SECURE=FULL`, all larger blocks (> 80 KiB)
+  are followed by a guard page.
 - Does not allocate or reserve large OS pages as pinned memory cannot hold a guard page.
 - Enables `MI_SECURE_ENV=ON`
 - Addresses in error and warning messages are redacted to their low 16 bits (e.g. `0x...13c0`) so the output

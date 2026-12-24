@@ -36,7 +36,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // Define MI_SECURE to enable security mitigations
 // #define MI_SECURE 0  // no security mitigations
-// #define MI_SECURE 1  // + guard pages around metadata (and separated metadata) and after singleton blocks, randomized arena/OS allocation addresses,
+// #define MI_SECURE 1  // + guard pages around metadata (and separated metadata) and after singleton pages (of at least `MI_SECURE_GUARD_MIN_SIZE`), randomized arena/OS allocation addresses,
                         //   abort on EFAULT (corrupted meta-data), encode free lists with a fast MAC (64-bit multiply), clear free list `next` on allocation
                         //   (so double frees are detected on allocation, at an immediate double free, or when the page is freed) (`-DMI_SECURE=BASIC`)
 // #define MI_SECURE 2  // + invalid-pointer check on free (checked lookup in page-map.h), encode free lists with a stronger MAC (128-bit multiply+xor),
@@ -57,6 +57,11 @@ terms of the MIT license. A copy of the license can be found in the file
 #else
 #define MI_SECURE 0
 #endif
+#endif
+
+// In secure mode, singleton pages (holding a huge block) of at least this size are followed by a guard page. (with MTE, or at secure level 5, all singleton pages get a guard page)
+#if !defined(MI_SECURE_GUARD_MIN_SIZE)
+#define MI_SECURE_GUARD_MIN_SIZE  (4*MI_MiB)
 #endif
 
 // Restrict environment options by default in secure, PAC, and MTE builds.

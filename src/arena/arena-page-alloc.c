@@ -25,16 +25,26 @@ and meta data of a fresh arena or OS page and initialize it. Also frees pages ag
 /* -----------------------------------------------------------
   Guard pages in front of and right after the blocks of a page.
   These are used in secure mode for the pages of meta theaps,
-  at the end of singleton pages (huge blocks), and at the end of all pages at secure level 5.
+  at the end of singleton pages (huge blocks) of at least `MI_SECURE_GUARD_MIN_SIZE` (or all with MTE), and at the end of all pages at secure level 5.
   The `memid.guard_front/end` flags record the guard pages of a page.
 ----------------------------------------------------------- */
+
+// Singleton pages (huge blocks) get an end guard page if at least `MI_SECURE_GUARD_MIN_SIZE`, or with MTE (as huge blocks are not tagged)
+static bool mi_singleton_has_guard_end(size_t size) {
+  #if MI_SECURE_GUARD_MIN_SIZE > 0
+  if (size < MI_SECURE_GUARD_MIN_SIZE) return mi_memtag_is_enabled();
+  #else
+  MI_UNUSED(size);
+  #endif
+  return true;
+}
 
 // The guard pages a theap uses for a fresh page of `size` bytes. To limit the overhead, we only use guard pages
 // if together they take at most 1/4 of the page. OS aligned pages have no front guard page.
 // There are no guard pages if the theap allocates from an exclusive pinned arena (as pinned memory cannot be protected).
 static mi_page_guards_t mi_theap_page_guards(const mi_theap_t* theap, size_t size, bool singleton, bool os_align) {
   const size_t gsize = _mi_os_secure_guard_page_size();
-  const bool guard_end = (theap->guard_end || (singleton && MI_SECURE >= 1));  // in secure mode, huge blocks are always followed by a guard page
+  const bool guard_end = (theap->guard_end || (singleton && mi_singleton_has_guard_end(size)));
   mi_page_guards_t guards = { 0, 0 };
   const mi_arena_t* const req_arena = mi_theap_heap(theap)->exclusive_arena;
   if (req_arena != NULL && req_arena->memid.is_pinned) return guards;

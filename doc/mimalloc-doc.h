@@ -2876,7 +2876,10 @@ With `BASIC`, only mitigations with a small performance impact are added
   or when its page is freed. Heap block overflows into a free block are detected the same way.
 - OS allocation addresses are randomized where possible, and detected metadata
   corruption aborts the process.
-- Large blocks (over 512 KiB) are followed by a guard page.
+- Huge blocks (by default 4 MiB and larger) are followed by a guard page. Define
+  `MI_SECURE_GUARD_MIN_SIZE=N` to set a custom minimal size. With \ref memory_tagging "MTE"
+  and with `FULL`, all larger blocks (> 80 KiB)
+  are followed by a guard page.
 - Pinned memory, including large and huge OS pages, is neither allocated nor accepted
   as arena memory on platforms with guard pages.
 - `MI_SECURE_ENV` is enabled by default.

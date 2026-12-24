@@ -89,9 +89,15 @@ static bool test_static_guard_end(void) {
 
 
 // ---------------------------------------------------------------------------
-// Huge blocks (and with `MI_SECURE=FULL` all mimalloc pages) are followed by a guard page
+// Huge blocks (of at least `MI_SECURE_GUARD_MIN_SIZE`, and with `MI_SECURE=FULL` all mimalloc pages) are followed by a guard page
 // (at the end of the mimalloc page, so a linear overflow faults before reaching other data)
 // ---------------------------------------------------------------------------
+
+#if MI_SECURE_GUARD_MIN_SIZE > MI_LARGE_MAX_OBJ_SIZE
+#define MI_TEST_HUGE_SIZE  MI_SECURE_GUARD_MIN_SIZE
+#else
+#define MI_TEST_HUGE_SIZE  (MI_LARGE_MAX_OBJ_SIZE + 1)
+#endif
 
 static bool test_page_guard(size_t size, size_t alignment) {
   uint8_t* const p = (uint8_t*)(alignment == 0 ? mi_malloc(size) : mi_malloc_aligned(size, alignment));
@@ -121,9 +127,10 @@ int main(void) {
   CHECK_IF("sealed-readonly", static_sealed, "no sealed process data", test_sealed_readonly());
   CHECK_IF("static-guard-front", static_guard, "no static guard pages", test_static_guard_front());
   CHECK_IF("static-guard-end", static_guard, "no static guard pages", test_static_guard_end());
-  CHECK_IF("huge-guard", huge_guard, "no guard pages", test_page_guard(MI_LARGE_MAX_OBJ_SIZE + 1, 0));
-  CHECK_IF("huge-guard-unaligned-size", huge_guard, "no guard pages", test_page_guard(4*MI_MiB + 17, 0));
-  CHECK_IF("huge-guard-aligned", huge_guard, "no guard pages", test_page_guard(MI_LARGE_MAX_OBJ_SIZE + 1, 1*MI_MiB));
+  CHECK_IF("huge-guard", huge_guard, "no guard pages", test_page_guard(MI_TEST_HUGE_SIZE, 0));
+  CHECK_IF("huge-guard-unaligned-size", huge_guard, "no guard pages", test_page_guard(MI_TEST_HUGE_SIZE + 17, 0));
+  CHECK_IF("huge-guard-aligned", huge_guard, "no guard pages", test_page_guard(MI_TEST_HUGE_SIZE, 1*MI_MiB));
+  CHECK_IF("huge-guard-small", page_guard || (huge_guard && mi_memtag_is_enabled()), "no guard pages for small huge blocks", test_page_guard(MI_LARGE_MAX_OBJ_SIZE + 1, 0));
   CHECK_IF("small-page-guard", page_guard, "no guard pages per page", test_page_guard(64, 0));
   CHECK_IF("medium-page-guard", page_guard, "no guard pages per page", test_page_guard(MI_SMALL_MAX_OBJ_SIZE + 1, 0));
   CHECK_IF("large-page-guard", page_guard, "no guard pages per page", test_page_guard(MI_LARGE_MAX_OBJ_SIZE, 0));
