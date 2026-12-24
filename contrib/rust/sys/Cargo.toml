@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 [package]
 name = "libmimalloc-sys"
-version = "3.7.3"
+version = "3.7.4"
 edition = "2021"
 rust-version = "1.65"
 license = "MIT"
