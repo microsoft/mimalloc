@@ -62,7 +62,7 @@ mi_glibc_time (time_t *t)
 #define MI_NO_PTHREAD_ATFORK    1   /* see the __malloc_fork_ hooks below */
 #define MI_NO_PTHREAD_AUTO_KEY  1   /* see __malloc_arena_thread_freeres */
 #define MI_REALLOC_ZERO_FREES   1   /* realloc (p, 0) frees p and returns NULL */
-#define MI_ENVIRON              mi_glibc_environ ()
+#define MI_GET_ENVIRON          mi_glibc_environ ()
 #define MI_ENV_PREFIX           "GLIBC"   /* options are GLIBC_MIMALLOC_<option> */
 #ifndef SHARED
 # define MI_HAS_EXECINFOH       0   /* static backtrace needs libgcc_eh */

@@ -1255,9 +1255,9 @@ void _mi_prim_out_stderr( const char* msg ) {
 #define MI_UNIX_HAS_CRT_EXTERNS_H  1
 #endif
 #endif
-#if defined(MI_ENVIRON)
+#if defined(MI_GET_ENVIRON)
 static char** mi_get_environ(void) {  // custom environment access (e.g. when embedded in a libc)
-  return MI_ENVIRON;
+  return MI_GET_ENVIRON;
 }
 #elif MI_UNIX_HAS_CRT_EXTERNS_H
 static char** mi_get_environ(void) {
