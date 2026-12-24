@@ -9,7 +9,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_ALLOC_PAGE_H
 
 #include "../types.h"
-#include "../prim/prim-mte.h"  // mi_ptr_memtag_meta, mi_memtag_exclude_base, MI_ZERO_ON_FREE_MAX
+#include "../prim/prim-mte.h"  // mi_ptr_memtag_meta, mi_memtag_exclude_base
 #include "../prim/os.h"
 #include "../heap/heap.h"
 #include "../heap/theap.h"
@@ -434,7 +434,7 @@ static inline bool mi_page_is_zero_on_free(const mi_page_t* page) {
   MI_UNUSED(page);
   return false;
   #else
-  return ((MI_SECURE>=3 || mi_page_is_memtag(page)) && mi_page_block_size(page) <= MI_ZERO_ON_FREE_MAX);
+  return ((MI_SECURE>=3 || mi_page_is_memtag(page)) && mi_page_block_size(page) <= MI_SECURE_ZERO_ON_FREE_MAX);
   #endif
 }
 

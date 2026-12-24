@@ -60,7 +60,7 @@ static inline void mi_debug_fill_mt(const mi_page_t* page, void* block, int c, s
 // fast path written carefully to prevent spilling on the stack
 
 // Prepare a block for freeing: retag memory tagged blocks (which also zeroes small blocks), or at `MI_SECURE>=3`
-// zero the block up to `MI_ZERO_ON_FREE_MAX` bytes (so only small blocks are fully zero, see `mi_page_is_zero_on_free`).
+// zero the block up to `MI_SECURE_ZERO_ON_FREE_MAX` bytes (so only small blocks are fully zero, see `mi_page_is_zero_on_free`).
 // The padding is never cleared as it marks the block as freed.
 static inline mi_block_t* mi_block_free_clear(const mi_page_t* page, mi_block_t* block, bool was_guarded, bool memtag) {
   if (was_guarded) return block;
@@ -73,7 +73,7 @@ static inline mi_block_t* mi_block_free_clear(const mi_page_t* page, mi_block_t*
   }
   #if MI_SECURE>=3
   const size_t usize = mi_page_usable_block_size(page);
-  const size_t zsize = (usize <= MI_ZERO_ON_FREE_MAX ? usize : MI_ZERO_ON_FREE_MAX);
+  const size_t zsize = (usize <= MI_SECURE_ZERO_ON_FREE_MAX ? usize : MI_SECURE_ZERO_ON_FREE_MAX);
   mi_track_mem_undefined(block, zsize);  // the tail beyond the requested size is still noaccess when tracking
   mi_memzero_block(block, zsize);
   mi_track_mem_noaccess(block, zsize);

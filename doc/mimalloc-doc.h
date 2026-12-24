@@ -2904,7 +2904,7 @@ With `ON`, performance and memory usage are impacted further
 - Eight bytes of padding are added to each heap block to detect overflows when the
   block is freed, and to detect double frees.
 - Some use-after-free accesses that modify the first word of a block are detected.
-- The first 1 KiB of a block is zeroed on free.
+- The first 128 bytes of a block are zeroed on free.
 - Free lists are randomized further.
 - Reuse of freed blocks is delayed until one eighth of a page is free, and a random
   number of recently freed blocks is held back to make reclaiming a just-freed block harder.
@@ -3026,7 +3026,7 @@ Older cores such as Cortex-A76/A78/X1, AWS Graviton2, Ampere Altra, and Raspberr
 bounds, permissions, and an unforgeable validity tag. Integers cannot be turned
 into valid pointers. Mimalloc supports the pure-capability ABI, bounding allocated
 blocks and keeping internal metadata unreachable through user capabilities.
-The default secure level is 3: `CHECKED` plus zeroing the first 1 KiB on free and
+The default secure level is 3: `CHECKED` plus zeroing the first 128 bytes on free and
 double-free detection. Unlike MTE, CHERI does not prevent use-after-free by itself;
 that requires capability revocation.
 

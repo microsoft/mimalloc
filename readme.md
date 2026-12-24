@@ -713,7 +713,7 @@ With `BASIC` only security mitigations are added that have a small impact on per
 - All internal mimalloc meta data (including the page map and static data) is surrounded by guard pages
   (so a buffer overflow/underflow exploit cannot reach into the allocator's meta data).
   All static pointers into metadata are put in a sealed read-only area (like the page map).
-- All free list pointers are [encoded](include/mimalloc/alloc/page.h#L644) with per-page keys
+- All free list pointers are [encoded](include/mimalloc/alloc/page.h#L708) with per-page keys
   such that free list corruption (through a heap block overflow or use-after-free write) is detected (with high probability).
 - Double frees are detected: either immediately when a block is freed twice in a row, or otherwise (with high probability)
   when the block would be allocated a second time, or when its page is freed.
@@ -742,7 +742,7 @@ With `ON`, performance and memory usage is impacted a bit more (usually less tha
 
 - Padding (8 bytes) is added at the end of each heap block to detect heap block overflows (detected once the block is freed),
   and also to immediately detect double frees.
-- On free, the first 1KiB of a block is zero'd.
+- On free, the first 128 bytes of a block are zero'd.
 - Free lists are randomized more to make allocation order less predictable.
 - Reuse of freed blocks is delayed (until 1/8th of a page is free) and a random number of the most recently
   freed blocks is held back, making it harder to reclaim a just-freed block (to exploit a use-after-free).
@@ -864,7 +864,7 @@ support -- what could we do to improve performance more without weakening the cu
 [CHERI] extends an architecture with _capabilities_: every pointer is a 128-bit capability that carries its bounds,
 permissions, and an unforgeable validity tag (so integers cannot be turned into pointers).
 _mimalloc_ supports the pure-capability ABI so all allocated blocks are bounded, and where internal metadate
-is not reachable through user capabilities. The default secure level is 3 (`CHECKED` plus zeroing the first 1KiB of
+is not reachable through user capabilities. The default secure level is 3 (`CHECKED` plus zeroing the first 1 KiB of
 each block on free and double-free detection), as the capabilities already provide spatial safety.
 Note that unlike MTE, CHERI does not prevent use-after-free by itself (as that requires capability revocation).
 

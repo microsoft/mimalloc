@@ -41,7 +41,7 @@ terms of the MIT license. A copy of the license can be found in the file
                         //   (so double frees are detected on allocation, at an immediate double free, or when the page is freed) (`-DMI_SECURE=BASIC`)
 // #define MI_SECURE 2  // + invalid-pointer check on free (checked lookup in page-map.h), encode free lists with a stronger MAC (128-bit multiply+xor),
                         //   randomized free list (4-way) initialization and allocation addresses within mimalloc pages (`-DMI_SECURE=CHECKED`)
-// #define MI_SECURE 3  // + zero blocks on free (up to the first 1KiB), check double free (slow, and only for thread-local frees;
+// #define MI_SECURE 3  // + zero blocks on free (up to the first `MI_SECURE_ZERO_ON_FREE_MAX` bytes), check double free (slow, and only for thread-local frees;
                         //   only at level 3 as padding is used at level 4)
 // #define MI_SECURE 4  // + add padding to each block, check buffer overflow (using the padding), immediate double free check (using the padding),
                         //   more randomized free lists (64-way), decommit with mprotect, reuse of freed blocks is delayed (until 1/8th of a page is free)
@@ -62,6 +62,15 @@ terms of the MIT license. A copy of the license can be found in the file
 // In secure mode, singleton pages (holding a huge block) of at least this size are followed by a guard page. (with MTE, or at secure level 5, all singleton pages get a guard page)
 #if !defined(MI_SECURE_GUARD_MIN_SIZE)
 #define MI_SECURE_GUARD_MIN_SIZE  (4*MI_MiB)
+#endif
+
+// At secure level 3 and higher, freed blocks are zeroed up to this size (so only smaller blocks are fully zero). With MTE, freed blocks up to this size are zeroed (and larger ones are only retagged).
+#if !defined(MI_SECURE_ZERO_ON_FREE_MAX)
+#if MI_CHERI
+#define MI_SECURE_ZERO_ON_FREE_MAX  (1024)  // clear more stale capabilities
+#else
+#define MI_SECURE_ZERO_ON_FREE_MAX  (128)
+#endif
 #endif
 
 // Restrict environment options by default in secure, PAC, and MTE builds.
