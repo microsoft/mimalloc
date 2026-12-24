@@ -1,0 +1,29 @@
+diff --git a/malloc/Makefile b/malloc/Makefile
+index bd7383dc..9cf4bb2a 100644
+--- a/malloc/Makefile
++++ b/malloc/Makefile
+@@ -209,6 +209,24 @@ routines = malloc mcheck mtrace obstack reallocarray \
+   alloc_buffer_copy_string \
+   alloc_buffer_create_failure \
+ 
++# Use mimalloc instead of ptmalloc if `mimalloc-dir` is set in configparms.
++ifdef mimalloc-dir
++routines := $(filter-out malloc,$(routines)) mimalloc
++CPPFLAGS-mimalloc.c += -I$(mimalloc-dir)/include -I$(mimalloc-dir)/src
++CFLAGS-mimalloc.c += -fno-gnu89-inline
++# Only keep the malloc API global (weak as with ptmalloc); this avoids
++# replacing other libc functions like strdup, and namespace pollution.
++mimalloc-strong = malloc free realloc
++mimalloc-weak = aligned_alloc calloc free_aligned_sized free_sized mallinfo \
++		mallinfo2 malloc_info malloc_stats malloc_trim \
++		malloc_usable_size mallopt memalign posix_memalign pvalloc valloc
++$(objpfx)mimalloc.o $(objpfx)mimalloc.os: compile-command.c += && \
++  $(OBJCOPY) --wildcard --keep-global-symbol='__*' \
++  --keep-global-symbol=_.stapsdt.base --keep-global-symbol='cfree@*' \
++  $(foreach s,$(mimalloc-strong) $(mimalloc-weak),--keep-global-symbol=$(s)) \
++  $(foreach s,$(mimalloc-weak),--weaken-symbol=$(s)) $@
++endif
++
+ install-lib := libmcheck.a
+ non-lib.a := libmcheck.a
+ 
