@@ -559,7 +559,7 @@ static void mi_fork_child_resume_reclaim(void) {
     and the sealed lock (taken under the subprocs and thread locals locks).
 ----------------------------------------------------------- */
 
-#if MI_USE_PTHREADS && !defined(__wasi__) && !defined(__EMSCRIPTEN__) && !MI_NO_PTHREAD_ATFORK
+#if MI_USE_PTHREADS && !defined(__wasi__) && !defined(__EMSCRIPTEN__)
 #define MI_FORK_HANDLERS  1
 #else
 #define MI_FORK_HANDLERS  0
@@ -607,14 +607,15 @@ static void mi_fork_locks(bool acquire) {
   }
 }
 
-static void mi_fork_prepare(void) { mi_fork_locks(true); }
-static void mi_fork_release(void) { mi_fork_locks(false); }
+// Called in the parent before a fork, and after it (in the parent) respectively.
+void _mi_fork_prepare(void) { mi_fork_locks(true); }
+void _mi_fork_parent(void)  { mi_fork_locks(false); }
 #endif
 
 // Called in the child process right after a fork.
 void _mi_fork_child(void) {
   #if MI_FORK_HANDLERS
-  mi_fork_release();
+  mi_fork_locks(false);
   #endif
   #if defined(__APPLE__)
   mi_fork_child_resume_reclaim();
@@ -625,10 +626,10 @@ void _mi_fork_child(void) {
   mi_atomic_store_release(&_mi_process.fork.pending, 1);
 }
 
-// Called at process initialization.
+// Called at process initialization (with `MI_NO_PTHREAD_ATFORK` the host calls the fork handlers itself).
 void _mi_fork_init(void) {
-  #if MI_FORK_HANDLERS
-  if (pthread_atfork(&mi_fork_prepare, &mi_fork_release, &_mi_fork_child) != 0) {
+  #if MI_FORK_HANDLERS && !MI_NO_PTHREAD_ATFORK
+  if (pthread_atfork(&_mi_fork_prepare, &_mi_fork_parent, &_mi_fork_child) != 0) {
     _mi_warning_message("unable to register the pthread fork handler\n");
   }
   #endif

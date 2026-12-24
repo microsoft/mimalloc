@@ -18,6 +18,8 @@ mi_subproc_t* _mi_subproc_from_id(mi_subproc_id_t subproc_id);
 void          _mi_subprocs_unsafe_destroy_all(void);
 size_t        _mi_subprocs_thread_count(void);
 void          _mi_fork_init(void);
+void          _mi_fork_prepare(void);
+void          _mi_fork_parent(void);
 void          _mi_fork_child(void);
 void          _mi_fork_child_zone(void);
 void          _mi_fork_child_try_collect(void);

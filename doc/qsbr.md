@@ -338,5 +338,6 @@ Uncoordinated fork-and-exec is therefore safe as long as the child does not use
 the allocator before exec. A child that keeps allocating
 requires that other threads were outside mimalloc at the fork (if such a thread
 held an allocator lock, its pages are leaked in the child). With
-`MI_NO_PTHREAD_ATFORK=1`, a host can call `_mi_fork_child()` itself after a
-coordinated fork, before resuming allocator use.
+`MI_NO_PTHREAD_ATFORK=1`, a host calls `_mi_fork_prepare()` before a fork,
+and `_mi_fork_parent()` or `_mi_fork_child()` after it (e.g. when embedded in a libc).
+Similarly, with `MI_NO_PTHREAD_AUTO_KEY=1` the host calls `mi_thread_done()` at thread exit.
