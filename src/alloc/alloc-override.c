@@ -50,6 +50,13 @@ mi_decl_externc size_t malloc_size(const void* p);
 mi_decl_externc size_t malloc_good_size(size_t size);
 #endif
 
+#if defined(__GLIBC__) && !defined(__UCLIBC__)
+#include <malloc.h>   // struct mallinfo, mallopt, ...
+#include <stdio.h>    // FILE (malloc_info)
+#include <errno.h>    // EINVAL
+#define MI_OVERRIDE_GLIBC_EXTRA  1
+#endif
+
 // helper definition for C override of C++ new
 typedef void* mi_nothrow_t;
 
@@ -481,6 +488,67 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
   void* __libc_pvalloc(size_t size)                     { return mi_pvalloc(size); }
   void* __libc_memalign(size_t alignment, size_t size)  { return mi_memalign(alignment,size); }
   int   __posix_memalign(void** p, size_t alignment, size_t size) { return mi_posix_memalign(p,alignment,size); }
+#endif
+
+#if MI_OVERRIDE_GLIBC_EXTRA
+  // glibc specific functions; otherwise these would report on (or act on) the unused glibc allocator.
+  typedef struct mi_mallinfo_s {
+    size_t committed;       // current committed OS memory
+    size_t committed_peak;
+    size_t in_use;          // bytes in allocated blocks
+  } mi_mallinfo_t;
+
+  static mi_mallinfo_t mi_mallinfo_get(void) {
+    mi_stats_t_decl(stats);
+    mi_stats_get(&stats);
+    mi_mallinfo_t info;
+    info.committed      = (stats.committed.current > 0 ? (size_t)stats.committed.current : 0);
+    info.committed_peak = (stats.committed.peak > 0 ? (size_t)stats.committed.peak : 0);
+    info.in_use         = (stats.allocated.current > 0 ? (size_t)stats.allocated.current : 0);
+    if (info.in_use > info.committed) { info.in_use = info.committed; }  // stats from other threads can lag
+    return info;
+  }
+
+  // all memory is reported as `arena` (and none as mmap'd `hblkhd`) so the sum is not double counted
+  struct mallinfo mallinfo(void) {
+    const mi_mallinfo_t info = mi_mallinfo_get();
+    struct mallinfo mi;
+    _mi_memzero_var(mi);
+    mi.arena    = (int)info.committed;
+    mi.uordblks = (int)info.in_use;
+    mi.fordblks = (int)(info.committed - info.in_use);
+    return mi;
+  }
+
+  #if __GLIBC_PREREQ(2,33)
+  struct mallinfo2 mallinfo2(void) {
+    const mi_mallinfo_t info = mi_mallinfo_get();
+    struct mallinfo2 mi;
+    _mi_memzero_var(mi);
+    mi.arena    = info.committed;
+    mi.uordblks = info.in_use;
+    mi.fordblks = info.committed - info.in_use;
+    return mi;
+  }
+  #endif
+
+  #if __GLIBC_PREREQ(2,10)
+  int malloc_info(int options, FILE* fp) {
+    if (options != 0) { return EINVAL; }
+    const mi_mallinfo_t info = mi_mallinfo_get();
+    fprintf(fp, "<malloc version=\"1\">\n"
+                "<total type=\"rest\" count=\"0\" size=\"%zu\"/>\n"
+                "<system type=\"current\" size=\"%zu\"/>\n"
+                "<system type=\"max\" size=\"%zu\"/>\n"
+                "</malloc>\n",
+                info.committed - info.in_use, info.committed, info.committed_peak);
+    return 0;
+  }
+  #endif
+
+  int  malloc_trim(size_t pad)       { MI_UNUSED(pad); mi_collect(true); return 1; }
+  void malloc_stats(void)            { mi_stats_print_out(NULL, NULL); }
+  int  mallopt(int param, int value) { MI_UNUSED(param); MI_UNUSED(value); return 1; }  // accept but ignore
 #endif
 
 #ifdef __cplusplus
