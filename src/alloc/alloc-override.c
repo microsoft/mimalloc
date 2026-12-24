@@ -88,6 +88,17 @@ typedef void* mi_nothrow_t;
   #define MI_FORWARD03(fun,x,y,z) { fun(x,y,z); }
 #endif
 
+#if MI_REALLOC_ZERO_FREES
+// glibc semantics: `realloc(p,0)` frees `p` and returns NULL (instead of returning a minimal block)
+static void* mi_realloc_zero_frees(void* p, size_t newsize) {
+  if mi_unlikely(newsize == 0 && p != NULL) { mi_free(p); return NULL; }
+  return mi_realloc(p, newsize);
+}
+#define mi_override_realloc  mi_realloc_zero_frees
+#else
+#define mi_override_realloc  mi_realloc
+#endif
+
 #if defined(__APPLE__) && MI_SHARED_LIB_EXPORT && defined(MI_OSX_INTERPOSE)
   // define MI_OSX_IS_INTERPOSED as we should not provide forwarding definitions for
   // functions that are interposed (or the interposing does not work)
@@ -290,7 +301,7 @@ typedef void* mi_nothrow_t;
   // On all other systems forward allocation primitives to our API
   mi_decl_export void* malloc(size_t size)              MI_FORWARD1(mi_malloc, size)
   mi_decl_export void* calloc(size_t size, size_t n)    MI_FORWARD2(mi_calloc, size, n)
-  mi_decl_export void* realloc(void* p, size_t newsize) MI_FORWARD2(mi_realloc, p, newsize)
+  mi_decl_export void* realloc(void* p, size_t newsize) MI_FORWARD2(mi_override_realloc, p, newsize)
   mi_decl_export void  free(void* p)                    MI_FORWARD0(mi_free, p)
   // In principle we do not need to forward `strdup`/`strndup` but on some systems these do not use `malloc` internally (but a more primitive call)
   // We only override if `strdup` is not a macro (as on some older libc's, see issue #885)
@@ -471,7 +482,7 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
   // forward __libc interface (see PR #667)
   void* __libc_malloc(size_t size)                      MI_FORWARD1(mi_malloc, size)
   void* __libc_calloc(size_t count, size_t size)        MI_FORWARD2(mi_calloc, count, size)
-  void* __libc_realloc(void* p, size_t size)            MI_FORWARD2(mi_realloc, p, size)
+  void* __libc_realloc(void* p, size_t size)            MI_FORWARD2(mi_override_realloc, p, size)
   void  __libc_free(void* p)                            MI_FORWARD0(mi_free, p)
   void* __libc_memalign(size_t alignment, size_t size)  { return mi_memalign(alignment, size); }
 
@@ -480,7 +491,7 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
   // no aliasing as musl declares these `hidden` when mimalloc is embedded in musl itself (issue #1550)
   void* __libc_malloc(size_t size)                      { return mi_malloc(size); }
   void* __libc_calloc(size_t count, size_t size)        { return mi_calloc(count,size); }
-  void* __libc_realloc(void* p, size_t size)            { return mi_realloc(p,size); }
+  void* __libc_realloc(void* p, size_t size)            { return mi_override_realloc(p,size); }
   void  __libc_free(void* p)                            { mi_free(p); }
   void  __libc_cfree(void* p)                           { mi_free(p); }
 
@@ -499,6 +510,7 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
   } mi_mallinfo_t;
 
   static mi_mallinfo_t mi_mallinfo_get(void) {
+    mi_collect(false);  // flushes the page statistics of this thread
     mi_stats_t_decl(stats);
     mi_stats_get(&stats);
     mi_mallinfo_t info;
@@ -548,7 +560,14 @@ void free_aligned_sized(void* p, size_t alignment, size_t size) MI_FORWARD03(mi_
 
   int  malloc_trim(size_t pad)       { MI_UNUSED(pad); mi_collect(true); return 1; }
   void malloc_stats(void)            { mi_stats_print_out(NULL, NULL); }
-  int  mallopt(int param, int value) { MI_UNUSED(param); MI_UNUSED(value); return 1; }  // accept but ignore
+
+  // only `M_TRIM_THRESHOLD` maps to an option: never purge (<0) or purge immediately (0); others are accepted but ignored
+  int mallopt(int param, int value) {
+    if (param == M_TRIM_THRESHOLD && value <= 0) {
+      mi_option_set(mi_option_purge_delay, (value < 0 ? -1 : 0));
+    }
+    return 1;
+  }
 #endif
 
 #ifdef __cplusplus
