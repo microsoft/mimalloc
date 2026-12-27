@@ -752,6 +752,13 @@ static inline bool mi_page_queue_len_is_atmost( mi_theap_t* theap, size_t block_
   return (pq->count <= (size_t)atmost);
 }
 
+// With fewer than 8 slots a single free makes a full page eligible for the
+// abandoned bitmap (see mi_page_is_mostly_used). Avoid that round trip if
+// the originating theap can reuse the block immediately (issue #1562).
+static inline bool mi_page_can_reclaim_on_free(const mi_page_t* page) {
+  return (mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE || (!MI_ENABLE_LARGE_PAGES && page->reserved < 8));
+}
+
 // Helper for mi_free_try_collect_mt:  try to reclaim the page for ourselves
 static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long reclaim_on_free) mi_attr_noexcept
 {
@@ -764,7 +771,7 @@ static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_is_abandoned(page));
   mi_assert_internal(!mi_page_all_free(page));
-  mi_assert_internal(mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE);
+  mi_assert_internal(mi_page_can_reclaim_on_free(page));
   mi_assert_internal(reclaim_on_free >= 0);
 
   // dont reclaim if we just have terminated this thread and we should
@@ -783,8 +790,14 @@ static mi_decl_noinline bool mi_abandoned_page_try_reclaim(mi_page_t* page, long
   if mi_likely(theap == page->theap) {  // did this page originate from the current theap? (and thus allocated from this thread)
     // originating theap
     max_reclaim = _mi_option_get_fast(tld->is_in_threadpool ? mi_option_page_cross_thread_max_reclaim : mi_option_page_max_reclaim);
+    // Leave larger blocks available to other threads while we have space in this bin.
+    if (mi_page_block_size(page) > MI_MAX_RECLAIM_OBJ_SIZE) {
+      const mi_page_queue_t* const pq = mi_page_queue(theap, mi_page_block_size(page));
+      if (pq->count > 1 || (pq->first != NULL && !mi_page_is_full(pq->first))) return false;
+    }
   }
   else if (reclaim_on_free == 1 &&               // if cross-thread is allowed
+            mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE &&
             !tld->is_in_threadpool &&            // and we are not part of a threadpool
             !mi_page_is_used_at_frac(page,4) &&  // and at least 1/4th of the page is free
             _mi_arena_memid_is_suitable(page->memid, mi_theap_heap(theap)->exclusive_arena)) {   // and it fits our memory
@@ -843,7 +856,7 @@ static void mi_decl_noinline mi_free_try_collect_mt(mi_page_t* page, mi_block_t*
 
   // try to: 1. free it, 2. reclaim it, or 3. reabandon it to be mapped
   if (mi_abandoned_page_collect_empty(page)) return;
-  if (allow_reclaim && mi_page_block_size(page) <= MI_MAX_RECLAIM_OBJ_SIZE && reclaim_on_free >= 0) {  // early test for better codegen
+  if (allow_reclaim && mi_page_can_reclaim_on_free(page) && reclaim_on_free >= 0) {  // early test for better codegen
     if (mi_abandoned_page_try_reclaim(page, reclaim_on_free)) return;
   }
   if (mi_abandoned_page_try_reabandon_to_mapped(page)) return;
