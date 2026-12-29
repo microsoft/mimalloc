@@ -53,6 +53,8 @@ bool test_theap_arena_destroy(void);
 bool test_theap_arena_delete(void);
 bool test_stl_allocator1(void);
 bool test_stl_allocator2(void);
+bool test_stl_allocator_aligned(void);
+bool test_stl_heap_allocator_aligned(void);
 
 bool test_stl_theap_allocator1(void);
 bool test_stl_theap_allocator2(void);
@@ -1126,6 +1128,15 @@ int main(void) {
       result = true;
     }
   }
+  CHECK_BODY("stl_allocator_aligned_too_large") {
+    struct alignas(256) aligned_t { char c[256]; };
+    int thrown = 0;
+    try { (void)mi_stl_allocator<aligned_t>().allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
+    try { (void)mi_stl_allocator<aligned_t>().allocate(PTRDIFF_MAX/256); } catch(const std::bad_alloc&) { thrown++; }
+    try { (void)mi_heap_stl_allocator<aligned_t>(mi_heap_main()).allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
+    try { (void)mi_heap_stl_allocator<aligned_t>(mi_heap_main()).allocate(PTRDIFF_MAX/256); } catch(const std::bad_alloc&) { thrown++; }
+    result = (thrown == 4);
+  }
   #endif
 
   CHECK_BODY("stats-json-exact-buffer") {  // the output fits exactly in a buffer of its length + 1
@@ -1320,6 +1331,8 @@ int main(void) {
 
   CHECK("stl_allocator1", test_stl_allocator1());
   CHECK("stl_allocator2", test_stl_allocator2());
+  CHECK("stl_allocator_aligned", test_stl_allocator_aligned());
+  CHECK("stl_heap_allocator_aligned", test_stl_heap_allocator_aligned());
 
 	//CHECK("stl_theap_allocator1", test_stl_theap_allocator1());
 	//CHECK("stl_theap_allocator2", test_stl_theap_allocator2());
@@ -1402,6 +1415,35 @@ bool test_stl_allocator2(void) {
   vec.push_back(some_struct());
   vec.pop_back();
   return vec.size() == 0;
+#else
+  return true;
+#endif
+}
+
+#if MI_HAS_HEAP_STL_ALLOCATOR  // C++11
+struct alignas(256) aligned_struct { char c[3*256]; };  // a power-of-two size is often aligned by chance
+
+template<class A> static bool test_stl_aligned(void) {
+  std::vector<aligned_struct, A> vec;
+  for (int i = 0; i < 100; i++) {
+    vec.push_back(aligned_struct());
+    if (((uintptr_t)vec.data() % alignof(aligned_struct)) != 0) return false;
+  }
+  return true;
+}
+#endif
+
+bool test_stl_allocator_aligned(void) {
+#if MI_HAS_HEAP_STL_ALLOCATOR
+  return test_stl_aligned<mi_stl_allocator<aligned_struct> >();
+#else
+  return true;
+#endif
+}
+
+bool test_stl_heap_allocator_aligned(void) {
+#if MI_HAS_HEAP_STL_ALLOCATOR
+  return (test_stl_aligned<mi_heap_stl_allocator<aligned_struct> >() && test_stl_aligned<mi_heap_destroy_stl_allocator<aligned_struct> >());
 #else
   return true;
 #endif

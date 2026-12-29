@@ -1316,11 +1316,11 @@ mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_nothrow(size_
   return mi_malloc(size);
 }
 
-static mi_decl_noinline void* mi_try_new_aligned(size_t size, size_t alignment) {
+static mi_decl_noinline void* mi_try_new_aligned(mi_theap_t* theap, size_t size, size_t alignment) {
   for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
     if (!mi_try_new_handler(size)) return NULL;
     if (!mi_alignment_is_valid(alignment) || size > MI_MAX_ALLOC_SIZE) break;
-    void* const p = mi_malloc_aligned(size,alignment);
+    void* const p = mi_theap_malloc_aligned(theap,size,alignment);
     if (p != NULL) return p;
   }
   return mi_new_fail_null();
@@ -1328,7 +1328,14 @@ static mi_decl_noinline void* mi_try_new_aligned(size_t size, size_t alignment) 
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_aligned(size_t size, size_t alignment) {
   void* p = mi_malloc_aligned(size, alignment);
-  if mi_unlikely(p==NULL) return mi_try_new_aligned(size,alignment);
+  if mi_unlikely(p==NULL) return mi_try_new_aligned(_mi_theap_default(),size,alignment);
+  return p;
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_alloc_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) {
+  mi_theap_t* const theap = _mi_heap_theap(heap);
+  void* p = mi_theap_malloc_aligned(theap, size, alignment);
+  if mi_unlikely(p==NULL) return mi_try_new_aligned(theap,size,alignment);
   return p;
 }
 

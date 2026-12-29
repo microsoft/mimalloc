@@ -662,6 +662,7 @@ mi_decl_nodiscard mi_decl_export void* mi_new_reallocn(void* p, size_t newcount,
 
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_alloc_new(mi_heap_t* heap, size_t size)                 mi_attr_malloc mi_attr_alloc_size(2);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_alloc_new_n(mi_heap_t* heap, size_t count, size_t size) mi_attr_malloc mi_attr_alloc_size2(2, 3);
+mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_alloc_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) mi_attr_malloc mi_attr_alloc_size(2) mi_attr_alloc_align(3);
 
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_alloc_new(mi_theap_t* theap, size_t size) mi_attr_malloc mi_attr_alloc_size(2);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_theap_alloc_new_n(mi_theap_t* theap, size_t count, size_t size) mi_attr_malloc mi_attr_alloc_size2(2, 3);
@@ -769,6 +770,15 @@ template<class T> struct _mi_stl_allocator_common {
   const_pointer address(const_reference x) const  { return &x; }
 };
 
+// `mi_new_n` does not take an alignment, so use `mi_new_aligned` for an over-aligned `T`
+// (a `count` that is too large goes to `mi_new_n`, which then fails)
+template<class T> void* _mi_stl_new_n(std::size_t count) {
+  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
+  if (alignof(T) > alignof(std::max_align_t) && count <= PTRDIFF_MAX/sizeof(T)) return mi_new_aligned(count*sizeof(T), alignof(T));
+  #endif
+  return mi_new_n(count, sizeof(T));
+}
+
 template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
   using typename _mi_stl_allocator_common<T>::size_type;
   using typename _mi_stl_allocator_common<T>::value_type;
@@ -782,10 +792,10 @@ template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
   void              deallocate(T* p, size_type) { mi_free(p); }
 
   #if (__cplusplus >= 201703L)  // C++17
-  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(mi_new_n(count, sizeof(T))); }
+  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(_mi_stl_new_n<T>(count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
-  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(mi_new_n(count, sizeof(value_type))); }
+  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(_mi_stl_new_n<value_type>(count)); }
   #endif
 
   #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
@@ -802,6 +812,11 @@ template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const 
 
 #include <memory>      // std::shared_ptr
 
+template<class T> void* _mi_heap_stl_new_n(mi_heap_t* heap, std::size_t count) {
+  if (alignof(T) > alignof(std::max_align_t) && count <= PTRDIFF_MAX/sizeof(T)) return mi_heap_alloc_new_aligned(heap, count*sizeof(T), alignof(T));
+  return mi_heap_alloc_new_n(heap, count, sizeof(T));
+}
+
 // Common base class for STL allocators in a specific theap
 template<class T, bool _mi_destroy> struct _mi_heap_stl_allocator_common : public _mi_stl_allocator_common<T> {
   using typename _mi_stl_allocator_common<T>::size_type;
@@ -811,10 +826,10 @@ template<class T, bool _mi_destroy> struct _mi_heap_stl_allocator_common : publi
   _mi_heap_stl_allocator_common(mi_heap_t* hp) : heap(hp, [](mi_heap_t*) {}) {}    /* will not delete nor destroy the passed in heap */
 
   #if (__cplusplus >= 201703L)  // C++17
-  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(mi_heap_alloc_new_n(this->heap.get(), count, sizeof(T))); }
+  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(_mi_heap_stl_new_n<T>(this->heap.get(), count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
-  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(mi_heap_alloc_new_n(this->heap.get(), count, sizeof(value_type))); }
+  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(_mi_heap_stl_new_n<value_type>(this->heap.get(), count)); }
   #endif
 
   #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11

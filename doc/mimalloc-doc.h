@@ -2274,6 +2274,9 @@ void* mi_heap_alloc_new(mi_heap_t* heap, size_t size);
 /// As mi_new_n(), allocating \a count elements of \a size bytes from the specified heap.
 void* mi_heap_alloc_new_n(mi_heap_t* heap, size_t count, size_t size);
 
+/// As mi_new_aligned(), allocating from the specified heap.
+void* mi_heap_alloc_new_aligned(mi_heap_t* heap, size_t size, size_t alignment);
+
 /// As mi_new(), using a theap belonging to the calling thread.
 void* mi_theap_alloc_new(mi_theap_t* theap, size_t size);
 
