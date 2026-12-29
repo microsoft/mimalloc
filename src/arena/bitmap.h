@@ -340,7 +340,7 @@ bool mi_bbitmap_try_find_and_clear8(mi_bbitmap_t* bbitmap, size_t tseq, bool any
 // bool mi_bbitmap_try_find_and_clearX(mi_bbitmap_t* bbitmap, size_t tseq, bool any_bin, size_t* pidx); // MI_BFIELD_BITS
 bool mi_bbitmap_try_find_and_clearNX(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx); // < MI_BFIELD_BITS
 bool mi_bbitmap_try_find_and_clearNC(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx); // > MI_BFIELD_BITS <= MI_BCHUNK_BITS
-bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx); // > MI_BCHUNK_BITS
+bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx); // > MI_BCHUNK_BITS
 
 // Find a sequence of `n` bits in the bbitmap with all bits set, and try to atomically clear all.
 // Returns true on success, and in that case sets the index: `0 <= *pidx <= MI_BITMAP_MAX_BITS-n`.
@@ -352,7 +352,7 @@ mi_decl_nodiscard static inline bool mi_bbitmap_try_find_and_clearN_ex(mi_bbitma
   if (n==0) return false;
   if (n<=MI_BFIELD_BITS) return mi_bbitmap_try_find_and_clearNX(bbitmap, tseq, n, any_bin, pidx);
   if (n<=MI_BCHUNK_BITS) return mi_bbitmap_try_find_and_clearNC(bbitmap, tseq, n, any_bin, pidx);
-  return mi_bbitmap_try_find_and_clearN_(bbitmap, tseq, n, pidx);                             // only uses free chunks
+  return mi_bbitmap_try_find_and_clearN_(bbitmap, tseq, n, any_bin, pidx);
 }
 
 mi_decl_nodiscard static inline bool mi_bbitmap_try_find_and_clearN(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx) {

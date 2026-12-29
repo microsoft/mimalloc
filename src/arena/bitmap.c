@@ -872,16 +872,17 @@ bool mi_bbitmap_try_find_and_clearNC(mi_bbitmap_t* bbitmap, size_t tseq, size_t 
   mi_bbitmap_try_find_and_clear for huge objects spanning multiple chunks
 -------------------------------------------------------------------------------- */
 
-// Go through the bbitmap to find a sequence of `n` bits and clear them atomically where `n > MI_ARENA_MAX_CHUNK_OBJ_SIZE`
+// Go through the bbitmap to find a sequence of `n` bits and clear them atomically where `n > MI_BCHUNK_BITS`
 // Since these are very large object allocations we always search from the start and only consider starting at the start
 // of a chunk (for fragmentation and efficiency).
-// Todo: for now we try to find full empty chunks to cover `n` but we can allow a partial chunk at the end
-bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, size_t* pidx) {
+// Prefer empty chunks. As a last resort the unused tail of the last chunk may already be occupied.
+bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t n, bool any_bin, size_t* pidx) {
   MI_UNUSED(tseq);
   mi_assert(n > 0); if (n==0) { return false; }
 
   const size_t chunk_max = mi_bbitmap_chunk_count(bbitmap);
   const size_t chunk_req = mi_divide_up(n, MI_BCHUNK_BITS);  // minimal number of chunks needed
+  const size_t last_bits = n % MI_BCHUNK_BITS;
   if (chunk_max < chunk_req) { return false; }
 
   // Use the chunkmap to skip the unavailable prefix before scanning the chunks.
@@ -902,12 +903,13 @@ bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t 
     do {
       mi_assert_internal(chunk_idx + count < chunk_max);
       mi_bchunk_t* const chunk = &bbitmap->chunks[chunk_idx + count];
-      if (!mi_bchunk_all_are_set_relaxed(chunk)) {
+      if (any_bin && count + 1 == chunk_req && last_bits != 0) {
+        if (!mi_bchunk_is_xsetN(MI_BIT_SET, chunk, 0, last_bits)) { break; }
+      }
+      else if (!mi_bchunk_all_are_set_relaxed(chunk)) {
         break;
       }
-      else {
-        count++;
-      }
+      count++;
     }
     while (count < chunk_req);
 
@@ -917,9 +919,8 @@ bool mi_bbitmap_try_find_and_clearN_(mi_bbitmap_t* bbitmap, size_t tseq, size_t 
       if (mi_bbitmap_try_clearN(bbitmap, chunk_idx * MI_BCHUNK_BITS, n)) {
         *pidx = (chunk_idx * MI_BCHUNK_BITS);
         // fully used chunks are HUGE, but a partially used last chunk is OTHER so its tail can still be used (but not by small pages)
-        const bool last_is_full = ((n % MI_BCHUNK_BITS) == 0);
         for (size_t i = 0; i < count; i++) {
-          const bool is_full = (i + 1 < count || last_is_full);
+          const bool is_full = (i + 1 < count || last_bits == 0);
           mi_bbitmap_set_chunk_bin(bbitmap, chunk_idx + i, (is_full ? MI_CBIN_HUGE : MI_CBIN_OTHER));
         }
         mi_assert_internal(*pidx + n <= mi_bbitmap_max_bits(bbitmap));
