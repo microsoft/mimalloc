@@ -360,7 +360,8 @@ terms of the MIT license. A copy of the license can be found in the file
 #define MI_LARGE_MAX_OBJ_SIZE             MI_MEDIUM_MAX_OBJ_SIZE        // note: this must be a bin-size or we get rounding issues with `_mi_bin`
 #endif
 #define MI_LARGE_MAX_OBJ_WSIZE            (MI_LARGE_MAX_OBJ_SIZE/MI_SIZE_SIZE)
-#define MI_MAX_RECLAIM_OBJ_SIZE           (MI_LARGE_MAX_OBJ_SIZE/4)     // only reclaim abandoned pages on free up to this block size
+#define MI_MAX_RECLAIM_OBJ_SIZE           (MI_LARGE_MAX_OBJ_SIZE/4)     // reclaim abandoned pages on free without bound up to this block size
+#define MI_MAX_RECLAIM_LARGER_PAGES       (2)                           // above it, only reclaim on free (into the originating theap) if we own at most N pages of that size (issue #1562)
 
 #if (MI_LARGE_MAX_OBJ_WSIZE >= 655360)
 #error "mimalloc internal: define more bins"
