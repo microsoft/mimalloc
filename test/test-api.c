@@ -452,9 +452,10 @@ int main(void) {
   CHECK_BODY("malloc-aligned-at2") {
     void* p = mi_malloc_aligned_at(50,32,8); result = (p != NULL && ((uintptr_t)(p) + 8) % 32 == 0); mi_free(p);
   };
-  CHECK_BODY("malloc-aligned-at3") {  // large alignment at an offset
-    const size_t align = 4*MI_PAGE_MAX_OVERALLOC_ALIGN;
-    const size_t offsets[] = { 8, 4096 + 16, 48*1024, 3*align + 64 };
+  CHECK_BODY("malloc-aligned-at3") {  // large alignment at an offset (below the slice size minus 4 KiB)
+    const size_t slice = MI_PAGE_MAX_OVERALLOC_ALIGN;
+    const size_t align = 4*slice;
+    const size_t offsets[] = { 8, 4096 + 16, slice - 8*1024, 3*align + 64 };
     result = true;
     for (size_t i = 0; i < sizeof(offsets)/sizeof(offsets[0]) && result; i++) {
       const size_t ofs = offsets[i];
@@ -465,6 +466,10 @@ int main(void) {
       result = result && q != NULL && ((uintptr_t)q + ofs) % align == 0 && q[0] == 42;
       mi_free(q != NULL ? q : p);
     }
+    errno = 0;
+    void* p = mi_malloc_aligned_at(100, align, slice - 4096 + 1);  // too large offset
+    result = result && p == NULL && errno == EINVAL;
+    mi_free(p);
   };
   CHECK_BODY("realloc-aligned-from-offset") {  // realloc to a small alignment must realign a pointer allocated at an offset
     void* p = mi_malloc_aligned_at(16,16,4);
