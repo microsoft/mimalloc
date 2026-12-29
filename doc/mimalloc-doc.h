@@ -383,7 +383,8 @@ void* mi_realloc_aligned(void* p, size_t newsize, size_t alignment);
 /// @returns pointer to the allocated memory or \a NULL if out of memory,
 /// or if the alignment is not a power of 2 (including 0). The \a size is unrestricted
 /// (and does not have to be an integral multiple of the \a alignment).
-/// The returned pointer is aligned by \a alignment, i.e. `(uintptr_t)p % alignment == 0`.
+/// The address at the offset is aligned, i.e. `((uintptr_t)p + offset) % alignment == 0`.
+/// For example, pass the size of a header as the offset to align the payload following it.
 /// Returns a unique pointer if called with \a size 0.
 ///
 /// @see [_aligned_offset_malloc](https://docs.microsoft.com/en-us/cpp/c-runtime-library/reference/aligned-offset-malloc?view=vs-2017) (on Windows)

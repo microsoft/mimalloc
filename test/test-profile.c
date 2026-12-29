@@ -173,6 +173,18 @@ static void test_profiler_overaligned_singleton(void) {
     mi_free(p);
     result = result && my_profiler.free_count == frees + 1;
   }
+  CHECK_BODY("profiler: over-aligned payload preserves the header pointer and size") {
+    const size_t alignment = 2 * MI_PAGE_MAX_OVERALLOC_ALIGN;
+    const size_t offset = alignment/2 + 17;
+    const size_t size = offset + 4 * TEST_THRESHOLD;
+    const uint64_t allocs = my_profiler.alloc_count;
+    const uint64_t frees = my_profiler.free_count;
+    void* p = mi_malloc_aligned_at(size, alignment, offset);
+    result = (p != NULL && ((uintptr_t)p + offset) % alignment == 0 &&
+              my_profiler.alloc_count == allocs + 1 && my_profiler.last_ptr == p && my_profiler.last_size == size);
+    mi_free(p);
+    result = result && my_profiler.free_count == frees + 1;
+  }
   CHECK_BODY("profiler: small over-aligned singleton reports the original request size") {
     const uint64_t before = my_profiler.alloc_count;
     for (int i = 0; i < MAXLOOP && my_profiler.alloc_count == before; i++) {

@@ -8,6 +8,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include "mimalloc.h"
 #include "mimalloc/types.h"
 #include "mimalloc/prim/prim-tls.h"  // _mi_theap_default
+#include "mimalloc/prim/os.h"        // _mi_os_good_alloc_size
 #include "mimalloc/alloc/alloc.h"
 #include "mimalloc/alloc/free.h"
 #include "mimalloc/alloc/page.h"
@@ -64,16 +65,22 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
   mi_page_t* page;
   if mi_unlikely(alignment > MI_PAGE_MAX_OVERALLOC_ALIGN) {
     // use OS allocation for large alignments (or an arena if OS allocation is not allowed) and allocate inside a singleton page
-    // This can support alignments >= MI_PAGE_ALIGN by ensuring the object can be aligned
-    // in the first (and single) page such that the page info is `MI_PAGE_ALIGN` bytes before it (and can be found in the page map).
-    if mi_unlikely(offset != 0) {
-      // todo: cannot support offset alignment for very large alignments yet
-      _mi_error_message(EOVERFLOW, "aligned allocation with a large alignment cannot be used with an alignment offset (size %zu, alignment %zu, offset %zu)\n", size, alignment, offset);
-      errno = EINVAL;
+    // Keep the block naturally aligned. The page allocator aligns the rounded
+    // offset, leaving only the rounding difference for mi_align_up_ptr_at.
+    const size_t residue = offset & (alignment - 1);
+    size_t unit = MI_PAGE_OSPAGE_BLOCK_ALIGN2;
+    #if MI_CHERI
+    unit = mi_max(unit, mi_bounds_align(mi_bounds_size(_mi_os_good_alloc_size(size + MI_PAGE_ALIGN))));
+    if (unit > MI_PAGE_ALIGN && residue != 0) { errno = EINVAL; return NULL; }
+    #endif
+    const size_t rounded = mi_align_up(residue, unit);
+    const size_t extra = rounded - residue;
+    if mi_unlikely(size > MI_MAX_ALLOC_SIZE - MI_PADDING_SIZE - extra) {
+      errno = ENOMEM;
       return NULL;
     }
-    oversize = (size <= MI_SMALL_SIZE_MAX ? MI_SMALL_SIZE_MAX + 1 /* ensure we use generic malloc path */ : size);
-    singleton_align = mi_singleton_align(alignment, 0, zero, false);
+    oversize = mi_max(size, MI_SMALL_SIZE_MAX + 1) + extra; // ensure we use the generic malloc path
+    singleton_align = mi_singleton_align(alignment, rounded & (alignment - 1), zero, false);
   }
   else {
     // otherwise over-allocate

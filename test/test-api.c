@@ -452,6 +452,37 @@ int main(void) {
   CHECK_BODY("malloc-aligned-at2") {
     void* p = mi_malloc_aligned_at(50,32,8); result = (p != NULL && ((uintptr_t)(p) + 8) % 32 == 0); mi_free(p);
   };
+  CHECK_BODY("over-aligned payload after a header") {
+    const size_t alignment = 2 * MI_PAGE_MAX_OVERALLOC_ALIGN;
+    const size_t offsets[] = { 1, 64, 4096, 4097, alignment/2, alignment/2 + 1, alignment - 1, alignment + 24 };
+    result = true;
+    for (size_t i = 0; i < sizeof(offsets)/sizeof(offsets[0]) && result; i++) {
+      const size_t offset = offsets[i];
+      const size_t size = offset + 128;
+      uint8_t* p = (uint8_t*)mi_zalloc_aligned_at(size, alignment, offset);
+      result = (p != NULL && ((uintptr_t)p + offset) % alignment == 0 && mi_usable_size(p) >= size);
+      if (result) {
+        result = (p[0] == 0 && p[offset] == 0 && p[size-1] == 0);
+        p[0] = 1;
+        p[offset] = 2;
+        p[size-1] = 3;
+        const size_t grown = size + 2 * alignment;
+        uint8_t* q = (uint8_t*)mi_rezalloc_aligned_at(p, size, grown, 2 * alignment, offset);
+        result = result && q != NULL && ((uintptr_t)q + offset) % (2 * alignment) == 0 &&
+                 mi_usable_size(q) >= grown && q[0] == 1 && q[offset] == 2 && q[size-1] == 3 &&
+                 q[size] == 0 && q[grown-1] == 0;
+        if (q != NULL) { p = q; }
+      }
+      mi_free(p);
+    }
+  }
+  CHECK_BODY("over-aligned offset outside the requested size") {
+    const size_t alignment = 2 * MI_PAGE_MAX_OVERALLOC_ALIGN;
+    const size_t offset = alignment/2 + 1;
+    void* p = mi_malloc_aligned_at(0, alignment, offset);
+    result = (p != NULL && ((uintptr_t)p + offset) % alignment == 0);
+    mi_free(p);
+  }
   CHECK_BODY("realloc-aligned-from-offset") {  // realloc to a small alignment must realign a pointer allocated at an offset
     void* p = mi_malloc_aligned_at(16,16,4);
     void* q = mi_realloc_aligned(p,16,sizeof(void*));

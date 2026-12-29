@@ -131,7 +131,7 @@ static inline void* mi_realloc_try_grow_in_place(mi_theap_t* theap, mi_page_t* p
 
 static inline mi_singleton_align_t mi_singleton_align(size_t alignment, size_t offset, bool zero, bool is_new) {
   mi_assert_internal(alignment == 0 ? offset == 0 : (mi_is_power_of_two(alignment) && alignment > MI_PAGE_MAX_OVERALLOC_ALIGN));
-  mi_assert_internal(offset <= MI_PAGE_ALIGN - mi_page_info_size());
+  mi_assert_internal(offset == 0 || offset < alignment);
   mi_assert_internal(offset % MI_MAX_ALIGN_SIZE == 0);
   const mi_singleton_align_t align = { alignment | offset | (is_new ? MI_SINGLETON_NEW : 0) | (zero ? MI_SINGLETON_ZERO : 0) };
   return align;
@@ -151,7 +151,11 @@ static inline mi_singleton_align_t mi_singleton_reserve(size_t reserve, size_t s
 }
 
 static inline size_t mi_singleton_alignment(mi_singleton_align_t align) {
-  return ((align.aligned_with_offset & MI_SINGLETON_RESERVE) != 0 ? 0 : (align.aligned_with_offset & ~(MI_ARENA_SLICE_SIZE - 1)));
+  // The offset is reduced modulo the power-of-two alignment, so the highest
+  // set bit is the alignment even when the offset spans several slices.
+  const size_t value = align.aligned_with_offset;
+  if ((value & MI_SINGLETON_RESERVE) != 0 || value <= MI_SINGLETON_FLAGS) return 0;
+  return (MI_ZU(1) << (MI_SIZE_BITS - 1 - mi_clz(value)));
 }
 
 static inline size_t mi_singleton_reserve_size(mi_singleton_align_t align) {
@@ -165,13 +169,13 @@ static inline bool mi_singleton_is_none(mi_singleton_align_t align) {
 
 // The in-block offset of an alignment (only valid with a `mi_singleton_alignment`).
 static inline size_t mi_singleton_align_offset(mi_singleton_align_t align) {
-  return (align.aligned_with_offset & (MI_ARENA_SLICE_SIZE - 1) & ~MI_SINGLETON_FLAGS);
+  return (align.aligned_with_offset & ~mi_singleton_alignment(align) & ~MI_SINGLETON_FLAGS);
 }
 
 // The preferred block start of a reserve (or `MI_ARENA_SLICE_SIZE` if there is none).
 static inline size_t mi_singleton_start_hint(mi_singleton_align_t align) {
   const size_t start = MI_SINGLETON_RESERVE | MI_SINGLETON_START;
-  return ((align.aligned_with_offset & start) != start ? MI_ARENA_SLICE_SIZE : mi_singleton_align_offset(align));
+  return ((align.aligned_with_offset & start) != start ? MI_ARENA_SLICE_SIZE : (align.aligned_with_offset & (MI_ARENA_SLICE_SIZE - 1) & ~MI_SINGLETON_FLAGS));
 }
 
 static inline bool mi_singleton_align_zero(mi_singleton_align_t align) {

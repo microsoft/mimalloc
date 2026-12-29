@@ -398,11 +398,12 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
       #endif
       const size_t offset = mi_singleton_align_offset(singleton_align);
       const size_t block_offset = mi_align_up(offset + header_size, unit);
-      if (block_offset > MI_PAGE_ALIGN - mi_page_info_size() || size > MI_MAX_ALLOC_SIZE - (block_offset - offset)) {
+      if (block_offset - offset > MI_PAGE_ALIGN - mi_page_info_size() || size > MI_MAX_ALLOC_SIZE - (block_offset - offset)) {
         return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
       }
       user_offset = block_offset - offset;
-      block_align = mi_singleton_align(mi_singleton_alignment(singleton_align), block_offset,
+      const size_t alignment = mi_singleton_alignment(singleton_align);
+      block_align = mi_singleton_align(alignment, block_offset & (alignment - 1),
                                       mi_singleton_align_zero(singleton_align), mi_singleton_align_is_new(singleton_align));
     }
     const size_t oversize    = user_offset + size;
@@ -426,7 +427,7 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
   }
 
   mi_assert_internal(mi_singleton_alignment(singleton_align) == 0 ||
-                     mi_is_aligned((uint8_t*)p + mi_singleton_align_offset(singleton_align), mi_singleton_alignment(singleton_align)));
+                     (mi_addr(p) + mi_singleton_align_offset(singleton_align)) % mi_singleton_alignment(singleton_align) == 0);
   const mi_profile_alloc_info_t* const info = theap->profile_alloc_info;
   const bool has_info = (info != NULL && info->ppage == ppage);
   const size_t user_size = (has_info ? info->requested_size : req_size);

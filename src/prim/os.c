@@ -753,10 +753,9 @@ void _mi_os_free_with_guards(mi_subproc_t* subproc, mi_memid_t memid) {
 static bool mi_os_decommit_ex(mi_subproc_t* subproc, void* addr, size_t size, bool* needs_recommit, bool* is_zero, size_t stat_size);
 
 void* _mi_os_alloc_aligned_at_offset(mi_subproc_t* subproc, size_t size, size_t alignment, size_t offset, bool commit, bool allow_large, mi_memid_t* memid) {
-  mi_assert(offset <= size);
+  // An alignment offset is a congruence and need not lie inside the allocation.
   mi_assert((alignment % _mi_os_page_size()) == 0);
   *memid = _mi_memid_none();
-  if (offset > size) return NULL;
   if (offset == 0) {
     // regular aligned allocation
     return _mi_os_alloc_aligned(subproc, size, alignment, commit, allow_large, memid);
@@ -770,7 +769,7 @@ void* _mi_os_alloc_aligned_at_offset(mi_subproc_t* subproc, size_t size, size_t 
     if (start == NULL) return NULL;
 
     void* const p = (uint8_t*)start + extra;
-    mi_assert(mi_is_aligned((uint8_t*)p + offset, alignment));
+    mi_assert((mi_addr(p) + offset) % alignment == 0);
     // decommit the overallocation at the start
     if (commit && extra >= _mi_os_page_size()) {
       const size_t decommit_size = mi_align_down(extra, _mi_os_page_size());
