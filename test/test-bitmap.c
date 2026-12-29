@@ -181,6 +181,31 @@ static bool test_bbitmap_find_tail(void) {
   return result;
 }
 
+// Free a huge allocation while a neighbor in the last chunk is still live.
+static bool test_bbitmap_reuse_partial_chunk(void) {
+  const size_t bits = 3 * MI_BCHUNK_BITS;
+  mi_bbitmap_t* bitmap = (mi_bbitmap_t*)mi_malloc_aligned(mi_bbitmap_size(bits, NULL), MI_BCHUNK_SIZE);
+  if (bitmap == NULL) return false;
+  const size_t tails[] = { 1, MI_BFIELD_BITS, MI_BFIELD_BITS + 1, MI_BCHUNK_BITS - 1 };
+  bool result = true;
+  for (size_t i = 0; result && i < sizeof(tails)/sizeof(tails[0]); i++) {
+    const size_t n = 2 * MI_BCHUNK_BITS + tails[i];
+    size_t idx;
+    mi_bbitmap_init(_mi_subproc(), bitmap, bits, false);
+    mi_bbitmap_unsafe_setN(bitmap, 0, bits);
+    result = mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) && idx == 0 &&
+             mi_bbitmap_try_clearN(bitmap, n, 1) && mi_bbitmap_setN(bitmap, 0, n);
+    // Only the last-resort search can reuse the prefix, and it must stop at the neighbor.
+    result = result && !mi_bbitmap_try_find_and_clearN(bitmap, 0, n, &idx) &&
+             !mi_bbitmap_try_find_and_clearN_ex(bitmap, 0, n + 1, true, &idx) &&
+             mi_bbitmap_try_find_and_clearN_ex(bitmap, 0, n, true, &idx) && idx == 0 &&
+             mi_bbitmap_is_clearN(bitmap, 0, n + 1) &&
+             mi_bbitmap_setN(bitmap, 0, n) && mi_bbitmap_is_clearN(bitmap, n, 1);
+  }
+  mi_free(bitmap);
+  return result;
+}
+
 static bool test_bbitmap_find_sparse(void) {
   const size_t chunks = 2 * MI_BFIELD_BITS + 3;
   const size_t bits = chunks * MI_BCHUNK_BITS;
@@ -223,6 +248,7 @@ int main(void) {
   CHECK("bitmap-binned-find", test_bbitmap_find());
   CHECK("bitmap-claim-across-chunks", test_bbitmap_claim_across_chunks());
   CHECK("bitmap-binned-find-tail", test_bbitmap_find_tail());
+  CHECK("bitmap-binned-reuse-partial-chunk", test_bbitmap_reuse_partial_chunk());
   CHECK("bitmap-binned-find-sparse", test_bbitmap_find_sparse());
   return print_test_summary();
 }
