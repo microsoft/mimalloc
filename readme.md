@@ -54,8 +54,8 @@ Notable aspects of the design include:
   due to free list sharding) the memory is marked to the OS as unused (reset or decommitted)
   reducing (real) memory pressure and fragmentation, especially in long running
   programs.
-- __secure__: _mimalloc_ can be built in secure mode, adding guard pages,
-  randomized allocation, encrypted free lists, etc. to protect against various
+- __secure__: _mimalloc_ can be built in [secure mode](#secure-mode), adding guard pages,
+  randomized allocation, encrypted free lists, MTE, PAC, etc. to protect against various
   heap vulnerabilities. The performance penalty is usually around 10% on average
   over our benchmarks.
 - __first-class heaps__: efficiently create and use multiple heaps to allocate across different regions.

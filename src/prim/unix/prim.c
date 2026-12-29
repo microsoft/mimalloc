@@ -90,7 +90,9 @@ terms of the MIT license. A copy of the license can be found in the file
   #if !defined(TARGET_OS_OSX) || TARGET_OS_OSX
   #include <mach/mach.h>
   #include <mach/vm_map.h>            // vm_remap
+  #if defined(VM_FLAGS_OVERWRITE)     // not on older SDKs (issue #1563)
   #define MI_UNIX_MACH_REMAP  1
+  #endif
   #endif
   #if !defined(MAC_OS_X_VERSION_10_7)
   #define MAC_OS_X_VERSION_10_7   1070
