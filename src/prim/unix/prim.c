@@ -1333,7 +1333,7 @@ bool _mi_prim_random_buf(void* buf, size_t buf_len) {
   return true;
 }
 
-#elif defined(__APPLE__) || defined(__linux__) || defined(__HAIKU__) || defined(__CYGWIN__)  // also for old apple versions < 10.7 (issue #829)
+#elif defined(__APPLE__) || defined(__linux__) || defined(__HAIKU__) || defined(_AIX) || defined(__CYGWIN__) // also for old apple versions < 10.7 (issue #829, #1568)
 
 #include <sys/types.h>
 #include <sys/stat.h>
