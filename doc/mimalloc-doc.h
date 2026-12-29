@@ -381,9 +381,11 @@ void* mi_realloc_aligned(void* p, size_t newsize, size_t alignment);
 /// @param alignment  the minimal alignment of the allocated memory at \a offset.
 /// @param offset     the offset that should be aligned.
 /// @returns pointer to the allocated memory or \a NULL if out of memory,
-/// or if the alignment is not a power of 2 (including 0). The \a size is unrestricted
-/// (and does not have to be an integral multiple of the \a alignment).
-/// The returned pointer is aligned by \a alignment, i.e. `(uintptr_t)p % alignment == 0`.
+/// if the alignment is not a power of 2 (including 0), or if the offset is too large (see below).
+/// The \a size is unrestricted (and does not have to be an integral multiple of the \a alignment).
+/// The returned pointer is aligned at the offset, i.e. `((uintptr_t)p + offset) % alignment == 0`.
+/// For alignments larger than the arena slice size (usually 64 KiB, or 32 KiB on 32-bit platforms),
+/// the \a offset modulo the \a alignment can be at most the slice size minus 4 KiB (and \a NULL is returned otherwise).
 /// Returns a unique pointer if called with \a size 0.
 ///
 /// @see [_aligned_offset_malloc](https://docs.microsoft.com/en-us/cpp/c-runtime-library/reference/aligned-offset-malloc?view=vs-2017) (on Windows)

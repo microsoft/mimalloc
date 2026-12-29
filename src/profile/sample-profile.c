@@ -391,14 +391,9 @@ static mi_decl_noinline void* mi_theap_malloc_profiled(mi_theap_t* theap, size_t
     mi_singleton_align_t block_align = singleton_align;
     if (mi_singleton_alignment(singleton_align) != 0) {
       // Align the user pointer while keeping the underlying singleton block naturally aligned.
-      size_t unit = MI_PAGE_OSPAGE_BLOCK_ALIGN2;
-      #if MI_CHERI
-      // Bound the required alignment using the largest possible prefix (one slice).
-      unit = mi_max(unit, mi_bounds_align(mi_bounds_size(_mi_os_good_alloc_size(size + MI_PAGE_ALIGN))));
-      #endif
       const size_t offset = mi_singleton_align_offset(singleton_align);
-      const size_t block_offset = mi_align_up(offset + header_size, unit);
-      if (block_offset > MI_PAGE_ALIGN - mi_page_info_size() || size > MI_MAX_ALLOC_SIZE - (block_offset - offset)) {
+      size_t block_offset;
+      if (!mi_singleton_block_offset(offset + header_size, size, &block_offset) || size > MI_MAX_ALLOC_SIZE - (block_offset - offset)) {
         return _mi_malloc_generic_no_sample(theap,size,singleton_align,ppage);
       }
       user_offset = block_offset - offset;

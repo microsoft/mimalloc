@@ -66,14 +66,17 @@ static mi_decl_noinline void* mi_theap_malloc_zero_aligned_at_overalloc(mi_theap
     // use OS allocation for large alignments (or an arena if OS allocation is not allowed) and allocate inside a singleton page
     // This can support alignments >= MI_PAGE_ALIGN by ensuring the object can be aligned
     // in the first (and single) page such that the page info is `MI_PAGE_ALIGN` bytes before it (and can be found in the page map).
-    if mi_unlikely(offset != 0) {
-      // todo: cannot support offset alignment for very large alignments yet
-      _mi_error_message(EOVERFLOW, "aligned allocation with a large alignment cannot be used with an alignment offset (size %zu, alignment %zu, offset %zu)\n", size, alignment, offset);
+    // With an offset, the block starts at a rounded up `block_offset` before the alignment (so the user pointer stays in the first slice).
+    const size_t residue = offset & (alignment - 1);
+    size_t block_offset;
+    if mi_unlikely(!mi_singleton_block_offset(residue, size, &block_offset)) {
+      _mi_error_message(EINVAL, "aligned allocation with a large alignment cannot be used with an alignment offset (modulo the alignment) larger than the slice size minus 4 KiB (size %zu, alignment %zu, offset %zu)\n", size, alignment, offset);
       errno = EINVAL;
       return NULL;
     }
-    oversize = (size <= MI_SMALL_SIZE_MAX ? MI_SMALL_SIZE_MAX + 1 /* ensure we use generic malloc path */ : size);
-    singleton_align = mi_singleton_align(alignment, 0, zero, false);
+    oversize = mi_max(size + (block_offset - residue), block_offset + 1);  // the block must include `block_offset`
+    if (oversize <= MI_SMALL_SIZE_MAX) { oversize = MI_SMALL_SIZE_MAX + 1; }  // ensure we use the generic malloc path
+    singleton_align = mi_singleton_align(alignment, block_offset, zero, false);
   }
   else {
     // otherwise over-allocate

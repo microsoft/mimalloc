@@ -137,6 +137,19 @@ static inline mi_singleton_align_t mi_singleton_align(size_t alignment, size_t o
   return align;
 }
 
+// Round up `offset` to a valid singleton block offset (for a block of about `size` bytes) that keeps the block naturally aligned.
+// Returns false if it does not fit in the first slice.
+static inline bool mi_singleton_block_offset(size_t offset, size_t size, size_t* block_offset) {
+  #if MI_CHERI
+  const size_t unit = mi_max(MI_PAGE_OSPAGE_BLOCK_ALIGN2, mi_bounds_align(mi_bounds_size(_mi_os_good_alloc_size(size + MI_PAGE_ALIGN))));  // exact bounds for the largest offset
+  #else
+  MI_UNUSED(size);
+  const size_t unit = MI_PAGE_OSPAGE_BLOCK_ALIGN2;
+  #endif
+  *block_offset = mi_align_up(offset, unit);
+  return (*block_offset <= MI_PAGE_ALIGN - mi_page_info_size());
+}
+
 static inline mi_singleton_align_t mi_singleton_align_none(bool zero, bool is_new) {
   return mi_singleton_align(0, 0, zero, is_new);
 }
