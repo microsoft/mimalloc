@@ -1128,14 +1128,35 @@ int main(void) {
       result = true;
     }
   }
+  CHECK_BODY("c++ new-handler aligned") {  // the retry uses the default theap that the new handler has set
+    static int called = 0;
+    mi_arena_id_t arena_id = NULL;
+    result = (0 == mi_reserve_os_memory_ex(32*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    mi_heap_t* const heap = (result ? mi_heap_new_in_arena(arena_id) : NULL);
+    result = (heap != NULL);
+    if (result) {
+      const std::new_handler prev = std::set_new_handler([]{ called++; mi_theap_set_default(NULL); });
+      mi_theap_set_default(mi_heap_get_theap(heap));
+      void* p = NULL;
+      try { p = mi_new_aligned(34*MI_MiB, 256); } catch(const std::bad_alloc&) { }  // too large for the arena
+      mi_theap_set_default(NULL);
+      std::set_new_handler(prev);
+      result = (called == 1 && p != NULL && mi_heap_contains(mi_heap_main(), p));
+      mi_free(p);
+      mi_heap_destroy(heap);
+    }
+  }
   CHECK_BODY("stl_allocator_aligned_too_large") {
     struct alignas(256) aligned_t { char c[256]; };
     int thrown = 0;
     try { (void)mi_stl_allocator<aligned_t>().allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
-    try { (void)mi_stl_allocator<aligned_t>().allocate(PTRDIFF_MAX/256); } catch(const std::bad_alloc&) { thrown++; }
     try { (void)mi_heap_stl_allocator<aligned_t>(mi_heap_main()).allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
+    result = (thrown == 2);
+    #if SIZE_MAX > UINT32_MAX  // almost 2 GiB can be available on 32-bit
+    try { (void)mi_stl_allocator<aligned_t>().allocate(PTRDIFF_MAX/256); } catch(const std::bad_alloc&) { thrown++; }
     try { (void)mi_heap_stl_allocator<aligned_t>(mi_heap_main()).allocate(PTRDIFF_MAX/256); } catch(const std::bad_alloc&) { thrown++; }
     result = (thrown == 4);
+    #endif
   }
   #endif
 

@@ -770,11 +770,11 @@ template<class T> struct _mi_stl_allocator_common {
   const_pointer address(const_reference x) const  { return &x; }
 };
 
-// `mi_new_n` does not take an alignment, so use `mi_new_aligned` for an over-aligned `T`
+// `mi_new_n` only guarantees word alignment in every build, so use `mi_new_aligned` if `T` needs more
 // (a `count` that is too large goes to `mi_new_n`, which then fails)
 template<class T> void* _mi_stl_new_n(std::size_t count) {
-  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
-  if (alignof(T) > alignof(std::max_align_t) && count <= PTRDIFF_MAX/sizeof(T)) return mi_new_aligned(count*sizeof(T), alignof(T));
+  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER >= 1900))  // C++11
+  if (alignof(T) > sizeof(void*) && count <= PTRDIFF_MAX/sizeof(T)) return mi_new_aligned(count*sizeof(T), alignof(T));
   #endif
   return mi_new_n(count, sizeof(T));
 }
@@ -813,7 +813,7 @@ template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const 
 #include <memory>      // std::shared_ptr
 
 template<class T> void* _mi_heap_stl_new_n(mi_heap_t* heap, std::size_t count) {
-  if (alignof(T) > alignof(std::max_align_t) && count <= PTRDIFF_MAX/sizeof(T)) return mi_heap_alloc_new_aligned(heap, count*sizeof(T), alignof(T));
+  if (alignof(T) > sizeof(void*) && count <= PTRDIFF_MAX/sizeof(T)) return mi_heap_alloc_new_aligned(heap, count*sizeof(T), alignof(T));
   return mi_heap_alloc_new_n(heap, count, sizeof(T));
 }
 
