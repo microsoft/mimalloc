@@ -467,6 +467,22 @@ static bool test_heap_visit_stop(void) {
   return result;
 }
 
+// a full abandoned arena page (like a singleton) is visited as well
+static bool allocate_singleton(void) {
+  return (mi_heap_malloc(visit_heap, 2*MI_LARGE_MAX_OBJ_SIZE) != NULL);
+}
+
+static bool test_heap_visit_abandoned_singleton(void) {
+  visit_heap = mi_heap_new();
+  if (visit_heap == NULL) return false;
+  block_visit_t visit = { 0, 0, false, false };
+  const bool result = (mi_run_on_thread(&allocate_singleton) &&
+                       mi_heap_visit_abandoned_blocks(visit_heap, true, &block_record, &visit) && visit.blocks == 1);
+  mi_heap_destroy(visit_heap);
+  visit_heap = NULL;
+  return result;
+}
+
 #define VISIT_OWNED_BLOCKS 256
 static void* owned_blocks[VISIT_OWNED_BLOCKS + 1];
 
@@ -1232,6 +1248,7 @@ int main(void) {
   CHECK("arena-snapshot", test_arena_snapshot());
   CHECK("arena-result", test_arena_result());
   CHECK_THREADS("heap-visit-stop", test_heap_visit_stop());
+  CHECK_THREADS("heap-visit-abandoned-singleton", test_heap_visit_abandoned_singleton());
   CHECK_THREADS("heap-visit-owned-os", test_heap_visit_owned_os(false));
   CHECK_THREADS("heap-visit-owned-os-mixed", test_heap_visit_owned_os(true));
   CHECK("heap-page-count-os", test_heap_page_count_os());

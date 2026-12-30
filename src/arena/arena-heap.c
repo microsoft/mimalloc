@@ -73,6 +73,7 @@ static bool mi_heap_visit_page(mi_page_t* page, const mi_heap_visit_info_t* vinf
     // abandoned pages can only be visited if we can claim them
     return (!mi_page_claim_ownership(page) || mi_heap_visit_claimed_page(page, vinfo));
   }
+  if (vinfo->abandoned_only) return true;  // skip owned pages
   _mi_page_free_collect(page, true);  // collect cross-thread free'd blocks so `area.used` is precise.
   mi_theap_t* const theap = mi_page_theap(page);
   _mi_theap_incref(theap);  // the visitor may delete the theap
@@ -97,18 +98,8 @@ static bool mi_heap_visit_arena(mi_arena_t* arena, const void* arg, void** resul
   mi_arena_pages_t* arena_pages = mi_heap_arena_pages(heap, arena);
   if (arena_pages == NULL) return true; // continue
   visit_info.pages = arena_pages->pages;
-  if (vinfo->abandoned_only) {
-    for (size_t bin = 0; bin < MI_ARENA_BIN_COUNT; bin++) {
-      // TODO: if we had a single abandoned page map as well, this can be faster. Maybe for CPython?
-      if (mi_atomic_load_relaxed(&heap->abandoned_count[bin]) > 0) {
-        if (!_mi_bitmap_forall_set(arena_pages->pages_abandoned[bin], &mi_heap_visit_page_at, arena, &visit_info)) return false; // break
-      }
-    }
-    return true; // continue
-  }
-  else {
-    return _mi_bitmap_forall_set(arena_pages->pages, &mi_heap_visit_page_at, arena, &visit_info); // continue or break
-  }
+  // note: we visit all pages as full abandoned pages (including singletons) are not in `pages_abandoned`
+  return _mi_bitmap_forall_set(arena_pages->pages, &mi_heap_visit_page_at, arena, &visit_info); // continue or break
 }
 
 // Visit the OS pages in a theap page list (see `mi_page_list_visit`)
