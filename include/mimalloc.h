@@ -650,7 +650,10 @@ mi_decl_nodiscard mi_decl_export mi_decl_restrict unsigned char* mi_mbsdup(const
 // and potentially raise a `std::bad_alloc` exception).
 // With MSVC, callers that catch `std::bad_alloc` need `/EHs` (not `/EHsc`)
 // as `/EHsc` assumes `extern "C"` functions never throw.
+// The `mi_new` wrappers only return memory aligned to `MI_NEW_ALIGN`(=16) (even if mimalloc is built with a smaller `MI_MAX_ALIGN_SIZE`).
 // --------------------------------------------------------
+
+#define MI_NEW_ALIGN  16
 
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_new(size_t size)                   mi_attr_malloc mi_attr_alloc_size(1);
 mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_new_aligned(size_t size, size_t alignment) mi_attr_malloc mi_attr_alloc_size(1) mi_attr_alloc_align(2);

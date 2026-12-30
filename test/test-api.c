@@ -385,6 +385,24 @@ int main(void) {
     result = true;
   };
 
+  CHECK_BODY("new-aligned") {  // `new` must be `MI_NEW_ALIGN` aligned for sizes that are a multiple of it (even if `MI_MAX_ALIGN_SIZE` is smaller)
+    bool ok = true;
+    for (size_t n = 1; n < 20000 && ok; n += 1 + n/8) {
+      const size_t size = n*MI_NEW_ALIGN;
+      void* p[5];
+      p[0] = mi_new(size);
+      p[1] = mi_new_n(n, MI_NEW_ALIGN);
+      p[2] = mi_new_nothrow(size);
+      p[3] = mi_heap_alloc_new(mi_heap_main(), size);
+      p[4] = mi_new_realloc(mi_new(size/2 + 8), size);
+      for (int i = 0; i < 5; i++) {
+        ok = ok && (p[i] != NULL) && (((uintptr_t)p[i] % MI_NEW_ALIGN) == 0);
+        mi_free(p[i]);
+      }
+    }
+    result = ok;
+  };
+
   CHECK_BODY("malloc-aligned10") {
     bool ok = true;
     void* p[10+1];

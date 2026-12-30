@@ -1230,12 +1230,37 @@ static mi_decl_noinline mi_decl_restrict void* mi_try_new_handler_null(void) {
   return mi_new_fail_null();
 }
 
+// `new` must return `MI_NEW_ALIGN` aligned memory for any object of the requested size, but
+// regular blocks are only `MI_MAX_ALIGN_SIZE` aligned (which can be smaller, e.g. for Koka)
+#define MI_NEW_NEEDS_ALIGN  (MI_MAX_ALIGN_SIZE < MI_NEW_ALIGN)
+
+#if MI_NEW_NEEDS_ALIGN
+static inline bool mi_new_needs_align(size_t size) {
+  return (size != 0 && (size % (2*MI_MAX_ALIGN_SIZE)) == 0);  // only then can an object of this size require more than `MI_MAX_ALIGN_SIZE`
+}
+#endif
+
+// allocate as `new` but without invoking the new handler
+static inline void* mi_theap_malloc_new_nothrow(mi_theap_t* theap, size_t size) {
+  #if MI_NEW_NEEDS_ALIGN
+  if mi_unlikely(mi_new_needs_align(size)) { return mi_theap_malloc_aligned(theap, size, MI_NEW_ALIGN); }
+  #endif
+  return mi_theap_malloc(theap, size);
+}
+
+static inline void* mi_realloc_new_nothrow(void* p, size_t newsize) {
+  #if MI_NEW_NEEDS_ALIGN
+  if mi_unlikely(mi_new_needs_align(newsize)) { return mi_realloc_aligned(p, newsize, MI_NEW_ALIGN); }
+  #endif
+  return mi_realloc(p, newsize);
+}
+
 // called when an allocation fails and the new handler needs to be invoked
 static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t size) {
   for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
     if (!mi_try_new_handler(size)) return NULL;
     if (size > MI_MAX_ALLOC_SIZE) break; // call try_new_handler at least once
-    void* const p = mi_theap_malloc(theap,size);
+    void* const p = mi_theap_malloc_new_nothrow(theap,size);
     if (p != NULL) return p;
   }
   return mi_new_fail_null();
@@ -1251,9 +1276,19 @@ static mi_decl_noinline void* mi_theap_malloc_sampled_new(mi_theap_t* theap, siz
 }
 #endif
 
+#if MI_NEW_NEEDS_ALIGN
+static mi_decl_noinline mi_decl_restrict void* mi_theap_alloc_new_aligned(mi_theap_t* theap, size_t size) {
+  void* const p = mi_theap_malloc_aligned(theap, size, MI_NEW_ALIGN);
+  return (p != NULL ? p : mi_theap_new_handler(theap, size));
+}
+#endif
+
 // Fast tail calling allocation that invokes the new handler on failure (through `mi_malloc_generic_new`)
 // (always inlined into `mi_new` as with an encoded free list the fast path can otherwise become too large to inline)
 static mi_decl_forceinline mi_decl_restrict void* mi_theap_alloc_new_inline(mi_theap_t* theap, size_t size) {
+  #if MI_NEW_NEEDS_ALIGN
+  if mi_unlikely(mi_new_needs_align(size)) { return mi_theap_alloc_new_aligned(theap, size); }
+  #endif
   // fast path for small objects
   #if MI_THEAP_INITASNULL
   if mi_likely(theap!=NULL && size <= MI_SMALL_SIZE_MAX)
@@ -1309,11 +1344,11 @@ mi_decl_nodiscard mi_decl_restrict void* mi_heap_alloc_new_n(mi_heap_t* heap, si
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_theap_alloc_new_nothrow(mi_theap_t* theap, size_t size) mi_attr_noexcept {
-  return mi_theap_malloc(theap,size);
+  return mi_theap_malloc_new_nothrow(theap,size);
 }
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_nothrow(size_t size) mi_attr_noexcept {
-  return mi_malloc(size);
+  return mi_theap_malloc_new_nothrow(_mi_theap_default(),size);
 }
 
 static mi_decl_noinline void* mi_try_new_aligned(size_t size, size_t alignment) {
@@ -1340,14 +1375,14 @@ static mi_decl_noinline void* mi_try_new_realloc(void* p, size_t newsize) {
   for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
     if (!mi_try_new_handler(newsize)) return NULL;
     if (newsize > MI_MAX_ALLOC_SIZE) break;
-    void* const q = mi_realloc(p,newsize);
+    void* const q = mi_realloc_new_nothrow(p,newsize);
     if (q != NULL) return q;
   }
   return mi_new_fail_null();
 }
 
 mi_decl_nodiscard void* mi_new_realloc(void* p, size_t newsize) {
-  void* q = mi_realloc(p, newsize);
+  void* q = mi_realloc_new_nothrow(p, newsize);
   if (q == NULL) return mi_try_new_realloc(p,newsize);
   return q;
 }

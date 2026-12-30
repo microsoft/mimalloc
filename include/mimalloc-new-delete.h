@@ -37,15 +37,33 @@ terms of the MIT license. A copy of the license can be found in the file
   void operator delete  (void* p, const std::nothrow_t&) noexcept { mi_free(p); }
   void operator delete[](void* p, const std::nothrow_t&) noexcept { mi_free(p); }
 
+  #if defined(__STDCPP_DEFAULT_NEW_ALIGNMENT__) && (__STDCPP_DEFAULT_NEW_ALIGNMENT__ > MI_NEW_ALIGN)
+  // compiled with a larger default `new` alignment than `mi_new` guarantees (e.g. `-faligned-new=32`)
+  #define mi_new_default_align  __STDCPP_DEFAULT_NEW_ALIGNMENT__
+  #endif
+
+  #ifdef mi_new_default_align
+  mi_decl_new(n) void* operator new(std::size_t n) noexcept(false)   { return mi_new_aligned(n, mi_new_default_align); }
+  mi_decl_new(n) void* operator new[](std::size_t n) noexcept(false) { return mi_new_aligned(n, mi_new_default_align); }
+
+  mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
+  mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
+  #else
   mi_decl_new(n) void* operator new(std::size_t n) noexcept(false)   { return mi_new(n); }
   mi_decl_new(n) void* operator new[](std::size_t n) noexcept(false) { return mi_new(n); }
 
   mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_nothrow(n); }
   mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_nothrow(n); }
+  #endif
 
   #if (__cplusplus >= 201402L || (defined(_MSC_VER) && _MSC_VER >= 1916))
+  #ifdef mi_new_default_align
+  void operator delete  (void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
+  void operator delete[](void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
+  #else
   void operator delete  (void* p, std::size_t n) noexcept { mi_free_sized(p,n); };
   void operator delete[](void* p, std::size_t n) noexcept { mi_free_sized(p,n); };
+  #endif
   #endif
 
   #if (__cplusplus > 201402L && defined(__cpp_aligned_new))
