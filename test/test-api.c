@@ -1128,7 +1128,7 @@ int main(void) {
       result = true;
     }
   }
-  #if !defined(MI_NO_CXX_NEW_HANDLER)
+  #if !defined(MI_NO_CXX_NEW_HANDLER)  // otherwise the new handler is never called
   CHECK_BODY("c++ new-handler aligned") {  // the retry uses the default theap that the new handler has set
     static int called = 0;
     const size_t arena_size = mi_arena_min_size();
@@ -1148,6 +1148,7 @@ int main(void) {
       mi_heap_destroy(heap);
     }
   }
+  #endif
   #if !MI_DEBUG && !MI_SECURE  // where an invalid heap aborts
   CHECK_BODY("stl_heap_allocator_aligned_null_heap") {  // the heap is NULL if `mi_heap_new` failed: the retry should not use the main heap
     struct alignas(64) aligned_t { char c[64]; };
@@ -1157,10 +1158,10 @@ int main(void) {
     std::set_new_handler(prev);
   }
   #endif
-  #endif
   CHECK_BODY("stl_allocator_aligned_too_large") {
     struct alignas(256) aligned_t { char c[256]; };
     int thrown = 0;
+    // `+ 2` as then `count*sizeof(aligned_t)` wraps around to the size of a single element
     try { (void)mi_stl_allocator<aligned_t>().allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
     try { (void)mi_heap_stl_allocator<aligned_t>(mi_heap_main()).allocate(SIZE_MAX/sizeof(aligned_t) + 2); } catch(const std::bad_alloc&) { thrown++; }
     result = (thrown == 2);
