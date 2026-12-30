@@ -1148,6 +1148,15 @@ int main(void) {
       mi_heap_destroy(heap);
     }
   }
+  #if !MI_DEBUG && !MI_SECURE  // where an invalid heap aborts
+  CHECK_BODY("stl_heap_allocator_aligned_null_heap") {  // the heap is NULL if `mi_heap_new` failed: the retry should not use the main heap
+    struct alignas(64) aligned_t { char c[64]; };
+    const std::new_handler prev = std::set_new_handler([]{ });  // returns, as if it released memory
+    result = false;
+    try { (void)mi_heap_destroy_stl_allocator<aligned_t>((mi_heap_t*)NULL).allocate(1); } catch(const std::bad_alloc&) { result = true; }
+    std::set_new_handler(prev);
+  }
+  #endif
   #endif
   CHECK_BODY("stl_allocator_aligned_too_large") {
     struct alignas(256) aligned_t { char c[256]; };

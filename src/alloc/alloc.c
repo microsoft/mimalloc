@@ -1316,12 +1316,11 @@ mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_nothrow(size_
   return mi_malloc(size);
 }
 
-// `heap` is NULL for the default theap (which is read again on every try as the new handler can change it)
-static mi_decl_noinline void* mi_try_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) {
+static mi_decl_noinline void* mi_try_new_aligned(size_t size, size_t alignment) {
   for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
     if (!mi_try_new_handler(size)) return NULL;
     if (!mi_alignment_is_valid(alignment) || size > MI_MAX_ALLOC_SIZE) break;
-    void* const p = (heap==NULL ? mi_malloc_aligned(size,alignment) : mi_heap_malloc_aligned(heap,size,alignment));
+    void* const p = mi_malloc_aligned(size,alignment);
     if (p != NULL) return p;
   }
   return mi_new_fail_null();
@@ -1329,13 +1328,24 @@ static mi_decl_noinline void* mi_try_new_aligned(mi_heap_t* heap, size_t size, s
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_aligned(size_t size, size_t alignment) {
   void* p = mi_malloc_aligned(size, alignment);
-  if mi_unlikely(p==NULL) return mi_try_new_aligned(NULL,size,alignment);
+  if mi_unlikely(p==NULL) return mi_try_new_aligned(size,alignment);
   return p;
+}
+
+// Retry in the given `heap`. This is NULL if `mi_heap_new` failed, which should not become the default heap.
+static mi_decl_noinline void* mi_heap_try_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) {
+  for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
+    if (!mi_try_new_handler(size)) return NULL;
+    if (!mi_alignment_is_valid(alignment) || size > MI_MAX_ALLOC_SIZE) break;
+    void* const p = mi_heap_malloc_aligned(heap,size,alignment);
+    if (p != NULL) return p;
+  }
+  return mi_new_fail_null();
 }
 
 mi_decl_nodiscard mi_decl_restrict void* mi_heap_alloc_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) {
   void* p = mi_theap_malloc_aligned(_mi_heap_theap(heap), size, alignment);
-  if mi_unlikely(p==NULL) return mi_try_new_aligned(heap,size,alignment);
+  if mi_unlikely(p==NULL) return mi_heap_try_new_aligned(heap,size,alignment);
   return p;
 }
 
