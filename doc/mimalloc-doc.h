@@ -2245,13 +2245,15 @@ void mi_free_size_aligned(void* p, size_t size, size_t alignment);
 ///        directly and catches `std::bad_alloc` must be compiled with `/EHs` instead
 ///        of the default `/EHsc`, as `/EHsc` assumes `extern "C"` functions never throw.
 ///
-///  Note: the `mi_new` functions return memory aligned to #MI_NEW_ALIGN (16) (even if mimalloc is built with a smaller `MI_MAX_ALIGN_SIZE` (16 by default)).
+///  Note: the `mi_new` functions return memory aligned to #MI_NEW_ALIGN (16) for sizes of at least #MI_NEW_ALIGN
+///        (even if mimalloc is built with a smaller `MI_MAX_ALIGN_SIZE` (16 by default)), and to the largest
+///        power of two not exceeding the size for smaller sizes. Use mi_new_aligned() for larger alignments.
 ///        The `mimalloc-new-delete.h` header uses aligned allocation if the
 ///        default C++ `new` alignment (`__STDCPP_DEFAULT_NEW_ALIGNMENT__`) is larger.
 ///
 /// \{
 
-/// The alignment guaranteed by the `mi_new` functions for sizes that are a multiple of it.
+/// The alignment guaranteed by the `mi_new` functions for sizes of at least `MI_NEW_ALIGN`.
 #define MI_NEW_ALIGN  16
 
 /// like mi_malloc(), but when out of memory, use `std::get_new_handler` and raise `std::bad_alloc` exception on failure.

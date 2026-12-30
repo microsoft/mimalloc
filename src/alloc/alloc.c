@@ -1230,13 +1230,13 @@ static mi_decl_noinline mi_decl_restrict void* mi_try_new_handler_null(void) {
   return mi_new_fail_null();
 }
 
-// `new` must return `MI_NEW_ALIGN` aligned memory for any object of the requested size, but
-// regular blocks are only `MI_MAX_ALIGN_SIZE` aligned (which can be smaller, e.g. for Koka)
+// `new` must return memory aligned for any object of the requested size, and `new[]` for any object no larger
+// than the requested size; regular blocks are only `MI_MAX_ALIGN_SIZE` aligned (which can be smaller)
 #define MI_NEW_NEEDS_ALIGN  (MI_MAX_ALIGN_SIZE < MI_NEW_ALIGN)
 
 #if MI_NEW_NEEDS_ALIGN
 static inline bool mi_new_needs_align(size_t size) {
-  return (size != 0 && (size % (2*MI_MAX_ALIGN_SIZE)) == 0);  // only then can an object of this size require more than `MI_MAX_ALIGN_SIZE`
+  return (size >= 2*MI_MAX_ALIGN_SIZE);  // only then can an object of (at most) this size require more than `MI_MAX_ALIGN_SIZE`
 }
 #endif
 

@@ -385,13 +385,12 @@ int main(void) {
     result = true;
   };
 
-  CHECK_BODY("new-aligned") {  // `new` must be `MI_NEW_ALIGN` aligned for sizes that are a multiple of it (even if `MI_MAX_ALIGN_SIZE` is smaller)
+  CHECK_BODY("new-aligned") {  // `new` must be `MI_NEW_ALIGN` aligned for sizes of at least `MI_NEW_ALIGN` (even if `MI_MAX_ALIGN_SIZE` is smaller)
     bool ok = true;
-    for (size_t n = 1; n < 20000 && ok; n += 1 + n/8) {
-      const size_t size = n*MI_NEW_ALIGN;
+    for (size_t size = MI_NEW_ALIGN; size < 20000*MI_NEW_ALIGN && ok; size += 1 + size/8) {
       void* p[5];
       p[0] = mi_new(size);
-      p[1] = mi_new_n(n, MI_NEW_ALIGN);
+      p[1] = mi_new_n(1, size);
       p[2] = mi_new_nothrow(size);
       p[3] = mi_heap_alloc_new(mi_heap_main(), size);
       p[4] = mi_new_realloc(mi_new(size/2 + 8), size);
