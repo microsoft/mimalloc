@@ -113,6 +113,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 #include <stddef.h>     // size_t, wchar_t
 #include <stdbool.h>    // bool
+#include <stdint.h>     // SIZE_MAX
 #include <assert.h>     // inline assertions
 
 #ifdef __cplusplus
@@ -706,6 +707,10 @@ static inline mi_decl_restrict void* mi_malloc_csize(size_t size) mi_attr_noexce
 }
 static inline mi_decl_restrict void* mi_zalloc_csize(size_t size) mi_attr_noexcept {
   if (size <= MI_SMALL_SIZE_MAX) { return mi_wzalloc_small(mi_wsize_from_size(size)); } else { return mi_zalloc(size); }
+}
+static inline mi_decl_restrict void* mi_calloc_csize(size_t count, size_t size) mi_attr_noexcept {
+  const size_t nsize = (size!=0 && count > (SIZE_MAX/size) ? SIZE_MAX : count*size);
+  return mi_zalloc_csize(nsize);
 }
 static inline mi_decl_restrict void* mi_theap_malloc_csize(mi_theap_t* theap, size_t size) mi_attr_noexcept {
   assert(theap!=NULL);

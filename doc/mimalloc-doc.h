@@ -488,6 +488,17 @@ void* mi_malloc_csize(size_t size);
 
 void* mi_zalloc_csize(size_t size);
 
+/// @brief __v3__: Allocate a zero-initialized array of \a count elements of a constant \a size.
+/// @param count The number of elements.
+/// @param size A (compile-time) constant size of each element.
+/// @return A pointer to a zero-initialized block of \a count * \a size bytes,
+/// or \a NULL if out of memory or if \a count * \a size overflows.
+/// When both \a count and \a size are constant, the overflow check is eliminated at compile time.
+/// Free with mi_free_csize() using \a count * \a size as the size.
+/// @see mi_zalloc_csize()
+/// @see mi_calloc()
+void* mi_calloc_csize(size_t count, size_t size);
+
 void* mi_theap_malloc_csize(mi_theap_t* theap, size_t size);
 
 void* mi_theap_zalloc_csize(mi_theap_t* theap, size_t size);
