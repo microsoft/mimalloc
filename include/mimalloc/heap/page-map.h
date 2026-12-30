@@ -36,7 +36,12 @@ mi_page_t*    _mi_safe_ptr_page(const void* p);
 // the page-map needs 48-(16+13) = 19 bits => 2^19 sub map pointers = 2^22 bytes = 4 MiB reserved size.
 #define MI_PAGE_MAP_SUB_SHIFT     (13)
 #define MI_PAGE_MAP_SUB_COUNT     (MI_ZU(1) << MI_PAGE_MAP_SUB_SHIFT)
-#define MI_PAGE_MAP_SHIFT         (MI_MAX_VABITS - MI_PAGE_MAP_SUB_SHIFT - MI_ARENA_SLICE_SHIFT)
+#if MI_PAGE_MAP_ALLOW_TOPDOWN
+#define MI_PAGE_MAP_VABITS        (MI_MAX_VABITS + 1)   // both the low and high `MI_MAX_VABITS` of the address space
+#else
+#define MI_PAGE_MAP_VABITS        (MI_MAX_VABITS)
+#endif
+#define MI_PAGE_MAP_SHIFT         (MI_PAGE_MAP_VABITS - MI_PAGE_MAP_SUB_SHIFT - MI_ARENA_SLICE_SHIFT)
 
 // The page map pointer is stored in the sealed-once process data (see `mi_process_get_sealed_once`), and
 // the committed entry count in the sealed process data (see `mi_process_get_sealed`).
@@ -53,14 +58,23 @@ typedef struct mi_page_map_s {
   _Atomic(mi_ptr_signed(mi_page_submap_t)) submaps[MI_ZU(1) << MI_PAGE_MAP_SHIFT];  // maximal bound: only the reserved count is allocated (and `sizeof` is not used)
 } mi_page_map_t;
 
+// return submap index of a slice; with `MI_PAGE_MAP_ALLOW_TOPDOWN` addresses in the high `MI_MAX_VABITS`
+// wrap around to the top of the page map (growing down) (see `page-map.c:mi_page_map_is_canonical`)
+static inline size_t mi_page_map_slice_index(size_t slice, size_t* sub_idx) {
+  if (sub_idx != NULL) { *sub_idx = slice % MI_PAGE_MAP_SUB_COUNT; }
+  #if MI_PAGE_MAP_ALLOW_TOPDOWN
+  return ((slice / MI_PAGE_MAP_SUB_COUNT) % (MI_ZU(1) << MI_PAGE_MAP_SHIFT));
+  #else
+  return (slice / MI_PAGE_MAP_SUB_COUNT);
+  #endif
+}
+
 // return submap index for looking up a (user) pointer
 static inline size_t mi_page_map_index(const void* p, size_t* sub_idx) {
   #if MI_CHERI
   if (!__builtin_cheri_tag_get(p)) { p = NULL; }  // treat untagged pointers as NULL
   #endif
-  const size_t u = (size_t)(mi_addr(p) / MI_ARENA_SLICE_SIZE);
-  if (sub_idx != NULL) { *sub_idx = u % MI_PAGE_MAP_SUB_COUNT; }
-  return (u / MI_PAGE_MAP_SUB_COUNT);
+  return mi_page_map_slice_index((size_t)(mi_addr(p) / MI_ARENA_SLICE_SIZE), sub_idx);
 }
 
 // The page map is stored without memory tag in the sealed-once process data (see `mi_meta_load`)

@@ -77,6 +77,9 @@ static inline mi_addr_t mi_keyed_mac_fast(mi_addr_t value, mi_addr_t salt);
 #if MI_MAX_VABITS > MI_PAC_ADDR_BITS
 #error "signed pointers (MI_PAC) require at most 48-bit virtual addresses"
 #endif
+#if MI_PAGE_MAP_ALLOW_TOPDOWN
+#error "signed pointers (MI_PAC) require user addresses in the lower half (and cannot be used with MI_PAGE_MAP_ALLOW_TOPDOWN)"
+#endif
 
 // Move the memory tag into the low bits (and back)
 static inline mi_addr_t mi_ptr_pac_untag(const void* p) {

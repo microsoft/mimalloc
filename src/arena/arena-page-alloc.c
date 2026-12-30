@@ -992,7 +992,7 @@ bool _mi_arenas_page_try_extend(mi_page_t* page, size_t block_size, size_t reser
 void _mi_arenas_page_free_prim(mi_page_t* page) {
   mi_assert_internal(_mi_page_qsbr_is_clear(page));
   mi_assert_internal(mi_is_aligned(mi_page_slice_start(page), MI_PAGE_ALIGN));
-  mi_assert_internal(mi_ptr_page(mi_page_start(page))==page);
+  mi_assert_internal(!mi_is_in_heap_region(mi_page_start(page)) || mi_ptr_page(mi_page_start(page))==page);  // not registered if `_mi_page_map_register` failed
   mi_assert_internal(mi_page_is_owned(page));
   mi_assert_internal(mi_page_all_free(page));
   mi_assert_internal(page->next==NULL && page->prev==NULL);

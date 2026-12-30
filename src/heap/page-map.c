@@ -111,6 +111,9 @@ mi_decl_nodiscard static bool mi_page_map_ensure_committed(mi_page_map_t* pmap, 
 
 // initialize the page map
 static bool mi_page_map_init_once(void) {
+  #if MI_PAGE_MAP_ALLOW_TOPDOWN
+  const size_t vbits = MI_PAGE_MAP_VABITS;  // reserve the full page map as upper half addresses wrap around to its top
+  #else
   size_t vbits = (size_t)mi_option_get_clamp(mi_option_max_vabits, 0, MI_MAX_VABITS);
   if (vbits == 0) {
     vbits = _mi_os_virtual_address_bits();
@@ -127,9 +130,10 @@ static bool mi_page_map_init_once(void) {
   if (vbits > MI_MAX_VABITS) {    // limit page map size even if more virtual addresses are available
     vbits = MI_MAX_VABITS;
   }
+  #endif
 
   // Allocate the page map and commit bits
-  mi_assert(MI_MAX_VABITS >= vbits);
+  mi_assert(MI_PAGE_MAP_VABITS >= vbits);
   mi_assert(MI_MIN_VABITS <= vbits);
   const size_t reserve_count    = (MI_ZU(1) << (vbits - MI_PAGE_MAP_SUB_SHIFT - MI_ARENA_SLICE_SHIFT));
   const size_t os_page_size  = _mi_os_page_size();
@@ -345,8 +349,23 @@ bool _mi_page_map_resize(mi_page_t* page, size_t new_size) {
   const size_t new_end = mi_page_map_end_slice(page, new_size);
   if (new_end == old_end) return true;
   const size_t start = mi_min(old_end,new_end);
-  return mi_page_map_set_range(mi_page_map(), (new_end > old_end ? page : NULL),
-                               start / MI_PAGE_MAP_SUB_COUNT, start % MI_PAGE_MAP_SUB_COUNT, mi_max(old_end,new_end) - start);
+  size_t sub_idx;
+  const size_t idx = mi_page_map_slice_index(start, &sub_idx);
+  return mi_page_map_set_range(mi_page_map(), (new_end > old_end ? page : NULL), idx, sub_idx, mi_max(old_end,new_end) - start);
+}
+
+// With an upper half, only addresses in the low or high `MI_MAX_VABITS` (i.e. sign extended from bit `MI_MAX_VABITS`) map one-to-one into the page map
+static bool mi_page_map_is_canonical(const void* p) {
+  #if MI_PAGE_MAP_ALLOW_TOPDOWN
+  const mi_addr_t half = (MI_ADDR(1) << MI_MAX_VABITS);
+  if mi_unlikely(((mi_addr(p) + half) >> MI_PAGE_MAP_VABITS) != 0) {
+    _mi_error_message(ENOMEM, "unable to register a non-canonical address in the page map (%p)\n", p);
+    return false;
+  }
+  #else
+  MI_UNUSED(p);
+  #endif
+  return true;
 }
 
 bool _mi_page_map_register(mi_page_t* page) {
@@ -359,6 +378,7 @@ bool _mi_page_map_register(mi_page_t* page) {
     pmap = mi_page_map();
   }
   mi_assert(pmap!=NULL);
+  if (!mi_page_map_is_canonical(mi_page_start(page))) return false;
   size_t   slice_count;
   size_t   sub_idx;
   const size_t idx = mi_page_map_get_idx(page, &sub_idx, &slice_count);

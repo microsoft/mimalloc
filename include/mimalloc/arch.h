@@ -256,10 +256,25 @@ static inline void* mi_ptr_unpack(const void* auth, mi_addr_tagged_t addrt) {
 #define __LZCNT__  1
 #endif
 
+// Allow user memory in the top `MI_MAX_VABITS` of the address space as well (mapped top-down, like on illumos and Solaris);
+// such addresses wrap around to the top of the page map (see `heap/page-map.h:mi_page_map_slice_index`)
+#if !defined(MI_PAGE_MAP_ALLOW_TOPDOWN)
+#if defined(__sun) && (MI_INTPTR_SIZE > 4)
+#define MI_PAGE_MAP_ALLOW_TOPDOWN  1
+#else
+#define MI_PAGE_MAP_ALLOW_TOPDOWN  0
+#endif
+#endif
+#if MI_PAGE_MAP_ALLOW_TOPDOWN && (MI_INTPTR_SIZE <= 4)
+#error "MI_PAGE_MAP_ALLOW_TOPDOWN is only supported on 64-bit (or higher) systems"
+#endif
+
 // maximum virtual address bits in a user-space pointer
 #if MI_DEFAULT_VIRTUAL_ADDRESS_BITS > 0
 #define MI_MAX_VABITS     MI_DEFAULT_VIRTUAL_ADDRESS_BITS
 #elif MI_ARCH_X64 && (MI_INTPTR_SIZE > 4)   // not on x32
+#define MI_MAX_VABITS     (47)
+#elif defined(__APPLE__) && MI_ARCH_ARM64 && (MI_INTPTR_SIZE > 4)  // not on arm64_32; user space ends below 128 TiB (`MACH_VM_MAX_ADDRESS`)
 #define MI_MAX_VABITS     (47)
 #elif MI_INTPTR_SIZE > 4
 #define MI_MAX_VABITS     (48)
