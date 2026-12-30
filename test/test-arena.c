@@ -379,7 +379,7 @@ static bool test_singleton_align_offset(mi_theap_t* theap, bool arena) {
 }
 
 static bool test_arena_huge_aligned(void) {
-  const size_t arena_size = 64 * MI_MiB;
+  const size_t arena_size = test_arena_size();
   mi_arena_id_t arena_id;
   if (mi_reserve_os_memory_ex(arena_size, false, false, true, &arena_id) != 0) return false;
   mi_heap_t* heap = mi_heap_new_in_arena(arena_id);

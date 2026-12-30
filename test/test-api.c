@@ -78,7 +78,7 @@ static bool realloc_reserve_on_thread(void) {  // a non-huge cross-thread reallo
   mi_free(mi_heap_malloc(realloc_reserve_heap, 8));  // initialize the theap
   mi_stats_t_decl(stats0);
   mi_stats_get(&stats0);
-  uint8_t* q = (uint8_t*)mi_heap_realloc(realloc_reserve_heap, fresh_realloc_block, 48*1024);
+  uint8_t* q = (uint8_t*)mi_heap_realloc(realloc_reserve_heap, fresh_realloc_block, MI_LARGE_MAX_OBJ_SIZE);
   mi_stats_t_decl(stats1);
   mi_stats_get(&stats1);
   if (q == NULL) return false;
@@ -738,7 +738,7 @@ int main(void) {
     const size_t reserve = (mi_arena_max_object_size()/2 < 16*MI_MiB ? mi_arena_max_object_size()/2 : 16*MI_MiB);  // fits in an arena
     const size_t huge = reserve/2;
     mi_arena_id_t arena_id = NULL;
-    result = (0 == mi_reserve_os_memory_ex(64*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    result = (0 == mi_reserve_os_memory_ex(test_arena_size(), false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
     for (int i = 0; i < 2 && result; i++) {
       mi_heap_t* const heap = (i == 0 ? mi_heap_new() : mi_heap_new_in_arena(arena_id));  // the OS is not allowed in an exclusive arena
       uint8_t* const p = (heap != NULL ? (uint8_t*)mi_heap_malloc_reserve(heap, 1000, reserve) : NULL);
@@ -797,9 +797,13 @@ int main(void) {
     #endif
     result = result && (mi_expand(p, 8) == p);  // a reserved block can be freed by `mi_free_small`
     if (p != NULL) { mi_free_sized(p, 8); }
-    uint8_t* const r = (uint8_t*)mi_malloc(32*MI_KiB);  // not in a small page
-    result = result && (r != NULL && mi_expand(r, 8) == NULL && mi_expand(r, 16*MI_KiB) == r);
+    mi_heap_t* const heap = mi_heap_new();
+    mi_theap_t* const theap = (heap == NULL ? NULL : mi_heap_get_theap(heap));
+    if (theap != NULL) { mi_theap_guarded_set_sample_rate(theap, 0, 0); }  // a guarded block can be a singleton (which can be freed by `mi_free_small`)
+    uint8_t* const r = (theap == NULL ? NULL : (uint8_t*)mi_theap_malloc(theap, 2*MI_SMALL_MAX_OBJ_SIZE));  // not in a small page
+    result = result && (r != NULL && mi_expand(r, 8) == NULL && mi_expand(r, MI_SMALL_MAX_OBJ_SIZE) == r);
     mi_free(r);
+    if (heap != NULL) { mi_heap_delete(heap); }
   };
 
   CHECK_BODY("realloc-grow-shrink") {  // interleaved blocks grow and shrink between small, arena, OS reserved, extended, and remapped memory
@@ -1134,17 +1138,17 @@ int main(void) {
   #endif
 
   CHECK_BODY("stats-json-exact-buffer") {  // the output fits exactly in a buffer of its length + 1
-    // (the process info in the output can change between calls so we retry until the length is the same)
+    // (allocate the buffer up front as allocations change the statistics, and retry as the process info can change between calls)
+    char* const json = mi_stats_get_json(0, NULL);
+    const size_t bufsize = (json == NULL ? 0 : 2*strlen(json));
+    mi_free(json);
+    char* const buf = (char*)mi_malloc(bufsize);
     bool exact = false;
-    for (int i = 0; i < 100 && !exact; i++) {
-      char* json = mi_stats_get_json(0, NULL);
-      if (json == NULL) break;
-      const size_t len = strlen(json);
-      char* buf = (char*)mi_malloc(len + 1);
-      exact = (buf != NULL && mi_stats_get_json(len + 1, buf) == buf && strlen(buf) == len);
-      mi_free(buf);
-      mi_free(json);
+    for (int i = 0; i < 100 && !exact && buf != NULL && mi_stats_get_json(bufsize, buf) == buf; i++) {
+      const size_t len = strlen(buf);
+      exact = (mi_stats_get_json(len + 1, buf) == buf && strlen(buf) == len);
     }
+    mi_free(buf);
     result = exact;
   }
 
@@ -1364,7 +1368,7 @@ bool test_theap2(void) {
 
 bool test_theap_arena_destroy(void) {
   mi_arena_id_t arena_id = NULL;
-  if (mi_reserve_os_memory_ex(64 * 1024 * 1024, true, false, true, &arena_id) != 0) {
+  if (mi_reserve_os_memory_ex(test_arena_size(), true, false, true, &arena_id) != 0) {
     return false;
   }
   mi_theap_t* theap = mi_theap_new_ex(0, true, arena_id);
@@ -1377,7 +1381,7 @@ bool test_theap_arena_destroy(void) {
 
 bool test_theap_arena_delete(void) {
   mi_arena_id_t arena_id = NULL;
-  if (mi_reserve_os_memory_ex(64 * 1024 * 1024, true, false, true, &arena_id) != 0) {
+  if (mi_reserve_os_memory_ex(test_arena_size(), true, false, true, &arena_id) != 0) {
     return false;
   }
   mi_theap_t* theap = mi_theap_new_ex(0, true, arena_id);

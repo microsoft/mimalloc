@@ -808,11 +808,23 @@ static inline mi_page_codec_t mi_page_codec(const mi_page_t* page) {
 // the memory tag of the next block (at `MI_PTR_MEMTAG_MASK`, as the page start has tag 0) and we use a smaller
 // offset to keep a longer MAC (pages with more than one block are at most `MI_LARGE_PAGE_SIZE`). Without memory
 // tagging we use a 32-bit offset as that gives the best codegen (as the mask folds into the add, e.g. `uxtw` on arm64).
-#define MI_BLOCK_OFS_BITS  (MI_PTR_MEMTAG_MASK==0 ? 32 : 24)
+#if MI_MTE
+#define MI_BLOCK_OFS_BITS  24
+#else
+#define MI_BLOCK_OFS_BITS  32
+#endif
 #define MI_BLOCK_OFS_MASK  (MI_PTR_MEMTAG_MASK | ((MI_ADDR(1) << MI_BLOCK_OFS_BITS) - 1))
 #define MI_BLOCK_OFS_NULL  ((MI_ADDR(1) << MI_BLOCK_OFS_BITS) - 1)   // odd, so never a block offset
 
-#if MI_LARGE_PAGE_SIZE >= (1UL<<24)
+// The offset is relative to the link address `baddr` (as a signed 32-bit value) such that decoding does not
+// need the page start (but with memory tagging or CHERI we need the page start for the tag or capability).
+#if !MI_MTE && !MI_CHERI
+#define MI_BLOCK_OFS_RELATIVE  1
+#else
+#define MI_BLOCK_OFS_RELATIVE  0
+#endif
+
+#if MI_LARGE_PAGE_SIZE > (1ULL << (MI_BLOCK_OFS_BITS - MI_BLOCK_OFS_RELATIVE))
 #error "the block offsets in a page with multiple blocks must fit in a free list link (see MI_BLOCK_OFS_BITS)"
 #endif
 
@@ -834,14 +846,6 @@ static inline mi_addr_t mi_ptr_mac(const mi_page_codec_t* codec, mi_addr_t baddr
 static inline mi_addr_t mi_ptr_ofs_key(const mi_page_codec_t* codec) {
   return mi_rotl(codec->keys[0], 32);
 }
-#endif
-
-// The offset is relative to the link address `baddr` (as a signed 32-bit value) such that decoding does not
-// need the page start (but with memory tagging or CHERI we need the page start for the tag or capability).
-#if !MI_MTE && !MI_CHERI
-#define MI_BLOCK_OFS_RELATIVE  1
-#else
-#define MI_BLOCK_OFS_RELATIVE  0
 #endif
 
 // Encode a pointer `p` (in the page, or NULL) to be stored at address `baddr`

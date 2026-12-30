@@ -853,8 +853,8 @@ static void mi_process_init_once(void) {
   __mi_thread_id_helper = NULL;
   #endif
   _mi_verbose_message("process init: 0x%zx\n", _mi_thread_id());
-  #if MI_SIZE_BITS >= 64
-  mi_assert_internal(sizeof(mi_theap_t) <= MI_SMALL_MAX_OBJ_SIZE);  // so theap records are allocated in small pages (on 32-bit they use medium pages)
+  #if MI_SIZE_BITS >= 64 && MI_ARENA_SLICE_SHIFT >= 16
+  mi_assert_internal(sizeof(mi_theap_t) <= MI_SMALL_MAX_OBJ_SIZE);  // so theap records are allocated in small pages (with smaller slices, e.g. on 32-bit, they use medium pages)
   #endif
 
   _mi_detect_cpu_features();

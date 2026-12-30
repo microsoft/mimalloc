@@ -10,6 +10,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #include <stdbool.h>
 #include <stdio.h>
 #include <errno.h>
+#include "mimalloc.h"
 
 // ---------------------------------------------------------------------------
 // Test macros: CHECK(name,predicate) and CHECK_BODY(name,body)
@@ -68,6 +69,11 @@ static inline int print_test_summary(void)
   if (skipped > 0) { fprintf(stderr, "skipped  : %i\n", skipped); }
   fprintf(stderr, "\n");
   return failed;
+}
+
+// Size of an exclusive test arena: 64 MiB (or the minimal arena size if that is larger, e.g. with large slices)
+static inline size_t test_arena_size(void) {
+  return (mi_arena_min_size() > 64*1024*1024 ? mi_arena_min_size() : 64*1024*1024);
 }
 
 #endif // TESTHELPER_H_

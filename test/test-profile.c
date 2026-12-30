@@ -40,7 +40,7 @@ static inline my_profiler_t* downcast( mi_profiler_t* prof ) {
 // We store ptr in user_data so on_free can verify the round-trip.
 
 #define TEST_THRESHOLD (16 * 1024)
-#define TEST_NONHUGE_SIZE (MI_LARGE_MAX_OBJ_SIZE/2)  // not huge (also on 32-bit) but at least TEST_THRESHOLD so always sampled
+#define TEST_NONHUGE_SIZE (MI_LARGE_MAX_OBJ_SIZE/2 >= TEST_THRESHOLD ? MI_LARGE_MAX_OBJ_SIZE/2 : MI_LARGE_MAX_OBJ_SIZE)  // not huge but at least TEST_THRESHOLD so always sampled
 
 static mi_heap_t* observed_heap;
 static uint64_t observed_heap_allocs;
@@ -548,7 +548,7 @@ static bool reentry_worker(void) {
 static void test_profiler_reentry(void) {
   CHECK_THREADS_BODY("profiler: on_alloc and on_snapshot can allocate in a fresh heap of the profiler") {
     mi_profile(NULL);
-    result = (mi_reserve_os_memory_ex(64 * 1024 * 1024, false, false, true, &reentry_arena) == 0) && mi_profile(&reentry_profiler);
+    result = (mi_reserve_os_memory_ex(test_arena_size(), false, false, true, &reentry_arena) == 0) && mi_profile(&reentry_profiler);
     mi_profiler_start(&reentry_profiler);
     result = result && mi_run_on_thread(&reentry_worker);
     mi_profiler_stop(&reentry_profiler);

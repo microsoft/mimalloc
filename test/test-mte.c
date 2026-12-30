@@ -136,7 +136,7 @@ int main(void) {
   CHECK("thread-use-after-free", faults(&thread_fault));
   CHECK_BODY("reserve-grow-tagged") {
     mi_arena_id_t arena_id = NULL;
-    mi_heap_t* const heap = (mi_reserve_os_memory_ex(64*1024*1024, false, false, true /* exclusive */, &arena_id) == 0 ? mi_heap_new_in_arena(arena_id) : NULL);
+    mi_heap_t* const heap = (mi_reserve_os_memory_ex(test_arena_size(), false, false, true /* exclusive */, &arena_id) == 0 ? mi_heap_new_in_arena(arena_id) : NULL);
     result = (heap != NULL && reserve_grow_tagged(mi_heap_main()) && reserve_grow_tagged(heap));
     if (heap != NULL) { mi_heap_delete(heap); }
   };
