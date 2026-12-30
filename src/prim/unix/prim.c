@@ -448,8 +448,10 @@ int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
     // decommit on macOS: use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
     err = unix_madvise(start, size, MADV_FREE_REUSABLE);
     if (err) { err = unix_madvise(start, size, MADV_DONTNEED); }
-  #elif defined(__sun) && defined(MADV_FREE)
-    // on Solaris, MADV_DONTNEED can page the memory out while MADV_FREE releases it immediately (issue #1570)
+  #elif (defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__sun) || defined(__HAIKU__)) && defined(MADV_FREE)
+    // on BSD's and Solaris, MADV_DONTNEED only deactivates the pages (or even pages them out on Solaris), while MADV_FREE
+    // releases the pages immediately (on OpenBSD, NetBSD, and Solaris) or lazily without paging out (on FreeBSD and DragonFly).
+    // On Haiku, MADV_DONTNEED is a no-op while MADV_FREE releases the pages immediately.
     err = unix_madvise(start, size, MADV_FREE);
   #else
     // decommit: use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
