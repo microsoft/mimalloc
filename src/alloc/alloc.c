@@ -1164,7 +1164,7 @@ static bool mi_call_new_handler(size_t size) {
 #elif defined(__cplusplus)
 static bool mi_call_new_handler(size_t size) {
   MI_UNUSED(size);
-  #if (__cplusplus >= 201103L)
+  #if (mi_cplusplus >= 201103L)  // c++11
     std::new_handler h = std::get_new_handler();
   #else
     std::new_handler h = std::set_new_handler();

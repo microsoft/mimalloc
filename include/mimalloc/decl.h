@@ -13,6 +13,8 @@ terms of the MIT license. A copy of the license can be found in the file
 #ifndef MI_DECL_H
 #define MI_DECL_H
 
+#include "../mimalloc.h"   // mi_cplusplus
+
 // --------------------------------------------------------------------------
 // Compiler defines
 // --------------------------------------------------------------------------
@@ -41,7 +43,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #define mi_decl_noinline        __attribute__((noinline))
 #define mi_decl_thread          __thread
 #define mi_decl_noreturn        __attribute__((noreturn))
-#elif __cplusplus >= 201103L    // c++11
+#elif (mi_cplusplus >= 201103L)  // c++11
 #define mi_decl_forceinline     inline
 #define mi_decl_noinline
 #define mi_decl_thread          thread_local
@@ -92,7 +94,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #if defined(__GNUC__) || defined(__clang__)
 #define mi_unlikely(x)          (__builtin_expect(!!(x),false))
 #define mi_likely(x)            (__builtin_expect(!!(x),true))
-#elif (defined(__cplusplus) && (__cplusplus >= 202002L)) || (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L)
+#elif (mi_cplusplus >= 202002L)  // c++20
 #define mi_unlikely(x)          (x) [[unlikely]]
 #define mi_likely(x)            (x) [[likely]]
 #else
@@ -102,7 +104,7 @@ terms of the MIT license. A copy of the license can be found in the file
 
 #if (defined(__GNUC__) && (__GNUC__ >= 7)) || defined(__clang__)
 #define mi_decl_maybe_unused    __attribute__((unused))
-#elif __cplusplus >= 201703L    // c++17
+#elif (mi_cplusplus >= 201703L)  // c++17
 #define mi_decl_maybe_unused    [[maybe_unused]]
 #else
 #define mi_decl_maybe_unused

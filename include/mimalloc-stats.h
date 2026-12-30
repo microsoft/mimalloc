@@ -19,7 +19,7 @@ terms of the MIT license. A copy of the license can be found in the file
 #define mi_decl_align(a)        __declspec(align(a))
 #elif defined(__GNUC__)
 #define mi_decl_align(a)        __attribute__((aligned(a)))
-#elif defined(__cplusplus) && __cplusplus >= 201103L
+#elif (mi_cplusplus >= 201103L)  // c++11
 #define mi_decl_align(a)        alignas(a)
 #else
 #define mi_decl_align(a)        _Alignas(a)

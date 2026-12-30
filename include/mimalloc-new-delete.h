@@ -56,7 +56,7 @@ terms of the MIT license. A copy of the license can be found in the file
   mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_nothrow(n); }
   #endif
 
-  #if (__cplusplus >= 201402L || (defined(_MSC_VER) && _MSC_VER >= 1916))
+  #if (mi_cplusplus >= 201402L)  // c++14
   #ifdef mi_new_default_align
   void operator delete  (void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
   void operator delete[](void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
@@ -66,7 +66,7 @@ terms of the MIT license. A copy of the license can be found in the file
   #endif
   #endif
 
-  #if (__cplusplus > 201402L && defined(__cpp_aligned_new))
+  #if (mi_cplusplus > 201402L && defined(__cpp_aligned_new))
   void operator delete  (void* p, std::align_val_t al) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
   void operator delete[](void* p, std::align_val_t al) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
   void operator delete  (void* p, std::size_t n, std::align_val_t al) noexcept { mi_free_sized_aligned(p, n, static_cast<size_t>(al)); };

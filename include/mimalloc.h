@@ -16,24 +16,24 @@ terms of the MIT license. A copy of the license can be found in the file
 
 // C++ language version (as MSVC sets `__cplusplus` to 199711L unless `/Zc:__cplusplus` is given)
 #if !defined(__cplusplus)
-  #define _mi_cplusplus   0L
+  #define mi_cplusplus   0L
 #elif defined(_MSVC_LANG)
-  #define _mi_cplusplus   _MSVC_LANG
+  #define mi_cplusplus   _MSVC_LANG
 #elif defined(_MSC_VER) && (_MSC_VER >= 1900)
-  #define _mi_cplusplus   201103L         // VS2015 before update 3
+  #define mi_cplusplus   201103L         // VS2015 before update 3
 #else
-  #define _mi_cplusplus   __cplusplus
+  #define mi_cplusplus   __cplusplus
 #endif
 
-#if (_mi_cplusplus >= 201103L)    // C++11
+#if (mi_cplusplus >= 201103L)    // C++11
   #define mi_attr_noexcept   noexcept
-#elif _mi_cplusplus >= 199711L
+#elif mi_cplusplus >= 199711L
   #define mi_attr_noexcept   throw()
 #else
   #define mi_attr_noexcept
 #endif
 
-#if (_mi_cplusplus >= 201703L)  // C++17
+#if (mi_cplusplus >= 201703L)  // C++17
   #define mi_decl_nodiscard    [[nodiscard]]
 #elif (defined(__GNUC__) && (__GNUC__ >= 4)) || defined(__clang__)  // includes clang, icc, and clang-cl
   #define mi_decl_nodiscard    __attribute__((warn_unused_result))
@@ -754,19 +754,19 @@ mi_decl_export void mi_free_small_local_nonnull(void* p) mi_attr_noexcept;
 
 #include <cstddef>     // std::size_t
 #include <cstdint>     // PTRDIFF_MAX
-#if (_mi_cplusplus >= 201103L)  // C++11
+#if (mi_cplusplus >= 201103L)  // C++11
 #include <type_traits> // std::true_type
 #include <utility>     // std::forward
 #endif
 
-#if (_mi_cplusplus >= 201703L)  // C++17
+#if (mi_cplusplus >= 201703L)  // C++17
 #define _mi_constexpr  constexpr
 #else
 #define _mi_constexpr
 #endif
 
 // Allocation size for `count` elements; saturates on overflow so the `new` wrappers throw `std::bad_alloc`
-template<class T> inline std::size_t _mi_stl_size_n(std::size_t count) {
+template<class T> inline std::size_t mi_stl_size_n(std::size_t count) {
   return (count > SIZE_MAX/sizeof(T) ? SIZE_MAX : count*sizeof(T));
 }
 
@@ -779,7 +779,7 @@ template<class T> struct _mi_stl_allocator_common {
   typedef value_type*       pointer;
   typedef value_type const* const_pointer;
 
-  #if (_mi_cplusplus >= 201103L)  // C++11
+  #if (mi_cplusplus >= 201103L)  // C++11
   using propagate_on_container_copy_assignment = std::true_type;
   using propagate_on_container_move_assignment = std::true_type;
   using propagate_on_container_swap            = std::true_type;
@@ -807,20 +807,20 @@ template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
   mi_stl_allocator  select_on_container_copy_construction() const { return *this; }
   void              deallocate(T* p, size_type) { mi_free(p); }
 
-  #if (_mi_cplusplus >= 201703L)  // C++17
+  #if (mi_cplusplus >= 201703L)  // C++17
   mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(alloc_n(count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
   mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(alloc_n(count)); }
   #endif
 
-  #if (_mi_cplusplus >= 201103L)  // C++11
+  #if (mi_cplusplus >= 201103L)  // C++11
   using is_always_equal = std::true_type;
   #endif
 
 private:
   static void* alloc_n(size_type count) {
-    const std::size_t size = _mi_stl_size_n<T>(count);
+    const std::size_t size = mi_stl_size_n<T>(count);
     if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
       return mi_new_aligned(size, alignof(T));
     }
@@ -834,7 +834,7 @@ template<class T1,class T2> bool operator==(const mi_stl_allocator<T1>& , const 
 template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const mi_stl_allocator<T2>& ) mi_attr_noexcept { return false; }
 
 
-#if (_mi_cplusplus >= 201103L)  // C++11
+#if (mi_cplusplus >= 201103L)  // C++11
 #define MI_HAS_HEAP_STL_ALLOCATOR 1
 
 #include <memory>      // std::shared_ptr
@@ -847,14 +847,14 @@ template<class T, bool _mi_destroy> struct _mi_heap_stl_allocator_common : publi
 
   _mi_heap_stl_allocator_common(mi_heap_t* hp) : heap(hp, [](mi_heap_t*) {}) {}    /* will not delete nor destroy the passed in heap */
 
-  #if (_mi_cplusplus >= 201703L)  // C++17
+  #if (mi_cplusplus >= 201703L)  // C++17
   mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(alloc_n(count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
   mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(alloc_n(count)); }
   #endif
 
-  #if (_mi_cplusplus >= 201103L)  // C++11
+  #if (mi_cplusplus >= 201103L)  // C++11
   using is_always_equal = std::false_type;
   #endif
 
@@ -874,7 +874,7 @@ protected:
 
 private:
   void* alloc_n(size_type count) {
-    const std::size_t size = _mi_stl_size_n<T>(count);
+    const std::size_t size = mi_stl_size_n<T>(count);
     if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
       return mi_heap_alloc_new_aligned(this->heap.get(), size, alignof(T));
     }
