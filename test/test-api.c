@@ -53,6 +53,7 @@ bool test_theap_arena_destroy(void);
 bool test_theap_arena_delete(void);
 bool test_stl_allocator1(void);
 bool test_stl_allocator2(void);
+bool test_stl_allocator_aligned(void);
 
 bool test_stl_theap_allocator1(void);
 bool test_stl_theap_allocator2(void);
@@ -1371,6 +1372,7 @@ int main(void) {
 
   CHECK("stl_allocator1", test_stl_allocator1());
   CHECK("stl_allocator2", test_stl_allocator2());
+  CHECK("stl_allocator_aligned", test_stl_allocator_aligned());
 
 	//CHECK("stl_theap_allocator1", test_stl_theap_allocator1());
 	//CHECK("stl_theap_allocator2", test_stl_theap_allocator2());
@@ -1456,6 +1458,38 @@ bool test_stl_allocator2(void) {
 #else
   return true;
 #endif
+}
+
+#ifdef __cplusplus
+struct alignas(256) some_aligned_struct { char data[768]; };
+
+template<class A> static bool test_stl_alloc_aligned(A alloc) {
+  std::vector<some_aligned_struct, A> vec(alloc);
+  for (int i = 0; i < 10; i++) {
+    vec.push_back(some_aligned_struct());
+    if ((uintptr_t)vec.data() % alignof(some_aligned_struct) != 0) return false;
+  }
+  #if !defined(_MSC_VER)
+  try {  // count*size overflows
+    some_aligned_struct* p = alloc.allocate(SIZE_MAX/sizeof(some_aligned_struct) + 1);
+    alloc.deallocate(p, 0);
+    return false;
+  }
+  catch (const std::bad_alloc&) { }
+  #endif
+  return true;
+}
+#endif
+
+bool test_stl_allocator_aligned(void) {
+#ifdef __cplusplus
+  if (!test_stl_alloc_aligned(mi_stl_allocator<some_aligned_struct>())) return false;
+  #ifdef MI_HAS_HEAP_STL_ALLOCATOR
+  if (!test_stl_alloc_aligned(mi_heap_stl_allocator<some_aligned_struct>())) return false;
+  if (!test_stl_alloc_aligned(mi_heap_destroy_stl_allocator<some_aligned_struct>())) return false;
+  #endif
+#endif
+  return true;
 }
 
 /*

@@ -14,17 +14,26 @@ terms of the MIT license. A copy of the license can be found in the file
 // Compiler specific attributes
 // ------------------------------------------------------
 
-#ifdef __cplusplus
-  #if (__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900)  // C++11
-    #define mi_attr_noexcept   noexcept
-  #else
-    #define mi_attr_noexcept   throw()
-  #endif
+// C++ language version (as MSVC sets `__cplusplus` to 199711L unless `/Zc:__cplusplus` is given)
+#if !defined(__cplusplus)
+  #define _mi_cplusplus   0L
+#elif defined(_MSVC_LANG)
+  #define _mi_cplusplus   _MSVC_LANG
+#elif defined(_MSC_VER) && (_MSC_VER >= 1900)
+  #define _mi_cplusplus   201103L         // VS2015 before update 3
+#else
+  #define _mi_cplusplus   __cplusplus
+#endif
+
+#if (_mi_cplusplus >= 201103L)    // C++11
+  #define mi_attr_noexcept   noexcept
+#elif _mi_cplusplus >= 199711L
+  #define mi_attr_noexcept   throw()
 #else
   #define mi_attr_noexcept
 #endif
 
-#if defined(__cplusplus) && (__cplusplus >= 201703)
+#if (_mi_cplusplus >= 201703L)  // C++17
   #define mi_decl_nodiscard    [[nodiscard]]
 #elif (defined(__GNUC__) && (__GNUC__ >= 4)) || defined(__clang__)  // includes clang, icc, and clang-cl
   #define mi_decl_nodiscard    __attribute__((warn_unused_result))
@@ -745,10 +754,21 @@ mi_decl_export void mi_free_small_local_nonnull(void* p) mi_attr_noexcept;
 
 #include <cstddef>     // std::size_t
 #include <cstdint>     // PTRDIFF_MAX
-#if (__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900)  // C++11
+#if (_mi_cplusplus >= 201103L)  // C++11
 #include <type_traits> // std::true_type
 #include <utility>     // std::forward
 #endif
+
+#if (_mi_cplusplus >= 201703L)  // C++17
+#define _mi_constexpr  constexpr
+#else
+#define _mi_constexpr
+#endif
+
+// Allocation size for `count` elements; saturates on overflow so the `new` wrappers throw `std::bad_alloc`
+template<class T> inline std::size_t _mi_stl_size_n(std::size_t count) {
+  return (count > SIZE_MAX/sizeof(T) ? SIZE_MAX : count*sizeof(T));
+}
 
 template<class T> struct _mi_stl_allocator_common {
   typedef T                 value_type;
@@ -759,7 +779,7 @@ template<class T> struct _mi_stl_allocator_common {
   typedef value_type*       pointer;
   typedef value_type const* const_pointer;
 
-  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
+  #if (_mi_cplusplus >= 201103L)  // C++11
   using propagate_on_container_copy_assignment = std::true_type;
   using propagate_on_container_move_assignment = std::true_type;
   using propagate_on_container_swap            = std::true_type;
@@ -787,23 +807,34 @@ template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
   mi_stl_allocator  select_on_container_copy_construction() const { return *this; }
   void              deallocate(T* p, size_type) { mi_free(p); }
 
-  #if (__cplusplus >= 201703L)  // C++17
-  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(mi_new_n(count, sizeof(T))); }
+  #if (_mi_cplusplus >= 201703L)  // C++17
+  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(alloc_n(count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
-  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(mi_new_n(count, sizeof(value_type))); }
+  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(alloc_n(count)); }
   #endif
 
-  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
+  #if (_mi_cplusplus >= 201103L)  // C++11
   using is_always_equal = std::true_type;
   #endif
+
+private:
+  static void* alloc_n(size_type count) {
+    const std::size_t size = _mi_stl_size_n<T>(count);
+    if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
+      return mi_new_aligned(size, alignof(T));
+    }
+    else {
+      return mi_new(size);
+    }
+  }
 };
 
 template<class T1,class T2> bool operator==(const mi_stl_allocator<T1>& , const mi_stl_allocator<T2>& ) mi_attr_noexcept { return true; }
 template<class T1,class T2> bool operator!=(const mi_stl_allocator<T1>& , const mi_stl_allocator<T2>& ) mi_attr_noexcept { return false; }
 
 
-#if (__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER >= 1900)  // C++11
+#if (_mi_cplusplus >= 201103L)  // C++11
 #define MI_HAS_HEAP_STL_ALLOCATOR 1
 
 #include <memory>      // std::shared_ptr
@@ -816,14 +847,14 @@ template<class T, bool _mi_destroy> struct _mi_heap_stl_allocator_common : publi
 
   _mi_heap_stl_allocator_common(mi_heap_t* hp) : heap(hp, [](mi_heap_t*) {}) {}    /* will not delete nor destroy the passed in heap */
 
-  #if (__cplusplus >= 201703L)  // C++17
-  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(mi_heap_alloc_new_n(this->heap.get(), count, sizeof(T))); }
+  #if (_mi_cplusplus >= 201703L)  // C++17
+  mi_decl_nodiscard T* allocate(size_type count) { return static_cast<T*>(alloc_n(count)); }
   mi_decl_nodiscard T* allocate(size_type count, const void*) { return allocate(count); }
   #else
-  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(mi_heap_alloc_new_n(this->heap.get(), count, sizeof(value_type))); }
+  mi_decl_nodiscard pointer allocate(size_type count, const void* = 0) { return static_cast<pointer>(alloc_n(count)); }
   #endif
 
-  #if ((__cplusplus >= 201103L) || (defined(_MSC_VER) && _MSC_VER > 1900))  // C++11
+  #if (_mi_cplusplus >= 201103L)  // C++11
   using is_always_equal = std::false_type;
   #endif
 
@@ -842,6 +873,15 @@ protected:
   template<class U> _mi_heap_stl_allocator_common(const _mi_heap_stl_allocator_common<U, _mi_destroy>& x) mi_attr_noexcept : heap(x.heap) { }
 
 private:
+  void* alloc_n(size_type count) {
+    const std::size_t size = _mi_stl_size_n<T>(count);
+    if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
+      return mi_heap_alloc_new_aligned(this->heap.get(), size, alignof(T));
+    }
+    else {
+      return mi_heap_alloc_new(this->heap.get(), size);
+    }
+  }
   static void heap_delete(mi_heap_t* hp)  { if (hp != NULL) { mi_heap_delete(hp); } }
   static void heap_destroy(mi_heap_t* hp) { if (hp != NULL) { mi_heap_destroy(hp); } }
 };
