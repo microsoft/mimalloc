@@ -1128,17 +1128,19 @@ int main(void) {
       result = true;
     }
   }
+  #if !defined(MI_NO_CXX_NEW_HANDLER)
   CHECK_BODY("c++ new-handler aligned") {  // the retry uses the default theap that the new handler has set
     static int called = 0;
+    const size_t arena_size = mi_arena_min_size();
     mi_arena_id_t arena_id = NULL;
-    result = (0 == mi_reserve_os_memory_ex(32*MI_MiB, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
+    result = (0 == mi_reserve_os_memory_ex(arena_size, false /* commit */, false /* allow large */, true /* exclusive */, &arena_id));
     mi_heap_t* const heap = (result ? mi_heap_new_in_arena(arena_id) : NULL);
     result = (heap != NULL);
     if (result) {
       const std::new_handler prev = std::set_new_handler([]{ called++; mi_theap_set_default(NULL); });
       mi_theap_set_default(mi_heap_get_theap(heap));
       void* p = NULL;
-      try { p = mi_new_aligned(34*MI_MiB, 256); } catch(const std::bad_alloc&) { }  // too large for the arena
+      try { p = mi_new_aligned(arena_size + 1, 256); } catch(const std::bad_alloc&) { }  // too large for the arena
       mi_theap_set_default(NULL);
       std::set_new_handler(prev);
       result = (called == 1 && p != NULL && mi_heap_contains(mi_heap_main(), p));
@@ -1146,6 +1148,7 @@ int main(void) {
       mi_heap_destroy(heap);
     }
   }
+  #endif
   CHECK_BODY("stl_allocator_aligned_too_large") {
     struct alignas(256) aligned_t { char c[256]; };
     int thrown = 0;
