@@ -403,6 +403,20 @@ int main(void) {
     result = ok;
   };
 
+  CHECK_BODY("heap-new-aligned") {
+    mi_heap_t* heap = mi_heap_new();
+    bool ok = true;
+    for (size_t align = 8; align <= 4096 && ok; align *= 2) {
+      for (size_t size = 1; size < 3*align && ok; size += 1 + size/4) {
+        void* p = mi_heap_alloc_new_aligned(heap, size, align);
+        ok = (p != NULL && ((uintptr_t)p % align) == 0 && mi_heap_contains(heap, p));
+        mi_free(p);
+      }
+    }
+    mi_heap_delete(heap);
+    result = ok;
+  };
+
   CHECK_BODY("malloc-aligned10") {
     bool ok = true;
     void* p[10+1];
@@ -1152,6 +1166,17 @@ int main(void) {
     catch(const std::bad_alloc&) {
       result = true;
     }
+  }
+  CHECK_BODY("c++ new-handler aligned") {  // the handler is called on failure and `std::bad_alloc` thrown once the size cannot be retried
+    static int calls; calls = 0;
+    std::new_handler prev = std::set_new_handler([]{ calls++; });
+    mi_heap_t* heap = mi_heap_new();
+    int caught = 0;
+    try { (void)mi_new_aligned(SIZE_MAX, 64); } catch(const std::bad_alloc&) { caught++; }
+    try { (void)mi_heap_alloc_new_aligned(heap, SIZE_MAX, 64); } catch(const std::bad_alloc&) { caught++; }
+    mi_heap_delete(heap);
+    std::set_new_handler(prev);
+    result = (caught==2 && calls==2);
   }
   #endif
 

@@ -50,10 +50,10 @@ static mi_decl_noinline void mi_page_block_setup_padding(mi_page_t* page, mi_blo
 #endif
 
 // C++ new handler support
-static void* mi_theap_new_handler(mi_theap_t* theap, size_t size);
+static void* mi_theap_new_handler(mi_theap_t* theap, size_t size, size_t alignment);
 static mi_decl_noinline void* mi_malloc_generic_new(mi_theap_t* theap, size_t size, mi_singleton_align_t singleton_align, mi_page_t** ppage) {
   void* p = _mi_malloc_generic(theap, size, singleton_align, ppage);
-  if (p == NULL) { return mi_theap_new_handler(theap, size - MI_PADDING_SIZE); }
+  if (p == NULL) { return mi_theap_new_handler(theap, size - MI_PADDING_SIZE, sizeof(void*)); }
   return p;
 }
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -1255,12 +1255,12 @@ static inline void* mi_realloc_new_nothrow(void* p, size_t newsize) {
   return mi_realloc(p, newsize);
 }
 
-// called when an allocation fails and the new handler needs to be invoked
-static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t size) {
+// called when an allocation fails and the new handler needs to be invoked (with `alignment <= sizeof(void*)` for a regular `new`)
+static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t size, size_t alignment) {
   for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
     if (!mi_try_new_handler(size)) return NULL;
-    if (size > MI_MAX_ALLOC_SIZE) break; // call try_new_handler at least once
-    void* const p = mi_theap_malloc_new_nothrow(theap,size);
+    if (size > MI_MAX_ALLOC_SIZE || !mi_alignment_is_valid(alignment)) break; // call try_new_handler at least once
+    void* const p = (alignment <= sizeof(void*) ? mi_theap_malloc_new_nothrow(theap,size) : mi_theap_malloc_aligned(theap,size,alignment));
     if (p != NULL) return p;
   }
   return mi_new_fail_null();
@@ -1270,16 +1270,21 @@ static mi_decl_noinline void* mi_theap_new_handler(mi_theap_t* theap, size_t siz
 static mi_decl_noinline void* mi_theap_malloc_sampled_new(mi_theap_t* theap, size_t req_size, bool zero, mi_page_t** ppage) {
   void* p = _mi_theap_malloc_sampled(theap, req_size, mi_singleton_align_none(zero, true), ppage);
   if mi_unlikely(p == NULL) {
-    return mi_theap_new_handler(theap, req_size);
+    return mi_theap_new_handler(theap, req_size, sizeof(void*));
   }
   return p;
 }
 #endif
 
+static mi_decl_forceinline mi_decl_restrict void* mi_theap_alloc_new_aligned_inline(mi_theap_t* theap, size_t size, size_t alignment) {
+  void* const p = mi_theap_malloc_aligned(theap, size, alignment);
+  if mi_unlikely(p == NULL) { return mi_theap_new_handler(theap, size, alignment); }
+  return p;
+}
+
 #if MI_NEW_NEEDS_ALIGN
 static mi_decl_noinline mi_decl_restrict void* mi_theap_alloc_new_aligned(mi_theap_t* theap, size_t size) {
-  void* const p = mi_theap_malloc_aligned(theap, size, MI_NEW_ALIGN);
-  return (p != NULL ? p : mi_theap_new_handler(theap, size));
+  return mi_theap_alloc_new_aligned_inline(theap, size, MI_NEW_ALIGN);
 }
 #endif
 
@@ -1351,20 +1356,18 @@ mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_nothrow(size_
   return mi_theap_malloc_new_nothrow(_mi_theap_default(),size);
 }
 
-static mi_decl_noinline void* mi_try_new_aligned(size_t size, size_t alignment) {
-  for(int i = 0; i < MI_TRY_NEW_MAX; i++) {
-    if (!mi_try_new_handler(size)) return NULL;
-    if (!mi_alignment_is_valid(alignment) || size > MI_MAX_ALLOC_SIZE) break;
-    void* const p = mi_malloc_aligned(size,alignment);
-    if (p != NULL) return p;
-  }
-  return mi_new_fail_null();
+static mi_decl_noinline void* mi_new_aligned_retry(size_t size, size_t alignment) {
+  return mi_theap_new_handler(_mi_theap_default(), size, alignment);
 }
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_aligned(size_t size, size_t alignment) {
-  void* p = mi_malloc_aligned(size, alignment);
-  if mi_unlikely(p==NULL) return mi_try_new_aligned(size,alignment);
+  void* const p = mi_malloc_aligned(size, alignment);  // inlined fast path
+  if mi_unlikely(p == NULL) { return mi_new_aligned_retry(size, alignment); }
   return p;
+}
+
+mi_decl_nodiscard mi_decl_restrict void* mi_heap_alloc_new_aligned(mi_heap_t* heap, size_t size, size_t alignment) {
+  return mi_theap_alloc_new_aligned_inline(_mi_heap_theap(heap), size, alignment);
 }
 
 mi_decl_nodiscard mi_decl_func_align mi_decl_restrict void* mi_new_aligned_nothrow(size_t size, size_t alignment) mi_attr_noexcept {
