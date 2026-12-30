@@ -549,7 +549,7 @@ static inline mi_page_t* _mi_heap_get_free_small_page(mi_heap_t* heap, size_t si
 // We check for NULL afterwards on 64-bit systems to improve codegen for `mi_free`.
 static inline mi_segment_t* _mi_ptr_segment(const void* p) {
   mi_segment_t* const segment = (mi_segment_t*)(((uintptr_t)p - 1) & ~MI_SEGMENT_MASK);
-  #if MI_INTPTR_SIZE <= 4
+  #if MI_INTPTR_SIZE <= 4 || defined(__sun)  // illumos maps user memory in the upper half of the address space (issue #1570)
   return (p==NULL ? NULL : segment);
   #else
   return ((intptr_t)segment <= 0 ? NULL : segment);

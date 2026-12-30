@@ -448,6 +448,9 @@ int _mi_prim_decommit(void* start, size_t size, bool* needs_recommit) {
     // decommit on macOS: use MADV_FREE_REUSABLE as it does immediate rss accounting (issue #1097)
     err = unix_madvise(start, size, MADV_FREE_REUSABLE);
     if (err) { err = unix_madvise(start, size, MADV_DONTNEED); }
+  #elif defined(__sun) && defined(MADV_FREE)
+    // on Solaris, MADV_DONTNEED can page the memory out while MADV_FREE releases it immediately (issue #1570)
+    err = unix_madvise(start, size, MADV_FREE);
   #else
     // decommit: use MADV_DONTNEED as it decreases rss immediately (unlike MADV_FREE)
     err = unix_madvise(start, size, MADV_DONTNEED);
