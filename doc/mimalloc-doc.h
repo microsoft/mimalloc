@@ -1811,7 +1811,8 @@ void mi_profiler_snapshot(mi_profiler_t* profiler);
 /// ```
 /// sets #mi_option_show_stats and #mi_option_arena_reserve. Boolean options accept
 /// `1`, `true`, `yes`, or `on` (and `0`, `false`, `no`, or `off`), and size options accept
-/// a `K`, `M`, `G`, or `T` suffix (optionally followed by `iB` or `B`).
+/// an optional `K`, `M`, `G`, or `T` multiplier (powers of 1024), optionally followed by `i`,
+/// and an optional `B` (like `256MiB`, `256M`, or `4096B`).
 /// Most environment options are ignored in elevated processes (like a `setuid` executable),
 /// and in secure builds some options that weaken security are ignored as well.
 ///

@@ -763,14 +763,14 @@ mi_decl_noinline void _mi_error_ptr_pac_unaligned(const void* p) {
 // The result of reading an option from the environment
 typedef struct mi_option_env_s {
   long  value;    // the parsed value (if `err==0`)
-  int   err;      // 0 (found), ENOENT (not found), EINVAL (invalid value), E2BIG (value too long), or EAGAIN (try again later)
+  int   err;      // 0 (found), ENOENT (not found), EINVAL (invalid value), E2BIG (value too long), ERANGE (value out of range), or EAGAIN (try again later)
   bool  legacy;   // found under its legacy name?
   const char* ignore_reason;
 } mi_option_env_t;
 
 #define MI_OPTION_ENV_NOT_FOUND  { 0, ENOENT, false, NULL }
 
-// Parse an environment value `s` for an option; returns 0 on success, EINVAL if invalid, or E2BIG if too long.
+// Parse an environment value `s` for an option; returns 0 on success, EINVAL if invalid, E2BIG if too long, or ERANGE if out of range.
 static int mi_option_parse(mi_option_t option, const char* s, long* result) {
   char buf[64+1];
   const size_t len = _mi_strnlen(s, sizeof(buf));
@@ -793,28 +793,28 @@ static int mi_option_parse(mi_option_t option, const char* s, long* result) {
   }
   const char* end = buf;
   long value = 0;
-  if (!_mi_strntol(buf, sizeof(buf), &end, &value)) return EINVAL;
+  if (!_mi_strntol(buf, sizeof(buf), &end, &value)) {
+    return (end != buf ? ERANGE : EINVAL);  // `end` only advances if the number is too large
+  }
   if (mi_option_has_size_in_kib(option) || mi_option_has_size_in_bytes(option)) {
     // the size is interpreted in bytes.
     size_t size = (value < 0 ? 0 : (size_t)value);
     bool overflow = false;
+    const char* const unit = end;
     if (*end == 'K') { overflow = mi_mul_overflow(size,MI_KiB,&size); end++; }
-    #if MI_SIZE_SIZE >= 4
     else if (*end == 'M') { overflow = mi_mul_overflow(size,MI_MiB,&size); end++; }
     else if (*end == 'G') { overflow = mi_mul_overflow(size,MI_GiB,&size); end++; }
-    #endif
-    #if MI_SIZE_SIZE >= 8
-    else if (*end == 'T') { overflow = mi_mul_overflow(size,MI_GiB * MI_KiB,&size); end++; }
-    #endif
-    if (end[0] == 'I' && end[1] == 'B') { end += 2; } // KiB, MiB, GiB, TiB
-    else if (*end == 'B') { end++; }                  // Kb, Mb, Gb, Tb
-    if (overflow || size > MI_MAX_ALLOC_SIZE) { size = MI_MAX_ALLOC_SIZE; }
+    else if (*end == 'T') { overflow = mi_mul_overflow(size,MI_GiB,&size) || mi_mul_overflow(size,MI_KiB,&size); end++; }
+    if (end != unit && *end == 'I') { end++; }  // KiB, MiB, GiB, TiB
+    if (*end == 'B') { end++; }                 // B, KB, MB, GB, TB
+    if (overflow || size > MI_MAX_ALLOC_SIZE) return ERANGE;
     if (mi_option_has_size_in_kib(option)) {
       // This option is interpreted in KiB to prevent overflow of `long` for large allocations
       // (long is 32-bit on 64-bit windows, which allows for 4TiB max.)
       size = (size + MI_KiB - 1) / MI_KiB;  // no overflow due to check before this
     }
-    value = (size > LONG_MAX ? LONG_MAX : (long)size);
+    if (size > LONG_MAX) return ERANGE;
+    value = (long)size;
   }
   if (*end != 0) return EINVAL;
   *result = value;
@@ -876,13 +876,14 @@ static void mi_option_env_warn(mi_option_t option, const mi_option_env_t* env) {
   if (env->legacy && env->err != ENOENT) {
     _mi_warning_message("environment option \"" MI_ENV_OPTION_PREFIX "%s\" is deprecated -- use \"" MI_ENV_OPTION_PREFIX "%s\" instead.\n", desc->legacy_name, desc->name);
   }
-  if (env->err == EINVAL || env->err == E2BIG) {
+  if (env->err == EINVAL || env->err == E2BIG || env->err == ERANGE) {
     // if the 'mimalloc_verbose' env var has a bogus value we'd never know
     // (since the value defaults to 'off') so in that case briefly enable verbose
     mi_option_state_t* const state = &_mi_process.options[option];
     const bool force_verbose = (option == mi_option_verbose && mi_option_state_value(state) == 0);
     if (force_verbose) { mi_atomic_storess_relaxed(&state->value, 1); }
-    _mi_warning_message("environment option " MI_ENV_OPTION_PREFIX "%s %s.\n", desc->name, (env->err == E2BIG ? "has a value that is too long" : "has an invalid value"));
+    _mi_warning_message("environment option " MI_ENV_OPTION_PREFIX "%s %s.\n", desc->name,
+                        (env->err == E2BIG ? "has a value that is too long" : (env->err == ERANGE ? "has a value that is out of range" : "has an invalid value")));
     if (force_verbose) { mi_atomic_storess_relaxed(&state->value, 0); }
   }
 }
