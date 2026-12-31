@@ -39,7 +39,7 @@ int _mi_strnicmp(const char* s, const char* t, size_t n) {
   for (; *s != 0 && *t != 0 && n > 0; s++, t++, n--) {
     if (_mi_toupper(*s) != _mi_toupper(*t)) break;
   }
-  return (n == 0 ? 0 : *s - *t);
+  return (n == 0 ? 0 : (int)(unsigned char)_mi_toupper(*s) - (int)(unsigned char)_mi_toupper(*t));
 }
 
 bool _mi_streq(const char* s, const char* t) {
