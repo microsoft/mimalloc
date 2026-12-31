@@ -798,6 +798,7 @@ static int mi_option_parse(mi_option_t option, const char* s, long* result) {
     // the size is interpreted in bytes.
     size_t size = (value < 0 ? 0 : (size_t)value);
     bool overflow = false;
+    bool has_unit = true;
     if (*end == 'K') { overflow = mi_mul_overflow(size,MI_KiB,&size); end++; }
     #if MI_SIZE_SIZE >= 4
     else if (*end == 'M') { overflow = mi_mul_overflow(size,MI_MiB,&size); end++; }
@@ -806,8 +807,9 @@ static int mi_option_parse(mi_option_t option, const char* s, long* result) {
     #if MI_SIZE_SIZE >= 8
     else if (*end == 'T') { overflow = mi_mul_overflow(size,MI_GiB * MI_KiB,&size); end++; }
     #endif
-    if (end[0] == 'I' && end[1] == 'B') { end += 2; } // KiB, MiB, GiB, TiB
-    else if (*end == 'B') { end++; }                  // Kb, Mb, Gb, Tb
+    else { has_unit = false; }
+    if (has_unit && end[0] == 'I' && end[1] == 'B') { end += 2; } // KiB, MiB, GiB, TiB
+    else if (*end == 'B') { end++; }                              // B, KB, MB, GB, TB
     if (overflow || size > MI_MAX_ALLOC_SIZE) { size = MI_MAX_ALLOC_SIZE; }
     if (mi_option_has_size_in_kib(option)) {
       // This option is interpreted in KiB to prevent overflow of `long` for large allocations
