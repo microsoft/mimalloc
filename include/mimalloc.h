@@ -758,7 +758,6 @@ mi_decl_export void mi_free_small_local_nonnull(void* p) mi_attr_noexcept;
 #ifdef __cplusplus
 
 #include <cstddef>     // std::size_t
-#include <cstdint>     // PTRDIFF_MAX
 #if (mi_cplusplus >= 201103L)  // C++11
 #include <type_traits> // std::true_type
 #include <utility>     // std::forward
@@ -768,6 +767,14 @@ mi_decl_export void mi_free_small_local_nonnull(void* p) mi_attr_noexcept;
 #define _mi_constexpr  constexpr
 #else
 #define _mi_constexpr
+#endif
+
+#if (mi_cplusplus >= 201103L)  // C++11
+#define mi_alignof(T)  alignof(T)
+#elif defined(_MSC_VER)
+#define mi_alignof(T)  __alignof(T)
+#else
+#define mi_alignof(T)  __alignof__(T)
 #endif
 
 // Allocation size for `count` elements; saturates on overflow so the `new` wrappers throw `std::bad_alloc`
@@ -806,8 +813,7 @@ template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
   using typename _mi_stl_allocator_common<T>::pointer;
   template <class U> struct rebind { typedef mi_stl_allocator<U> other; };
 
-  mi_stl_allocator()                                             mi_attr_noexcept = default;
-  mi_stl_allocator(const mi_stl_allocator&)                      mi_attr_noexcept = default;
+  mi_stl_allocator()                                             mi_attr_noexcept { }
   template<class U> mi_stl_allocator(const mi_stl_allocator<U>&) mi_attr_noexcept { }
   mi_stl_allocator  select_on_container_copy_construction() const { return *this; }
   void              deallocate(T* p, size_type) { mi_free(p); }
@@ -826,8 +832,8 @@ template<class T> struct mi_stl_allocator : public _mi_stl_allocator_common<T> {
 private:
   static void* alloc_n(size_type count) {
     const std::size_t size = mi_stl_size_n<T>(count);
-    if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
-      return mi_new_aligned(size, alignof(T));
+    if _mi_constexpr (mi_alignof(T) > MI_NEW_ALIGN) {
+      return mi_new_aligned(size, mi_alignof(T));
     }
     else {
       return mi_new(size);
@@ -880,8 +886,8 @@ protected:
 private:
   void* alloc_n(size_type count) {
     const std::size_t size = mi_stl_size_n<T>(count);
-    if _mi_constexpr (alignof(T) > MI_NEW_ALIGN) {
-      return mi_heap_alloc_new_aligned(this->heap.get(), size, alignof(T));
+    if _mi_constexpr (mi_alignof(T) > MI_NEW_ALIGN) {
+      return mi_heap_alloc_new_aligned(this->heap.get(), size, mi_alignof(T));
     }
     else {
       return mi_heap_alloc_new(this->heap.get(), size);

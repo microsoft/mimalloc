@@ -22,6 +22,12 @@ terms of the MIT license. A copy of the license can be found in the file
   #include <new>
   #include "mimalloc.h"
 
+  #if (mi_cplusplus >= 201103L)  // C++11
+  #define mi_new_throw  noexcept(false)
+  #else
+  #define mi_new_throw  throw(std::bad_alloc)
+  #endif
+
   #if defined(_MSC_VER) && defined(_Ret_notnull_) && defined(_Post_writable_byte_size_)
   // stay consistent with VCRT definitions
   #define mi_decl_new(n)          mi_decl_nodiscard mi_decl_restrict _Ret_notnull_ _Post_writable_byte_size_(n)
@@ -31,11 +37,11 @@ terms of the MIT license. A copy of the license can be found in the file
   #define mi_decl_new_nothrow(n)  mi_decl_nodiscard mi_decl_restrict
   #endif
 
-  void operator delete(void* p) noexcept              { mi_free(p); };
-  void operator delete[](void* p) noexcept            { mi_free(p); };
+  void operator delete(void* p) mi_attr_noexcept              { mi_free(p); };
+  void operator delete[](void* p) mi_attr_noexcept            { mi_free(p); };
 
-  void operator delete  (void* p, const std::nothrow_t&) noexcept { mi_free(p); }
-  void operator delete[](void* p, const std::nothrow_t&) noexcept { mi_free(p); }
+  void operator delete  (void* p, const std::nothrow_t&) mi_attr_noexcept { mi_free(p); }
+  void operator delete[](void* p, const std::nothrow_t&) mi_attr_noexcept { mi_free(p); }
 
   #if defined(__STDCPP_DEFAULT_NEW_ALIGNMENT__) && (__STDCPP_DEFAULT_NEW_ALIGNMENT__ > MI_NEW_ALIGN)
   // compiled with a larger default `new` alignment than `mi_new` guarantees (e.g. `-faligned-new=32`)
@@ -43,41 +49,41 @@ terms of the MIT license. A copy of the license can be found in the file
   #endif
 
   #ifdef mi_new_default_align
-  mi_decl_new(n) void* operator new(std::size_t n) noexcept(false)   { return mi_new_aligned(n, mi_new_default_align); }
-  mi_decl_new(n) void* operator new[](std::size_t n) noexcept(false) { return mi_new_aligned(n, mi_new_default_align); }
+  mi_decl_new(n) void* operator new(std::size_t n) mi_new_throw   { return mi_new_aligned(n, mi_new_default_align); }
+  mi_decl_new(n) void* operator new[](std::size_t n) mi_new_throw { return mi_new_aligned(n, mi_new_default_align); }
 
-  mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
-  mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
+  mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) mi_attr_noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
+  mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) mi_attr_noexcept { (void)(tag); return mi_new_aligned_nothrow(n, mi_new_default_align); }
   #else
-  mi_decl_new(n) void* operator new(std::size_t n) noexcept(false)   { return mi_new(n); }
-  mi_decl_new(n) void* operator new[](std::size_t n) noexcept(false) { return mi_new(n); }
+  mi_decl_new(n) void* operator new(std::size_t n) mi_new_throw   { return mi_new(n); }
+  mi_decl_new(n) void* operator new[](std::size_t n) mi_new_throw { return mi_new(n); }
 
-  mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_nothrow(n); }
-  mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) noexcept { (void)(tag); return mi_new_nothrow(n); }
+  mi_decl_new_nothrow(n) void* operator new  (std::size_t n, const std::nothrow_t& tag) mi_attr_noexcept { (void)(tag); return mi_new_nothrow(n); }
+  mi_decl_new_nothrow(n) void* operator new[](std::size_t n, const std::nothrow_t& tag) mi_attr_noexcept { (void)(tag); return mi_new_nothrow(n); }
   #endif
 
   #if (mi_cplusplus >= 201402L)  // c++14
   #ifdef mi_new_default_align
-  void operator delete  (void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
-  void operator delete[](void* p, std::size_t n) noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
+  void operator delete  (void* p, std::size_t n) mi_attr_noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
+  void operator delete[](void* p, std::size_t n) mi_attr_noexcept { mi_free_sized_aligned(p, n, mi_new_default_align); };
   #else
-  void operator delete  (void* p, std::size_t n) noexcept { mi_free_sized(p,n); };
-  void operator delete[](void* p, std::size_t n) noexcept { mi_free_sized(p,n); };
+  void operator delete  (void* p, std::size_t n) mi_attr_noexcept { mi_free_sized(p,n); };
+  void operator delete[](void* p, std::size_t n) mi_attr_noexcept { mi_free_sized(p,n); };
   #endif
   #endif
 
   #if (mi_cplusplus > 201402L && defined(__cpp_aligned_new))
-  void operator delete  (void* p, std::align_val_t al) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
-  void operator delete[](void* p, std::align_val_t al) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
-  void operator delete  (void* p, std::size_t n, std::align_val_t al) noexcept { mi_free_sized_aligned(p, n, static_cast<size_t>(al)); };
-  void operator delete[](void* p, std::size_t n, std::align_val_t al) noexcept { mi_free_sized_aligned(p, n, static_cast<size_t>(al)); };
-  void operator delete  (void* p, std::align_val_t al, const std::nothrow_t&) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
-  void operator delete[](void* p, std::align_val_t al, const std::nothrow_t&) noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
+  void operator delete  (void* p, std::align_val_t al) mi_attr_noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
+  void operator delete[](void* p, std::align_val_t al) mi_attr_noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
+  void operator delete  (void* p, std::size_t n, std::align_val_t al) mi_attr_noexcept { mi_free_sized_aligned(p, n, static_cast<size_t>(al)); };
+  void operator delete[](void* p, std::size_t n, std::align_val_t al) mi_attr_noexcept { mi_free_sized_aligned(p, n, static_cast<size_t>(al)); };
+  void operator delete  (void* p, std::align_val_t al, const std::nothrow_t&) mi_attr_noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
+  void operator delete[](void* p, std::align_val_t al, const std::nothrow_t&) mi_attr_noexcept { mi_free_aligned(p, static_cast<size_t>(al)); }
 
-  void* operator new  (std::size_t n, std::align_val_t al) noexcept(false) { return mi_new_aligned(n, static_cast<size_t>(al)); }
-  void* operator new[](std::size_t n, std::align_val_t al) noexcept(false) { return mi_new_aligned(n, static_cast<size_t>(al)); }
-  void* operator new  (std::size_t n, std::align_val_t al, const std::nothrow_t&) noexcept { return mi_new_aligned_nothrow(n, static_cast<size_t>(al)); }
-  void* operator new[](std::size_t n, std::align_val_t al, const std::nothrow_t&) noexcept { return mi_new_aligned_nothrow(n, static_cast<size_t>(al)); }
+  void* operator new  (std::size_t n, std::align_val_t al) mi_new_throw { return mi_new_aligned(n, static_cast<size_t>(al)); }
+  void* operator new[](std::size_t n, std::align_val_t al) mi_new_throw { return mi_new_aligned(n, static_cast<size_t>(al)); }
+  void* operator new  (std::size_t n, std::align_val_t al, const std::nothrow_t&) mi_attr_noexcept { return mi_new_aligned_nothrow(n, static_cast<size_t>(al)); }
+  void* operator new[](std::size_t n, std::align_val_t al, const std::nothrow_t&) mi_attr_noexcept { return mi_new_aligned_nothrow(n, static_cast<size_t>(al)); }
   #endif
 #endif
 
