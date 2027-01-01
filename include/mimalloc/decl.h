@@ -68,7 +68,9 @@ terms of the MIT license. A copy of the license can be found in the file
 #define mi_decl_cold            __attribute__((cold))
 #define mi_decl_weak            __attribute__((__weak__))
 #define mi_assume_aligned(p,sz) __builtin_assume_aligned(p,sz)
-#if defined(__APPLE__) && defined(__aarch64__) && defined(__has_attribute)
+// Only use patchable_function_entry with Clang on Apple Silicon: GCC reports the attribute
+// as supported, but emits an ELF .section directive rejected by Apple's Mach-O assembler (issue #1573).
+#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && defined(__has_attribute)
 #if __has_attribute(patchable_function_entry)
 // align to 128 bytes, and use 16 (non-executed) prefix nops for an entry at 64 bytes
 #define mi_decl_func_align      __attribute__((aligned(128)))
