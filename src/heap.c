@@ -444,6 +444,9 @@ static void mi_heap_absorb(mi_heap_t* heap, mi_heap_t* from) {
     heap->page_count += pcount;
     from->page_count -= pcount;
   }
+  // full pages keep their `in_full` flag so transfer their total size as well (see `mi_page_set_in_full`)
+  heap->pages_full_size += from->pages_full_size;
+  from->pages_full_size = 0;
   mi_assert_internal(from->page_count == 0);
 
   // and do outstanding delayed frees in the `from` heap

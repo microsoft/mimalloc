@@ -45,6 +45,7 @@ we therefore test the API over various inputs. Please add more tests :-)
 // ---------------------------------------------------------------------------
 bool test_heap1(void);
 bool test_heap2(void);
+bool test_heap3(void);
 bool test_stl_allocator1(void);
 bool test_stl_allocator2(void);
 
@@ -415,6 +416,7 @@ int main(void) {
   // ---------------------------------------------------
   CHECK("heap_destroy", test_heap1());
   CHECK("heap_delete", test_heap2());
+  CHECK("heap_delete_full_pages", test_heap3());
 
   
   // ---------------------------------------------------
@@ -472,6 +474,19 @@ bool test_heap2(void) {
   *p1 = 42;
   mi_free(p1);
   mi_free(p2);
+  return true;
+}
+
+// delete a heap with full pages and free the blocks afterwards
+bool test_heap3(void) {
+  enum { N = 20000 };
+  void** p = mi_mallocn_tp(void*, N);
+  if (p == NULL) return false;
+  mi_heap_t* heap = mi_heap_new();
+  for (int i = 0; i < N; i++) { p[i] = mi_heap_malloc(heap, 64); }
+  mi_heap_delete(heap);
+  for (int i = 0; i < N; i++) { mi_free(p[i]); }
+  mi_free(p);
   return true;
 }
 
