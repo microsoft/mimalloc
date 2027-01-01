@@ -82,11 +82,27 @@ static void mi_arena_stat_touched(mi_arena_t* arena, size_t touched_slices) {
   }
 }
 
+// The number of slices in a partly committed range that are already counted in the `committed` statistic.
+// Committed slices that were never touched are not yet counted (see `mi_arena_counts_touched`).
+// This must be called before the dirty bits of the range are set.
+static size_t mi_arena_counted_slices(mi_arena_t* arena, size_t slice_index, size_t slice_count) {
+  const bool only_dirty = (arena->memid.initially_zero && mi_arena_counts_touched(arena));
+  size_t count = 0;
+  for (size_t i = slice_index; i < slice_index + slice_count; i++) {
+    if (mi_bitmap_is_set(arena->slices_committed, i) && (!only_dirty || mi_bitmap_is_set(arena->slices_dirty, i))) { count++; }
+  }
+  return count;
+}
+
 static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_t slice_count, bool commit, mi_memid_t* memid) {
   void* p = mi_arena_slice_start(arena, slice_index);
   *memid = mi_memid_create_arena(arena, slice_index, slice_count);
   memid->is_pinned = arena->memid.is_pinned;
   memid->is_memtag = arena->memid.is_memtag;
+
+  // check how much is already committed (before setting the dirty bits)
+  const size_t already_committed = mi_bitmap_popcountN(arena->slices_committed, slice_index, slice_count);
+  const size_t already_counted = (already_committed == 0 || already_committed == slice_count ? already_committed : mi_arena_counted_slices(arena, slice_index, slice_count));
 
   // set the dirty bits and track which slices become accessible
   size_t touched_slices = 0;  // todo: properly count touched pages for non-zero arenas with a separate bitmap?
@@ -106,11 +122,10 @@ static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_
   // set commit state
   if (commit) {
     // commit requested, but the range may not be committed as a whole: ensure it is committed now
-    const size_t already_committed = mi_bitmap_popcountN(arena->slices_committed, slice_index, slice_count);
     if (already_committed < slice_count) {
       // not all committed, try to commit now
       bool commit_zero = false;
-      if (!_mi_arena_commit(arena->subproc, arena, p, _mi_size_of_slices(slice_count), &commit_zero, _mi_size_of_slices(already_committed))) {
+      if (!_mi_arena_commit(arena->subproc, arena, p, _mi_size_of_slices(slice_count), &commit_zero, _mi_size_of_slices(already_counted))) {
         // if the commit fails, release ownership, and return NULL;
         // note: this does not roll back dirty bits but that is ok.
         mi_bbitmap_setN(arena->slices_free, slice_index, slice_count);
@@ -151,7 +166,6 @@ static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_
   }
   else {
     // no need to commit, but check if it is already fully committed
-    const size_t already_committed = mi_bitmap_popcountN(arena->slices_committed, slice_index, slice_count);
     memid->initially_committed = (already_committed == slice_count);
     if (memid->initially_committed) {
       mi_arena_stat_touched(arena, touched_slices);
@@ -159,7 +173,7 @@ static void* mi_arena_alloc_claimed(mi_arena_t* arena, size_t slice_index, size_
     else {
       // partly committed.. adjust stats
       mi_bitmap_clearN(arena->slices_committed, slice_index, slice_count);
-      mi_subproc_stat_decrease(arena->subproc, committed, _mi_size_of_slices(already_committed));
+      mi_subproc_stat_decrease(arena->subproc, committed, _mi_size_of_slices(already_counted));
     }
   }
 
