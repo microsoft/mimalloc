@@ -70,9 +70,10 @@ static inline bool mi_theap_matches_thread(mi_theap_t* theap) {
 //-------------------------------------------------------------------
 
 // Do we have __builtin_thread_pointer? This would be the preferred way to get a unique thread id
-// but unfortunately, it seems we cannot test for this reliably at this time (see issue #883)
-// Nevertheless, it seems needed on older graviton platforms (see issue #851).
-// For now, we only enable this for specific platforms.
+// but we cannot test for this reliably on all compilers (see issue #883).
+// Therefore we enable it only for known-good platforms/compilers. However, a known-good
+// platform/compiler might not have TLS support, so we also check whether
+// __builtin_thread_pointer is available.
 #if !defined(MI_USE_BUILTIN_THREAD_POINTER)   /* allow user override */
   #if !defined(__APPLE__)  /* on apple (M1) the wrong register is read (tpidr_el0 instead of tpidrro_el0) so fall back to TLS slot assembly (<https://github.com/microsoft/mimalloc/issues/343#issuecomment-763272369>)*/ \
       && !defined(__CYGWIN__) \
@@ -82,7 +83,13 @@ static inline bool mi_theap_matches_thread(mi_theap_t* theap) {
         || (defined(__GNUC__) && (__GNUC__ >= 11) && defined(__riscv))     /* gcc 10.3+, issue #1497 */ \
         || (defined(__GNUC__) && (__GNUC__ >= 11) && defined(__x86_64__)) \
         || (defined(__clang_major__) && (__clang_major__ >= 14) && (defined(__aarch64__) || defined(__x86_64__) || defined(__riscv)))
-      #define MI_USE_BUILTIN_THREAD_POINTER  1
+      #if defined(__has_builtin)
+        #if __has_builtin(__builtin_thread_pointer)
+          #define MI_USE_BUILTIN_THREAD_POINTER  1
+        #endif
+      #else
+        #define MI_USE_BUILTIN_THREAD_POINTER  1
+      #endif
     #endif
   #endif
 #endif
