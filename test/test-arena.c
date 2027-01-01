@@ -269,6 +269,31 @@ static bool test_os_aligned_offset_stats(void) {
   }
   return result;
 }
+
+// Allocate a range that is partly purged and partly committed but never touched before
+static bool test_arena_partial_commit_stats(void) {
+  if (!_mi_os_has_overcommit()) return check_skip("no overcommit");
+  mi_arena_id_t arena_id = NULL;
+  if (mi_reserve_os_memory_ex(4 * MI_ARENA_CHUNK_SIZE, true, false, true, &arena_id) != 0) return false;
+  mi_heap_t* heap = mi_heap_new_in_arena(arena_id);
+  if (heap == NULL) return false;
+  const long purge_delay = mi_option_get(mi_option_purge_delay);
+  mi_option_set(mi_option_purge_delay, 0);  // purge directly on free
+  mi_subproc_t* subproc = mi_theap_subproc(mi_theap_get_default());
+  const size_t small_size = MI_ARENA_CHUNK_SIZE / 8;
+  const size_t large_size = MI_ARENA_CHUNK_SIZE / 2;
+  void* p = mi_heap_malloc(heap, small_size);
+  bool result = (p != NULL);
+  mi_free(p);
+  const int64_t committed = subproc->stats.committed.current;
+  p = mi_heap_malloc(heap, large_size);
+  result = result && p != NULL && subproc->stats.committed.current >= committed + (int64_t)large_size;
+  mi_free(p);
+  result = result && subproc->stats.committed.current == committed;
+  mi_option_set(mi_option_purge_delay, purge_delay);
+  mi_heap_destroy(heap);
+  return result;
+}
 #endif
 
 static bool test_os_canuse_thp(void) {
@@ -1214,6 +1239,7 @@ int main(void) {
   #endif
   #if MI_STATS
   CHECK("os-aligned-offset-stats", test_os_aligned_offset_stats());
+  CHECK("arena-partial-commit-stats", test_arena_partial_commit_stats());
   #endif
   #if MI_PAGE_META_IS_ALIGNED
   CHECK("arena-oversized-alloc", test_arena_oversized_alloc());
