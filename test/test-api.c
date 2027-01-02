@@ -54,6 +54,10 @@ bool test_stl_heap_allocator3(void);
 bool test_stl_heap_allocator4(void);
 
 static bool test_zero_aligned_first(void);
+static bool test_exclusive_arena_worker(void);
+
+static mi_arena_id_t exclusive_arena;
+static void* exclusive_arena_blocks[1000];
 
 static bool mem_has_vals(const uint8_t* p, size_t size, uint8_t val) {
   if (p==NULL) return false;
@@ -423,6 +427,38 @@ int main(void) {
   CHECK_BODY("zero_aligned_first") {
     result = mi_run_on_thread(&test_zero_aligned_first);
   }
+
+  CHECK_BODY("exclusive_arena_abandoned_collect") {
+    mi_arena_id_t arena = -1;
+    result = (mi_reserve_os_memory_ex(256 << 20, true, false, true, &arena) == 0);
+    if (result) {
+      exclusive_arena = arena;
+      size_t arena_size = 0;
+      char* arena_start = (char*)mi_arena_area(arena, &arena_size);
+      result = (arena_start != NULL && arena_size > 0);
+      if (result) {
+        result = mi_run_on_thread(&test_exclusive_arena_worker);
+      }
+      if (result) {
+        mi_collect(true);
+        static void* default_blocks[20000];
+        int count = 0;
+        for (int i = 0; i < 20000; i++) {
+          char* p = (char*)mi_malloc(1000);
+          default_blocks[i] = p;
+          if (p != NULL && p >= arena_start && p < arena_start + arena_size) count++;
+        }
+        for (int i = 0; i < 20000; i++) {
+          mi_free(default_blocks[i]);
+        }
+        result = (count == 0);
+      }
+      for (int i = 0; i < 1000; i++) {
+        mi_free(exclusive_arena_blocks[i]);
+        exclusive_arena_blocks[i] = NULL;
+      }
+    }
+  }
   
   //mi_stats_print(NULL);
 
@@ -570,6 +606,16 @@ static bool test_zero_aligned_first(void) {
   res = res && (p != NULL && (uintptr_t)(p) % 32 == 0);
   mi_free(p);
   return res;
+}
+
+static bool test_exclusive_arena_worker(void) {
+  mi_heap_t* heap = mi_heap_new_in_arena(exclusive_arena);
+  if (heap == NULL) return false;
+  for (int i = 0; i < 1000; i++) {
+    exclusive_arena_blocks[i] = mi_heap_malloc(heap, 1000);
+    if (exclusive_arena_blocks[i] == NULL) return false;
+  }
+  return true;
 }
 
 
